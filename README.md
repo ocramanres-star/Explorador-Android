@@ -1,6 +1,6 @@
-# Explorador para Android
+# PiExplorer
 
-Explorador de archivos para Android con la forma de trabajar del Explorador de Windows.
+Explorador de archivos para Android con la forma de trabajar del Explorador de Windows. Hermano de PiWord.
 
 **Estado:** fase 1, explorar. Ventanas independientes con aspecto de Windows 11, panel de navegación,
 barra de direcciones en la que se puede escribir, vistas de detalles, lista e iconos, temas claro y
@@ -36,6 +36,7 @@ para publicar la aplicación.
 - `mega/`: la cuenta de MEGA (`Mega.kt`), sus archivos (`UnidadMega.kt`) y la sesión cifrada
   (`CajaFuerte.kt`). La contraseña no se guarda.
 - `Pruebas.kt`: informe de resultados en la tablet.
+- `herramientas/generar_icono_app.py`: dibuja el icono de la aplicación, a juego con el de PiWord.
 
 ## Componentes de otros autores
 
