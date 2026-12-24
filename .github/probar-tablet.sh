@@ -16,5 +16,7 @@ else
   resumen="${resumen//'%'/'%25'}"
   resumen="${resumen//$'\r'/}"
   echo "::error title=Tablet simulada::${resumen//$'\n'/'%0A'}"
+  # Qué ha hecho Android con las ventanas, para poder leerlo en el registro del trabajo.
+  grep -E 'ActivityTaskManager|WindowManager|InputDispatcher|ActivityManager|AndroidRuntime|TestRunner|Choreographer' resultados/logcat.txt | tail -n 1500
   exit 1
 fi

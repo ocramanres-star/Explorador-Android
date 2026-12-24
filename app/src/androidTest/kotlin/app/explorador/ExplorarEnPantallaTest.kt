@@ -56,7 +56,7 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         val v = unaVentana(2)
         val punto = casilla(v, "dentro")
         dobleToque(punto)
-        esperar("carpeta abierta") { enPrincipal { rutaDe(v) } == "dentro" }
+        esperar("carpeta abierta en la ventana ${System.identityHashCode(v)}; marcados: ${marcados(v)}") { enPrincipal { rutaDe(v) } == "dentro" }
         enPrincipal { descrito(v, "Atrás").performClick() }
         esperar("volver") { enPrincipal { rutaDe(v) } == "ci-origen" }
         enPrincipal { descrito(v, "Adelante").performClick() }
@@ -110,9 +110,7 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         capturar("direccion")
         teclaDe(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
         teclaDe(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
-        SystemClock.sleep(2000)
-        val campo = enPrincipal { descrito(v, "Escribir la dirección") as EditText }
-        assertEquals("campo visible: ${campo.isShown}, texto: «${campo.text}»\n${Pruebas.informe(contexto)}", "ci-destino", enPrincipal { rutaDe(v) })
+        esperar("la dirección escrita en la ventana ${System.identityHashCode(v)}") { enPrincipal { rutaDe(v) } == "ci-destino" }
     }
 
     @Test fun unArchivoSePrestaASuAplicacion() {
@@ -258,12 +256,15 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         SystemClock.sleep(60)
     }
 
-    private fun dobleToque(punto: Pair<Float, Float>) = repeat(2) {
-        val inicio = SystemClock.uptimeMillis()
-        puntero(MotionEvent.ACTION_DOWN, punto, inicio, raton = false)
-        SystemClock.sleep(40)
-        puntero(MotionEvent.ACTION_UP, punto, inicio, raton = false)
-        SystemClock.sleep(80)
+    /** Las horas de los toques son fijas: aunque el emulador vaya lento, siguen siendo un doble toque. */
+    private fun dobleToque(punto: Pair<Float, Float>) {
+        val primero = SystemClock.uptimeMillis()
+        for (inicio in listOf(primero, primero + 120)) {
+            SystemClock.sleep(maxOf(0L, inicio - SystemClock.uptimeMillis()))
+            puntero(MotionEvent.ACTION_DOWN, punto, inicio, raton = false, hora = inicio)
+            SystemClock.sleep(40)
+            puntero(MotionEvent.ACTION_UP, punto, inicio, raton = false, hora = inicio + 40)
+        }
     }
 
     private fun deslizar(desde: Pair<Float, Float>, hasta: Pair<Float, Float>, inicio: Long) {
