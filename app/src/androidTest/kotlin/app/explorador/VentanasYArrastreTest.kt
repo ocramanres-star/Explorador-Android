@@ -1,5 +1,6 @@
 package app.explorador
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Environment
@@ -31,6 +32,10 @@ class VentanasYArrastreTest {
     private val destino = File(descargas, "ci-destino")
 
     @Before fun preparar() {
+        // Sin esto, la automatización no ve las ventanas emergentes, como el menú al soltar.
+        automatizacion.serviceInfo = automatizacion.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
         orden("appops set ${contexto.packageName} MANAGE_EXTERNAL_STORAGE allow")
         esperar("permiso de archivos") { Environment.isExternalStorageManager() }
         listOf(origen, destino).forEach { it.deleteRecursively(); it.mkdirs() }

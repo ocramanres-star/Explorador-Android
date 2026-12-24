@@ -27,8 +27,9 @@ jobs:
       - run: cp app/build/outputs/apk/debug/app-debug.apk explorador-prototipo.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: explorador-prototipo
+          # Sin comprimir: así se puede instalar directamente desde la tablet.
           path: explorador-prototipo.apk
+          archive: false
 
   tablet:
     name: Probar en una tablet simulada
