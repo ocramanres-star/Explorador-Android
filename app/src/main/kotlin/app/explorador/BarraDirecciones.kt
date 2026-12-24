@@ -52,18 +52,24 @@ class BarraDirecciones(
         contentDescription = "Barra de direcciones"
         addView(desplazable, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         addView(campo, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-        campo.setOnEditorActionListener { _, accion, evento ->
-            Pruebas.anotar("dirección: Intro (acción $accion, tecla ${evento?.action})")
-            // Intro del teclado físico avisa dos veces: al pulsar y al soltar.
-            if (evento == null || evento.action == KeyEvent.ACTION_DOWN) {
-                val escrito = campo.text.toString()
-                cerrar()
-                alEscribir(escrito)
-            }
+        campo.setOnEditorActionListener { _, _, _ ->
+            aceptar()
             true
         }
         campo.setOnKeyListener { _, codigo, evento ->
-            (codigo == KeyEvent.KEYCODE_ESCAPE).also { if (it && evento.action == KeyEvent.ACTION_UP) cerrar() }
+            when (codigo) {
+                // Se atiende antes que el campo: si el teclado en pantalla se queda con la pulsación y aquí solo
+                // llega el final, el campo pasaría el foco a otro sitio sin abrir la carpeta.
+                KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    aceptar()
+                    true
+                }
+                KeyEvent.KEYCODE_ESCAPE -> {
+                    if (evento.action == KeyEvent.ACTION_UP) cerrar()
+                    true
+                }
+                else -> false
+            }
         }
         campo.setOnFocusChangeListener { _, conFoco ->
             if (!conFoco && editando) {
@@ -102,6 +108,15 @@ class BarraDirecciones(
         campo.requestFocus()
         campo.selectAll()
         teclado.showSoftInput(campo, 0)
+    }
+
+    /** Intro puede avisar varias veces: solo cuenta la primera. */
+    private fun aceptar() {
+        if (!editando) return
+        val escrito = campo.text.toString()
+        Pruebas.anotar("dirección: Intro")
+        cerrar()
+        alEscribir(escrito)
     }
 
     fun cerrar() {
