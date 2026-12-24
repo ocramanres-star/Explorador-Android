@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="ventana_nueva"
+        android:shortcutShortLabel="@string/ventana_nueva">
+        <intent
+            android:action="app.explorador.VENTANA_NUEVA"
+            android:targetClass="app.explorador.MainActivity"
+            android:targetPackage="app.explorador.prototipo" />
+    </shortcut>
+</shortcuts>
