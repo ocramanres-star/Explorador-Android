@@ -9,11 +9,49 @@ permissions:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  # Compilar el SDK de MEGA tarda mucho: el siguiente cambio espera y aprovecha su resultado.
+  cancel-in-progress: false
 
 jobs:
+  mega:
+    name: SDK de MEGA (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # arm64-v8a para la tablet; x86_64 para la tablet simulada.
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v7
+      - id: hecho
+        uses: actions/cache@v6
+        with:
+          path: mega/sdk/${{ matrix.abi }}
+          key: mega-sdk-${{ matrix.abi }}-${{ hashFiles('mega/compilar-sdk.sh') }}
+      - if: steps.hecho.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      # Las dependencias ya compiladas se guardan aunque falle un paso posterior.
+      - if: steps.hecho.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ matrix.abi }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vcpkg-${{ matrix.abi }}-
+      - if: steps.hecho.outputs.cache-hit != 'true'
+        run: bash .github/compilar-mega.sh ${{ matrix.abi }}
+      - if: always() && steps.hecho.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ matrix.abi }}-${{ github.run_id }}-${{ github.run_attempt }}
+
   compilar:
     name: Compilar APK
+    needs: mega
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -23,6 +61,11 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/cache/restore@v6
+        with:
+          path: mega/sdk/arm64-v8a
+          key: mega-sdk-arm64-v8a-${{ hashFiles('mega/compilar-sdk.sh') }}
+          fail-on-cache-miss: true
       - run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --stacktrace
       - run: cp app/build/outputs/apk/debug/app-debug.apk explorador-prototipo.apk
       - uses: actions/upload-artifact@v7
@@ -33,6 +76,7 @@ jobs:
 
   tablet:
     name: Probar en una tablet simulada
+    needs: mega
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -42,6 +86,11 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/cache/restore@v6
+        with:
+          path: mega/sdk/x86_64
+          key: mega-sdk-x86_64-${{ hashFiles('mega/compilar-sdk.sh') }}
+          fail-on-cache-miss: true
       - name: Activar la aceleración del emulador
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

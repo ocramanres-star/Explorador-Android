@@ -1,10 +1,12 @@
 package app.explorador
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Point
 import android.net.Uri
@@ -32,7 +34,11 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import app.explorador.mega.DialogoMega
+import app.explorador.mega.Mega
+import app.explorador.mega.UnidadMega
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executors
 
 /** Una ventana del explorador. Cada una es una tarea de Android independiente. */
@@ -47,24 +53,33 @@ class MainActivity : Activity() {
     private lateinit var progreso: TextView
     private lateinit var filaProgreso: View
     private lateinit var navegacion: LinearLayout
-    private lateinit var avisoPermiso: View
+    private lateinit var aviso: View
+    private lateinit var textoAviso: TextView
+    private lateinit var botonAviso: Button
 
     private var numero = 0
     private var unidades: List<Unidad> = emptyList()
-    private var carpeta: File = Environment.getExternalStorageDirectory()
-    private val historial = ArrayDeque<File>()
+    private var carpeta = interna
+    private val historial = ArrayDeque<Elemento>()
+    private var libres: Long? = null
+    private var lectura = 0
 
     override fun onCreate(guardado: Bundle?) {
         super.onCreate(guardado)
         numero = guardado?.getInt(NUMERO) ?: (ultimoNumero + 1)
         ultimoNumero = maxOf(ultimoNumero, numero)
-        (guardado?.getString(CARPETA) ?: intent.getStringExtra(CARPETA))?.let { carpeta = File(it) }
+        (guardado?.getString(CARPETA) ?: intent.getStringExtra(CARPETA))?.let {
+            // El nombre definitivo y los demás datos se completan al leerla.
+            carpeta = Elemento(it, File(it).name, esCarpeta = true)
+        }
         if (guardado == null) {
             val desdeIcono = intent.hasCategory(Intent.CATEGORY_LAUNCHER)
             Pruebas.anotar("ventana $numero creada ${if (desdeIcono) "desde el icono" else "desde la app"}; ya había ${abiertas.size}")
             if (desdeIcono && abiertas.isNotEmpty()) Pruebas.superada(this, Pruebas.Prueba.ICONO)
         }
         abiertas += this
+        Mega.iniciar(this)
+        Mega.alCambiar = { archivos -> abiertas.forEach { it.megaHaCambiado(archivos) } }
 
         tema = Tema.actual(this)
         title = "Ventana $numero"
@@ -102,7 +117,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(salida: Bundle) {
         super.onSaveInstanceState(salida)
         salida.putInt(NUMERO, numero)
-        salida.putString(CARPETA, carpeta.path)
+        salida.putString(CARPETA, carpeta.id)
     }
 
     // ---- Interfaz ----
@@ -137,12 +152,14 @@ class MainActivity : Activity() {
         direccion.addView(ruta, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         raiz.addView(direccion, MATCH_PARENT, WRAP_CONTENT)
 
-        avisoPermiso = columna().apply {
+        textoAviso = texto("", tema.tamanoTexto).apply { maxLines = 4 }
+        botonAviso = boton("") {}
+        aviso = columna().apply {
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            addView(texto("Para ver tus archivos, la app necesita el permiso «Acceso a todos los archivos».", tema.tamanoTexto).apply { maxLines = 4 })
-            addView(boton("Dar permiso") { pedirPermiso() }, WRAP_CONTENT, WRAP_CONTENT)
+            addView(textoAviso)
+            addView(botonAviso, WRAP_CONTENT, WRAP_CONTENT)
         }
-        raiz.addView(avisoPermiso, MATCH_PARENT, WRAP_CONTENT)
+        raiz.addView(aviso, MATCH_PARENT, WRAP_CONTENT)
 
         lista = ListaArchivos(this, tema, ::abrir, ::mostrarEstado, ::empezarArrastre)
         vistaLista = ListView(this).apply {
@@ -207,30 +224,92 @@ class MainActivity : Activity() {
             setOnClickListener { accion() }
         }
 
-    private fun refrescar() {
-        val permiso = Environment.isExternalStorageManager()
-        avisoPermiso.visibility = if (permiso) View.GONE else View.VISIBLE
-        unidades = Unidades.todas(this)
-        if (!carpeta.isDirectory) carpeta = Environment.getExternalStorageDirectory()
-        ruta.text = nombreRuta(carpeta)
-        rellenarNavegacion()
+    /** Lo que se ve de una carpeta, leído fuera del hilo principal. */
+    private class Lectura(val carpeta: Elemento, val ruta: List<String>, val hijos: List<Elemento>, val libres: Long?)
 
+    private fun refrescar() {
+        unidades = Unidades.locales(this) + Mega.unidad
+        if (Unidades.de(unidades, carpeta.id) == null) carpeta = interna
+        rellenarNavegacion()
         val pedida = carpeta
+        val unidad = Unidades.de(unidades, pedida.id) ?: return
+        if (!mostrarAviso(unidad)) {
+            ruta.text = unidad.nombre
+            libres = null
+            lista.mostrar(emptyList())
+            return
+        }
+        val turno = ++lectura
         lector.execute {
-            val archivos = pedida.listFiles().orEmpty()
-                .filter { !it.name.startsWith(".") }
-                .map { it to it.isDirectory }
-                .sortedWith(compareBy<Pair<File, Boolean>> { !it.second }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.first.name })
-                .map { it.first }
-            runOnUiThread { if (!isDestroyed && pedida == carpeta) lista.mostrar(archivos) }
+            val resultado = runCatching { leer(unidad, pedida) }
+            runOnUiThread {
+                if (isDestroyed || turno != lectura || pedida != carpeta) return@runOnUiThread
+                resultado.onSuccess {
+                    carpeta = it.carpeta
+                    ruta.text = it.ruta.joinToString("  ›  ")
+                    libres = it.libres
+                    lista.mostrar(it.hijos)
+                    if (it.carpeta != pedida) rellenarNavegacion()
+                }.onFailure { avisar("No se puede abrir la carpeta: ${it.message}") }
+            }
         }
     }
 
-    private fun nombreRuta(archivo: File): String {
-        val unidad = Unidades.de(unidades, archivo) ?: return archivo.path
-        val resto = archivo.relativeTo(unidad.raiz).path
-        return (listOf(unidad.nombre) + resto.split('/').filter { it.isNotEmpty() }).joinToString("  ›  ")
+    private fun leer(unidad: Unidad, pedida: Elemento): Lectura {
+        // Si la han borrado mientras tanto, se vuelve a la raíz de su unidad.
+        val actual = unidad.elemento(pedida.id)?.takeIf { it.esCarpeta } ?: unidad.raiz
+        val hijos = try {
+            unidad.listar(actual)
+        } catch (e: IOException) {
+            // Las carpetas protegidas de Android se muestran vacías.
+            if (unidad is UnidadNube) throw e else emptyList()
+        }
+        val visibles = hijos.filter { !it.nombre.startsWith(".") }
+            .sortedWith(compareBy<Elemento> { !it.esCarpeta }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.nombre })
+        return Lectura(actual, Unidades.ruta(unidad, actual), visibles, unidad.libre(actual))
     }
+
+    /** Explica qué falta para ver la unidad. Devuelve si ya se puede leer. */
+    private fun mostrarAviso(unidad: Unidad): Boolean {
+        fun poner(mensaje: String, titulo: String?, accion: () -> Unit = {}): Boolean {
+            aviso.visibility = View.VISIBLE
+            textoAviso.text = mensaje
+            botonAviso.visibility = if (titulo == null) View.GONE else View.VISIBLE
+            botonAviso.text = titulo
+            botonAviso.setOnClickListener { accion() }
+            return false
+        }
+        if (unidad is UnidadMega) {
+            when (val estado = Mega.estado) {
+                is Mega.Estado.Conectada -> Unit
+                is Mega.Estado.Conectando -> return poner(estado.detalle, null)
+                is Mega.Estado.Desconectada ->
+                    return poner("Conecta tu cuenta de MEGA para ver aquí tus archivos.", "Conectar") { conectarMega() }
+                is Mega.Estado.Fallo ->
+                    return poner("No se ha podido conectar con MEGA: ${estado.motivo}.", "Reintentar") { Mega.reanudar() }
+            }
+        } else if (!Environment.isExternalStorageManager()) {
+            poner("Para ver tus archivos, la app necesita el permiso «Acceso a todos los archivos».", "Dar permiso") { pedirPermiso() }
+            // Sin él, Android deja ver algunas carpetas.
+            return true
+        }
+        aviso.visibility = View.GONE
+        return true
+    }
+
+    private fun megaHaCambiado(archivos: Boolean) {
+        val enMega = Mega.unidad.contiene(carpeta.id)
+        when {
+            enMega && (archivos || Mega.estado !is Mega.Estado.Conectada) -> refrescar()
+            enMega -> {
+                libres = Mega.unidad.libre(carpeta)
+                mostrarEstado()
+            }
+            else -> rellenarNavegacion()
+        }
+    }
+
+    private fun conectarMega() = DialogoMega.entrar(this) { ir(Mega.unidad.raiz) }
 
     private fun rellenarNavegacion() {
         navegacion.removeAllViews()
@@ -240,13 +319,13 @@ class MainActivity : Activity() {
                 setPadding(dp(12), dp(8), dp(4), dp(4))
             },
         )
-        fun entrada(nombre: String, destino: File) = navegacion.addView(
+        fun entrada(nombre: String, destino: Elemento, admiteArrastre: Boolean = true) = navegacion.addView(
             texto(nombre, tema.tamanoTexto).apply {
                 maxLines = 2
                 setPadding(dp(12), dp(12), dp(4), dp(12))
                 setBackgroundColor(if (destino == carpeta) tema.seleccion else 0)
                 setOnClickListener { ir(destino) }
-                setOnDragListener { vista, evento ->
+                if (admiteArrastre) setOnDragListener { vista, evento ->
                     recibir(evento, { destino }) { resaltado ->
                         vista.setBackgroundColor(
                             if (resaltado != null) tema.destino else if (destino == carpeta) tema.seleccion else 0,
@@ -257,17 +336,30 @@ class MainActivity : Activity() {
         )
         val interno = Environment.getExternalStorageDirectory()
         titulo("Acceso rápido")
-        entrada("Descargas", File(interno, Environment.DIRECTORY_DOWNLOADS))
-        entrada("Documentos", File(interno, Environment.DIRECTORY_DOCUMENTS))
+        fun rapida(nombre: String, carpeta: String) =
+            entrada(nombre, Elemento(File(interno, carpeta).path, carpeta, esCarpeta = true))
+        rapida("Descargas", Environment.DIRECTORY_DOWNLOADS)
+        rapida("Documentos", Environment.DIRECTORY_DOCUMENTS)
         titulo("Esta tablet")
-        unidades.forEach { entrada(it.nombre, it.raiz) }
+        unidades.filter { it !is UnidadNube }.forEach { entrada(it.nombre, it.raiz) }
+        titulo("Nube")
+        entrada("MEGA", Mega.unidad.raiz, admiteArrastre = Mega.estado is Mega.Estado.Conectada)
+        if (Mega.estado !is Mega.Estado.Desconectada) {
+            navegacion.addView(
+                texto("Cuenta de MEGA…", tema.tamanoSecundario).apply {
+                    setTextColor(tema.acento)
+                    setPadding(dp(12), dp(12), dp(4), dp(12))
+                    setOnClickListener { DialogoMega.cuenta(this@MainActivity) }
+                },
+            )
+        }
     }
 
     private fun mostrarEstado() {
         val elegidos = lista.seleccion.size
-        val libres = Formatter.formatShortFileSize(this, carpeta.usableSpace)
         estado.text = Operaciones.contar(lista.count) +
-            (if (elegidos > 0) "  ·  $elegidos seleccionados" else "") + "  ·  $libres libres"
+            (if (elegidos > 0) "  ·  $elegidos seleccionados" else "") +
+            libres?.let { "  ·  ${Formatter.formatShortFileSize(this, it)} libres" }.orEmpty()
     }
 
     private fun mostrarProgreso() {
@@ -281,13 +373,13 @@ class MainActivity : Activity() {
 
     // ---- Navegación y ventanas ----
 
-    private fun ir(destino: File) {
+    private fun ir(destino: Elemento) {
         if (destino == carpeta) return
         historial.addLast(carpeta)
         cambiarA(destino)
     }
 
-    private fun cambiarA(destino: File) {
+    private fun cambiarA(destino: Elemento) {
         carpeta = destino
         lista.seleccion.clear()
         refrescar()
@@ -295,7 +387,12 @@ class MainActivity : Activity() {
     }
 
     private fun subir() {
-        if (unidades.none { it.raiz == carpeta }) carpeta.parentFile?.let(::ir)
+        val actual = carpeta
+        val unidad = Unidades.de(unidades, actual.id) ?: return
+        lector.execute {
+            val padre = runCatching { unidad.padre(actual) }.getOrNull() ?: return@execute
+            runOnUiThread { if (!isDestroyed && carpeta == actual) ir(padre) }
+        }
     }
 
     private fun atras() {
@@ -303,17 +400,17 @@ class MainActivity : Activity() {
         if (anterior != null) cambiarA(anterior) else finishAndRemoveTask()
     }
 
-    private fun abrir(archivo: File) {
+    private fun abrir(archivo: Elemento) {
         when {
-            !archivo.isDirectory -> avisar("El prototipo todavía no abre archivos")
+            !archivo.esCarpeta -> avisar("El prototipo todavía no abre archivos")
             Teclas.ctrl -> ventanaNueva(archivo, alLado = false)
             else -> ir(archivo)
         }
     }
 
-    private fun ventanaNueva(destino: File, alLado: Boolean) {
+    private fun ventanaNueva(destino: Elemento, alLado: Boolean) {
         val nueva = Intent(this, MainActivity::class.java)
-            .putExtra(CARPETA, destino.path)
+            .putExtra(CARPETA, destino.id)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         if (alLado) nueva.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
         startActivity(nueva)
@@ -346,7 +443,7 @@ class MainActivity : Activity() {
 
     // ---- Arrastre ----
 
-    private fun empezarArrastre(vista: View, archivos: List<File>, puntero: Puntero) {
+    private fun empezarArrastre(vista: View, archivos: List<Elemento>, puntero: Puntero) {
         val arrastre = Arrastre(archivos, puntero, numero, vista)
         arrastre.etiqueta = Operaciones.contar(archivos.size)
         val datos = ClipData("Explorador", arrayOf(Arrastre.MIME), ClipData.Item(arrastre.etiqueta))
@@ -380,19 +477,19 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun destinoEn(evento: DragEvent): File {
+    private fun destinoEn(evento: DragEvent): Elemento {
         val posicion = vistaLista.pointToPosition(evento.x.toInt(), evento.y.toInt())
         val bajoPuntero = lista.archivos.getOrNull(posicion)
         val arrastrados = Arrastre.actual?.archivos.orEmpty()
-        return bajoPuntero?.takeIf { it.isDirectory && it !in arrastrados } ?: carpeta
+        return bajoPuntero?.takeIf { it.esCarpeta && it !in arrastrados } ?: carpeta
     }
 
-    private fun mismaUnidad(archivos: List<File>, destino: File): Boolean {
-        val unidad = Unidades.de(unidades, destino)
-        return unidad != null && archivos.all { Unidades.de(unidades, it) == unidad }
+    private fun mismaUnidad(archivos: List<Elemento>, destino: Elemento): Boolean {
+        val unidad = Unidades.de(unidades, destino.id)
+        return unidad != null && archivos.all { Unidades.de(unidades, it.id) == unidad }
     }
 
-    private fun recibir(evento: DragEvent, destinoDe: () -> File, resaltar: (File?) -> Unit): Boolean {
+    private fun recibir(evento: DragEvent, destinoDe: () -> Elemento, resaltar: (Elemento?) -> Unit): Boolean {
         val arrastre = Arrastre.actual ?: return false
         when (evento.action) {
             DragEvent.ACTION_DRAG_STARTED -> return evento.clipDescription?.hasMimeType(Arrastre.MIME) == true
@@ -416,13 +513,13 @@ class MainActivity : Activity() {
         return true
     }
 
-    private fun accionPara(arrastre: Arrastre, destino: File) = decidirAccion(
+    private fun accionPara(arrastre: Arrastre, destino: Elemento) = decidirAccion(
         Teclas.ctrl, Teclas.mayus, mismaUnidad(arrastre.archivos, destino), arrastre.puntero != Puntero.RATON,
     )
 
     /** Muestra junto al puntero lo que pasará al soltar, como en Windows. */
-    private fun anunciar(arrastre: Arrastre, destino: File) {
-        val nombre = if (unidades.any { it.raiz == destino }) nombreRuta(destino) else destino.name
+    private fun anunciar(arrastre: Arrastre, destino: Elemento) {
+        val nombre = unidades.firstOrNull { it.raiz == destino }?.nombre ?: destino.nombre
         val etiqueta = when (accionPara(arrastre, destino)) {
             Accion.COPIAR -> "Copiar en $nombre"
             Accion.MOVER -> "Mover a $nombre"
@@ -434,7 +531,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun soltar(arrastre: Arrastre, destino: File, evento: DragEvent) {
+    private fun soltar(arrastre: Arrastre, destino: Elemento, evento: DragEvent) {
         val accion = accionPara(arrastre, destino)
         val entreVentanas = arrastre.ventanaOrigen != numero
         Pruebas.anotar(
@@ -471,12 +568,17 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun transferir(archivos: List<File>, destino: File, mover: Boolean) {
-        if (mover && archivos.all { it.parentFile == destino }) return
-        val externa = Unidades.de(unidades, destino)?.extraible == true
+    private fun transferir(archivos: List<Elemento>, destino: Elemento, mover: Boolean) {
+        val desde = Unidades.de(unidades, archivos.first().id) ?: return
+        val hacia = Unidades.de(unidades, destino.id) ?: return
+        val conNube = desde is UnidadNube || hacia is UnidadNube
+        // Para ver el avance con la app en segundo plano. Si se niega, la copia sigue igual.
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
+        }
         val contexto = applicationContext
         Operaciones.lanzar(
-            archivos, destino, mover, mismaUnidad(archivos, destino),
+            contexto, archivos, desde, destino, hacia, mover,
             alCambiar = { abiertas.forEach { it.mostrarProgreso() } },
         ) { resultado ->
             val velocidad = if (resultado.msCopiando > 0) {
@@ -488,9 +590,10 @@ class MainActivity : Activity() {
                 "${if (mover) "mover" else "copiar"}: ${resultado.hechos} bien, ${resultado.errores.size} con error" +
                     "${if (resultado.cancelado) ", cancelado" else ""}, $velocidad",
             )
-            if (externa && resultado.hechos > 0 && resultado.bytesCopiados > 0) {
+            if (hacia.extraible && resultado.hechos > 0 && resultado.bytesCopiados > 0) {
                 Pruebas.superada(contexto, Pruebas.Prueba.EXTERNA, velocidad)
             }
+            if (conNube) Mega.actualizarEspacio()
             abiertas.forEach { it.refrescar() }
             // La ventana que inició la copia puede estar ya cerrada: avisa en otra visible.
             val ventana = if (!isDestroyed) this else visibles.firstOrNull()
@@ -526,7 +629,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (error != null) avisar("No se han podido crear: ${error.message}")
                 if (isDestroyed) return@runOnUiThread
-                if (base == carpeta) refrescar() else ir(base)
+                if (base.path == carpeta.id) refrescar() else ir(Elemento.de(base))
             }
         }
     }
@@ -555,7 +658,10 @@ class MainActivity : Activity() {
         const val CARPETA = "carpeta"
         private const val TAMANO_GRANDE = 200L shl 20
         private var ultimoNumero = 0
-        private val lector = Executors.newSingleThreadExecutor()
+
+        // Varios hilos: una lectura lenta de la nube no debe parar las demás ventanas.
+        private val lector = Executors.newCachedThreadPool()
+        private val interna get() = Elemento.de(Environment.getExternalStorageDirectory())
 
         /** Ventanas vivas y ventanas en pantalla; solo se usan desde el hilo principal. */
         val abiertas = mutableListOf<MainActivity>()

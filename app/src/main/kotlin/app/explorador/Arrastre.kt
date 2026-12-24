@@ -3,7 +3,6 @@ package app.explorador
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import java.io.File
 import java.lang.ref.WeakReference
 
 /**
@@ -39,9 +38,9 @@ object Teclas {
 
 enum class Puntero { RATON, DEDO, S_PEN }
 
-/** Arrastre en curso. Las rutas se quedan dentro de la app: no viajan en los datos del sistema. */
+/** Arrastre en curso. Los archivos se quedan dentro de la app: no viajan en los datos del sistema. */
 class Arrastre(
-    val archivos: List<File>,
+    val archivos: List<Elemento>,
     val puntero: Puntero,
     val ventanaOrigen: Int,
     vista: View,

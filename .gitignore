@@ -5,3 +5,5 @@ local.properties
 *.iml
 .kotlin/
 captures/
+# Resultado de mega/compilar-sdk.sh
+/mega/sdk/

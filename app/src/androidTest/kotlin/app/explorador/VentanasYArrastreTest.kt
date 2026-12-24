@@ -114,7 +114,7 @@ class VentanasYArrastreTest {
         esperar("dos ventanas visibles") { enPrincipal { MainActivity.visibles.size } == 2 }
         val b = enPrincipal { MainActivity.visibles.first { it !== a } }
         enPrincipal {
-            MainActivity::class.java.getDeclaredMethod("ir", File::class.java).apply { isAccessible = true }.invoke(b, destino)
+            MainActivity::class.java.getDeclaredMethod("ir", Elemento::class.java).apply { isAccessible = true }.invoke(b, Elemento.de(destino))
         }
         SystemClock.sleep(2500)
         capturar("dos-ventanas")

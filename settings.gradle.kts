@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "explorador-android"
-include(":app")
+include(":app", ":mega")
