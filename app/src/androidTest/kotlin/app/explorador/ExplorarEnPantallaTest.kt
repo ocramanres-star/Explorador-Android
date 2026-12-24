@@ -28,7 +28,7 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
     @After fun restaurar() {
         orden("wm size reset")
         orden("wm density reset")
-        enPrincipal { Tema.elegir(contexto, Tema.Modo.SISTEMA) }
+        enPrincipal { if (Opciones.tema != Tema.Modo.SISTEMA) Tema.elegir(contexto, Tema.Modo.SISTEMA) }
         SystemClock.sleep(1000)
     }
 
@@ -66,6 +66,7 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
     @Test fun elAtrasDeAndroidSubeDeNivelYAlFinalSale() {
         val dentro = File(origen, "uno/dos").apply { mkdirs() }
         abrirEn(dentro)
+        ventanaEstable()
         // La ventana es nueva: no hay historial, así que solo puede estar subiendo.
         for (esperada in listOf("dos", "uno", "ci-origen", "Download", "Interno")) {
             esperar("estar en $esperada") { enPrincipal { MainActivity.visibles.singleOrNull()?.let(::rutaDe) } == esperada }
@@ -186,8 +187,25 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         esperar("ventana con $archivos elementos") {
             enPrincipal { MainActivity.visibles.singleOrNull()?.let { (descrito(it, "Lista de archivos") as GridView).count } } == archivos
         }
-        SystemClock.sleep(1500)
-        return enPrincipal { MainActivity.visibles.single() }
+        return ventanaEstable()
+    }
+
+    /**
+     * La ventana, cuando lleva dos segundos siendo la misma y con el foco. Al restaurar el tamaño o el tema de
+     * la prueba anterior, Android puede volver a crearla, y las teclas enviadas mientras tanto se pierden.
+     */
+    private fun ventanaEstable(): MainActivity {
+        var ultima: MainActivity? = null
+        var desde = SystemClock.uptimeMillis()
+        esperar("ventana estable y con el foco") {
+            val actual = enPrincipal { MainActivity.visibles.singleOrNull()?.takeIf { it.hasWindowFocus() } }
+            if (actual == null || actual !== ultima) {
+                ultima = actual
+                desde = SystemClock.uptimeMillis()
+            }
+            actual != null && SystemClock.uptimeMillis() - desde > 2000
+        }
+        return ultima!!
     }
 
     private fun descrito(v: MainActivity, nombre: String, clase: Class<out View> = View::class.java): View {

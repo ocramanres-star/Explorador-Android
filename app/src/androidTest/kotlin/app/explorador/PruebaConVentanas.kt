@@ -220,7 +220,7 @@ abstract class PruebaConVentanas {
         MainActivity.abiertas.joinToString("\n") {
             "ventana ${System.identityHashCode(it)}: «${it.title}», ${it.windowManager.currentWindowMetrics.bounds}, visible: ${it in MainActivity.visibles}, " +
                 "con foco: ${it.hasWindowFocus()}, cerrada: ${it.isDestroyed}"
-        }
+        } + "\n${Pruebas.informe(contexto)}"
     }
 
     protected fun <T> enPrincipal(bloque: () -> T): T {

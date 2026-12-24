@@ -705,8 +705,11 @@ class MainActivity : Activity() {
     private fun irA(escrito: String) {
         val donde = unidades
         lector.execute {
-            val hallado = runCatching { Unidades.buscar(donde, escrito) }.getOrNull()
+            val busqueda = runCatching { Unidades.buscar(donde, escrito) }
+            val hallado = busqueda.getOrNull()
             runOnUiThread {
+                // Sin el texto: el informe no lleva nombres.
+                Pruebas.anotar("dirección: ${busqueda.exceptionOrNull() ?: if (hallado != null) "encontrada" else "no encontrada"}")
                 when {
                     isDestroyed -> Unit
                     hallado == null -> avisar("No se encuentra «$escrito»")

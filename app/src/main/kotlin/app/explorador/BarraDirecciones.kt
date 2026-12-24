@@ -52,7 +52,8 @@ class BarraDirecciones(
         contentDescription = "Barra de direcciones"
         addView(desplazable, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         addView(campo, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-        campo.setOnEditorActionListener { _, _, evento ->
+        campo.setOnEditorActionListener { _, accion, evento ->
+            Pruebas.anotar("dirección: Intro (acción $accion, tecla ${evento?.action})")
             // Intro del teclado físico avisa dos veces: al pulsar y al soltar.
             if (evento == null || evento.action == KeyEvent.ACTION_DOWN) {
                 val escrito = campo.text.toString()
@@ -64,7 +65,12 @@ class BarraDirecciones(
         campo.setOnKeyListener { _, codigo, evento ->
             (codigo == KeyEvent.KEYCODE_ESCAPE).also { if (it && evento.action == KeyEvent.ACTION_UP) cerrar() }
         }
-        campo.setOnFocusChangeListener { _, conFoco -> if (!conFoco) cerrar() }
+        campo.setOnFocusChangeListener { _, conFoco ->
+            if (!conFoco && editando) {
+                Pruebas.anotar("dirección: ha perdido el foco")
+                cerrar()
+            }
+        }
     }
 
     fun mostrar(nueva: List<Elemento>) {
