@@ -55,9 +55,7 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         File(origen, "dentro").mkdirs()
         val v = unaVentana(2)
         val punto = casilla(v, "dentro")
-        tocar(punto)
-        SystemClock.sleep(60)
-        tocar(punto)
+        dobleToque(punto)
         esperar("carpeta abierta") { enPrincipal { rutaDe(v) } == "dentro" }
         enPrincipal { descrito(v, "Atrás").performClick() }
         esperar("volver") { enPrincipal { rutaDe(v) } == "ci-origen" }
@@ -87,9 +85,19 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         enPrincipal { (descrito(v, "Barra de direcciones") as BarraDirecciones).editar() }
         SystemClock.sleep(800)
         enPrincipal { (descrito(v, "Escribir la dirección") as EditText).setText("Interno/Download/ci-destino") }
+        enPrincipal {
+            val campo = descrito(v, "Escribir la dirección")
+            assertTrue(
+                "visible: ${campo.isShown}, con foco: ${campo.isFocused}, ventana con foco: ${v.hasWindowFocus()}",
+                campo.isShown && campo.isFocused && v.hasWindowFocus(),
+            )
+        }
+        capturar("direccion")
         teclaDe(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
         teclaDe(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
-        esperar("la dirección escrita") { enPrincipal { rutaDe(v) } == "ci-destino" }
+        SystemClock.sleep(2000)
+        val campo = enPrincipal { descrito(v, "Escribir la dirección") as EditText }
+        assertEquals("campo visible: ${campo.isShown}, texto: «${campo.text}»", "ci-destino", enPrincipal { rutaDe(v) })
     }
 
     @Test fun unArchivoSePrestaASuAplicacion() {
@@ -101,10 +109,9 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         }
         val monitor = instrumentacion.addMonitor(filtro, Instrumentation.ActivityResult(Activity.RESULT_OK, null), true)
         val punto = casilla(v, "a.txt")
-        tocar(punto)
-        SystemClock.sleep(60)
-        tocar(punto)
-        esperar("intento de abrir") { monitor.hits == 1 }
+        dobleToque(punto)
+        SystemClock.sleep(1500)
+        assertEquals("Intentos de abrir; marcados: ${marcados(v)}; ruta: ${enPrincipal { rutaDe(v) }}", 1, monitor.hits)
         instrumentacion.removeMonitor(monitor)
         val uri: Uri = ProveedorArchivos.uri(contexto, File(origen, "a.txt"))
         assertEquals("text/plain", contexto.contentResolver.getType(uri))
@@ -217,6 +224,14 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         puntero(MotionEvent.ACTION_UP, punto, inicio, raton = false)
         instrumentacion.waitForIdleSync()
         SystemClock.sleep(60)
+    }
+
+    private fun dobleToque(punto: Pair<Float, Float>) = repeat(2) {
+        val inicio = SystemClock.uptimeMillis()
+        puntero(MotionEvent.ACTION_DOWN, punto, inicio, raton = false)
+        SystemClock.sleep(40)
+        puntero(MotionEvent.ACTION_UP, punto, inicio, raton = false)
+        SystemClock.sleep(80)
     }
 
     private fun deslizar(desde: Pair<Float, Float>, hasta: Pair<Float, Float>, inicio: Long) {

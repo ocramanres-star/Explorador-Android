@@ -44,6 +44,9 @@ class ListaArchivos(
     private var horaUltimoClic = 0L
     private var ultimoPuntero = Puntero.DEDO
 
+    /** Cuándo se levantó el dedo: si la app va lenta, el aviso del toque llega más tarde. */
+    private var horaUltimoToque = 0L
+
     private inline fun cambiar(distinto: Boolean, accion: () -> Unit) {
         if (!distinto) return
         accion()
@@ -72,8 +75,7 @@ class ListaArchivos(
     }
 
     /** Clic de ratón o toque: dos seguidos en el mismo elemento lo abren. */
-    private fun pulsar(archivo: Elemento, conRaton: Boolean) {
-        val hora = SystemClock.uptimeMillis()
+    private fun pulsar(archivo: Elemento, conRaton: Boolean, hora: Long) {
         val doble = ultimoClic == archivo && hora - horaUltimoClic < ViewConfiguration.getDoubleTapTimeout()
         ultimoClic = if (doble) null else archivo
         horaUltimoClic = hora
@@ -107,7 +109,12 @@ class ListaArchivos(
         init {
             nombre.ellipsize = TextUtils.TruncateAt.MIDDLE
             if (formato.first == Vista.ICONOS) ponerIcono() else ponerFila()
-            setOnClickListener { pulsar(archivo, conRaton = false) }
+            setOnClickListener {
+                // Sin toque previo, el clic viene de una herramienta de accesibilidad.
+                val tocado = horaUltimoToque.takeIf { it > 0 } ?: SystemClock.uptimeMillis()
+                horaUltimoToque = 0
+                pulsar(archivo, conRaton = false, hora = tocado)
+            }
             setOnLongClickListener {
                 val arrastrar = seleccion.pulsacionLarga(archivo, archivos)
                 avisarSeleccion()
@@ -194,6 +201,7 @@ class ListaArchivos(
         override fun onTouchEvent(evento: MotionEvent): Boolean {
             if (evento.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE) {
                 ultimoPuntero = if (evento.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) Puntero.S_PEN else Puntero.DEDO
+                if (evento.actionMasked == MotionEvent.ACTION_UP) horaUltimoToque = evento.eventTime
                 return super.onTouchEvent(evento)
             }
             when (evento.actionMasked) {
@@ -213,7 +221,7 @@ class ListaArchivos(
                     }
                 MotionEvent.ACTION_UP -> if (pulsado) {
                     pulsado = false
-                    pulsar(archivo, conRaton = true)
+                    pulsar(archivo, conRaton = true, hora = evento.eventTime)
                 }
                 MotionEvent.ACTION_CANCEL -> pulsado = false
             }
