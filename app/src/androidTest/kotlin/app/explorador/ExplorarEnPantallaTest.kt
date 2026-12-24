@@ -56,7 +56,7 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         val v = unaVentana(2)
         val punto = casilla(v, "dentro")
         dobleToque(punto)
-        esperar("carpeta abierta") { enPrincipal { rutaDe(v) } == "dentro" }
+        esperar("carpeta abierta en la ventana ${System.identityHashCode(v)}; marcados: ${marcados(v)}") { enPrincipal { rutaDe(v) } == "dentro" }
         enPrincipal { descrito(v, "Atrás").performClick() }
         esperar("volver") { enPrincipal { rutaDe(v) } == "ci-origen" }
         enPrincipal { descrito(v, "Adelante").performClick() }
@@ -95,9 +95,7 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         capturar("direccion")
         teclaDe(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
         teclaDe(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
-        SystemClock.sleep(2000)
-        val campo = enPrincipal { descrito(v, "Escribir la dirección") as EditText }
-        assertEquals("campo visible: ${campo.isShown}, texto: «${campo.text}»", "ci-destino", enPrincipal { rutaDe(v) })
+        esperar("la dirección escrita en la ventana ${System.identityHashCode(v)}") { enPrincipal { rutaDe(v) } == "ci-destino" }
     }
 
     @Test fun unArchivoSePrestaASuAplicacion() {

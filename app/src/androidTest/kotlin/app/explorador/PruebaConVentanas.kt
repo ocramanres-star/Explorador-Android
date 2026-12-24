@@ -183,9 +183,17 @@ abstract class PruebaConVentanas {
         while (!condicion()) {
             if (SystemClock.uptimeMillis() > limite) {
                 capturar("fallo-${System.currentTimeMillis()}")
-                throw AssertionError("No llegó: $que")
+                throw AssertionError("No llegó: $que\n${situacion()}")
             }
             SystemClock.sleep(200)
+        }
+    }
+
+    /** Para entender un fallo: qué ventanas hay, si alguna se ha vuelto a crear y qué muestran. */
+    protected fun situacion() = enPrincipal {
+        MainActivity.abiertas.joinToString("\n") {
+            "ventana ${System.identityHashCode(it)}: «${it.title}», visible: ${it in MainActivity.visibles}, " +
+                "con foco: ${it.hasWindowFocus()}, cerrada: ${it.isDestroyed}"
         }
     }
 
