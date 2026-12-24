@@ -112,7 +112,7 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         teclaDe(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
         SystemClock.sleep(2000)
         val campo = enPrincipal { descrito(v, "Escribir la dirección") as EditText }
-        assertEquals("campo visible: ${campo.isShown}, texto: «${campo.text}»", "ci-destino", enPrincipal { rutaDe(v) })
+        assertEquals("campo visible: ${campo.isShown}, texto: «${campo.text}»\n${Pruebas.informe(contexto)}", "ci-destino", enPrincipal { rutaDe(v) })
     }
 
     @Test fun unArchivoSePrestaASuAplicacion() {
