@@ -14,21 +14,20 @@ import android.widget.BaseAdapter
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import java.io.File
 import kotlin.math.hypot
 
 /** Filas de la carpeta: selección y arrastre con ratón, dedo y S Pen. */
 class ListaArchivos(
     private val contexto: Context,
     private val tema: Tema,
-    private val alAbrir: (File) -> Unit,
+    private val alAbrir: (Elemento) -> Unit,
     private val alSeleccionar: () -> Unit,
-    private val alArrastrar: (View, List<File>, Puntero) -> Unit,
+    private val alArrastrar: (View, List<Elemento>, Puntero) -> Unit,
 ) : BaseAdapter() {
-    var archivos: List<File> = emptyList()
+    var archivos: List<Elemento> = emptyList()
         private set
-    val seleccion = linkedSetOf<File>()
-    var destino: File? = null
+    val seleccion = linkedSetOf<Elemento>()
+    var destino: Elemento? = null
         set(valor) {
             if (field != valor) {
                 field = valor
@@ -36,12 +35,12 @@ class ListaArchivos(
             }
         }
 
-    private var ancla: File? = null
-    private var ultimoClic: File? = null
+    private var ancla: Elemento? = null
+    private var ultimoClic: Elemento? = null
     private var horaUltimoClic = 0L
     private var ultimoPuntero = Puntero.DEDO
 
-    fun mostrar(nuevos: List<File>) {
+    fun mostrar(nuevos: List<Elemento>) {
         archivos = nuevos
         seleccion.retainAll(nuevos.toSet())
         notifyDataSetChanged()
@@ -58,7 +57,7 @@ class ListaArchivos(
         return fila
     }
 
-    private fun seleccionar(archivo: File, ctrl: Boolean, mayus: Boolean) {
+    private fun seleccionar(archivo: Elemento, ctrl: Boolean, mayus: Boolean) {
         val desde = archivos.indexOf(ancla)
         val hasta = archivos.indexOf(archivo)
         if (mayus && desde >= 0) {
@@ -84,7 +83,7 @@ class ListaArchivos(
 
     @SuppressLint("ViewConstructor")
     private inner class Fila : LinearLayout(contexto) {
-        lateinit var archivo: File
+        lateinit var archivo: Elemento
         private val icono = ImageView(contexto)
         private val nombre = texto(tema.tamanoTexto, tema.texto)
         private val fecha = texto(tema.tamanoSecundario, tema.textoSecundario)
@@ -105,7 +104,7 @@ class ListaArchivos(
 
             // Dedo y S Pen: toque para abrir o marcar; pulsación larga para arrastrar.
             setOnClickListener {
-                if (archivo.isDirectory) alAbrir(archivo) else seleccionar(archivo, ctrl = true, mayus = false)
+                if (archivo.esCarpeta) alAbrir(archivo) else seleccionar(archivo, ctrl = true, mayus = false)
             }
             setOnLongClickListener {
                 arrastrar(this, ultimoPuntero)
@@ -121,15 +120,15 @@ class ListaArchivos(
             ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
         }
 
-        fun enlazar(nuevo: File) {
+        fun enlazar(nuevo: Elemento) {
             archivo = nuevo
-            contentDescription = nuevo.name
-            icono.setImageResource(if (nuevo.isDirectory) R.drawable.ic_carpeta else R.drawable.ic_archivo)
-            nombre.text = nuevo.name
+            contentDescription = nuevo.nombre
+            icono.setImageResource(if (nuevo.esCarpeta) R.drawable.ic_carpeta else R.drawable.ic_archivo)
+            nombre.text = nuevo.nombre
             fecha.text = DateUtils.formatDateTime(
-                contexto, nuevo.lastModified(), DateUtils.FORMAT_NUMERIC_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_DATE,
+                contexto, nuevo.modificado, DateUtils.FORMAT_NUMERIC_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_DATE,
             )
-            tamano.text = if (nuevo.isDirectory) "" else Formatter.formatShortFileSize(contexto, nuevo.length())
+            tamano.text = if (nuevo.esCarpeta) "" else Formatter.formatShortFileSize(contexto, nuevo.tamano)
             setBackgroundColor(
                 when (nuevo) {
                     destino -> tema.destino

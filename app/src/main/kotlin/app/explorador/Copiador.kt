@@ -138,16 +138,7 @@ class Copiador(
     companion object {
         private const val BLOQUE = 1 shl 20
 
-        /** «foto.jpg» si está libre; si no, «foto (2).jpg», «foto (3).jpg»… */
-        fun nombreLibre(carpeta: File, origen: File): File {
-            val directo = File(carpeta, origen.name)
-            if (!directo.exists()) return directo
-            val punto = if (origen.isDirectory) -1 else origen.name.lastIndexOf('.')
-            val base = if (punto > 0) origen.name.substring(0, punto) else origen.name
-            val extension = if (punto > 0) origen.name.substring(punto) else ""
-            return generateSequence(2) { it + 1 }
-                .map { File(carpeta, "$base ($it)$extension") }
-                .first { !it.exists() }
-        }
+        fun nombreLibre(carpeta: File, origen: File) =
+            File(carpeta, nombreLibre(origen.name, origen.isDirectory) { File(carpeta, it).exists() })
     }
 }

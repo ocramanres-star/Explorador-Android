@@ -40,7 +40,7 @@ object Pruebas {
         val version = contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName
         appendLine("Prototipo $version")
         appendLine("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-        val tipos = Unidades.todas(contexto).joinToString { if (it.extraible) "extraíble" else "interna" }
+        val tipos = Unidades.locales(contexto).joinToString { if (it.extraible) "extraíble" else "interna" }
         appendLine("Unidades: $tipos")
         appendLine()
         val guardadas = prefs(contexto)

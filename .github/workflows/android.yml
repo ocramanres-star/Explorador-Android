@@ -50,6 +50,7 @@ jobs:
 
   compilar:
     name: Compilar APK
+    needs: mega
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -59,6 +60,11 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/cache/restore@v6
+        with:
+          path: mega/sdk/arm64-v8a
+          key: mega-sdk-arm64-v8a-${{ hashFiles('mega/compilar-sdk.sh') }}
+          fail-on-cache-miss: true
       - run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --stacktrace
       - run: cp app/build/outputs/apk/debug/app-debug.apk explorador-prototipo.apk
       - uses: actions/upload-artifact@v7
@@ -69,6 +75,7 @@ jobs:
 
   tablet:
     name: Probar en una tablet simulada
+    needs: mega
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -78,6 +85,11 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/cache/restore@v6
+        with:
+          path: mega/sdk/x86_64
+          key: mega-sdk-x86_64-${{ hashFiles('mega/compilar-sdk.sh') }}
+          fail-on-cache-miss: true
       - name: Activar la aceleración del emulador
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

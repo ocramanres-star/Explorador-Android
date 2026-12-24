@@ -11,8 +11,8 @@ android {
         applicationId = "app.explorador.prototipo"
         minSdk = 34
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1-prototipo"
+        versionCode = 2
+        versionName = "0.2-mega"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -34,6 +34,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":mega"))
+
     // Solo para pruebas: nada de esto se incluye en el APK.
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.7.0")
