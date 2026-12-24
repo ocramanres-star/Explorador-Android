@@ -20,6 +20,7 @@ import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.view.DragEvent
 import android.view.Gravity
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.MotionEvent
@@ -571,7 +572,7 @@ class MainActivity : Activity() {
                 // Al esperar encima se abre, para poder entrar en sus carpetas.
                 DragEvent.ACTION_DRAG_ENTERED -> {
                     esperando = pestana
-                    vista.postDelayed({ if (esperando === pestana && Arrastre.actual != null) elegir(pestana) }, ESPERA_PESTANA)
+                    vista.postDelayed({ if (esperando === pestana && Arrastre.actual != null) elegir(pestana) }, Opciones.esperaPestana.toLong())
                 }
                 DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DROP, DragEvent.ACTION_DRAG_ENDED -> esperando = null
             }
@@ -682,8 +683,9 @@ class MainActivity : Activity() {
     private fun menuOpciones(boton: View) = menu(boton) {
         opciones(addSubMenu("Tema"), 1, Tema.Modo.entries, Opciones.tema, { it.titulo }) { Tema.elegir(this@MainActivity, it) }
         configurarInterfaz(this)
-        opciones(addSubMenu("Ctrl + doble clic en una carpeta abre"), 1, Aparte.entries, Opciones.aparte, { it.titulo }) {
-            Opciones.aparte = it
+        addSubMenu("Controles").apply {
+            orden(this, "Atajos de teclado") { DialogoTeclado(this@MainActivity, piezas).mostrar() }
+            Puntero.entries.forEach { orden(this, it.titulo) { DialogoGestos(this@MainActivity, piezas, it).mostrar() } }
         }
         marca(this, "Recuperar las pestañas al abrir", Opciones.recuperar) { Opciones.recuperar = it }
         addSubMenu("Pruebas").apply {
@@ -707,9 +709,7 @@ class MainActivity : Activity() {
     /** Menú de la selección o, en un hueco, de la carpeta: con el botón derecho o con dos dedos. */
     fun menuContextual(zona: Zona, puntos: List<Pair<Float, Float>>) {
         enfocar(zona)
-        val tocados = puntos.mapNotNull { (x, y) ->
-            lista.archivos.getOrNull(zona.vistaLista.pointToPosition(x.toInt(), y.toInt()))
-        }
+        val tocados = puntos.mapNotNull(zona::en)
         if (tocados.isNotEmpty() && tocados.none { it in lista.seleccion }) {
             lista.seleccion.solo(tocados.first())
             lista.avisarSeleccion()
@@ -816,7 +816,11 @@ class MainActivity : Activity() {
 
     /** Doble clic, doble toque o Intro. Con Ctrl, una carpeta se abre aparte, donde digan las opciones. */
     fun abrir(archivo: Elemento) {
-        if (!Teclas.ctrl || !archivo.esCarpeta || esPapelera(archivo)) return abrirAqui(archivo)
+        if (Teclas.ctrl && archivo.esCarpeta) abrirAparte(archivo) else abrirAqui(archivo)
+    }
+
+    private fun abrirAparte(archivo: Elemento) {
+        if (esPapelera(archivo)) return abrirAqui(archivo)
         when (Opciones.aparte) {
             Aparte.PESTANA -> nuevaPestana(archivo)
             Aparte.OTRA_VISTA -> nuevaPestana(archivo, enLaOtra = true)
@@ -851,53 +855,85 @@ class MainActivity : Activity() {
         if (Arrastre.actual != null && antes != Teclas.toString()) {
             Pruebas.anotar("tecla durante el arrastre: $Teclas (ventana $numero)")
         }
+        // Mientras se escribe la dirección, Supr, Ctrl+Z y demás son del texto.
+        if (evento.action == KeyEvent.ACTION_DOWN && zonas.values.none { it.direccion.editando }) {
+            val atajo = Atajo(evento.keyCode, evento.isCtrlPressed, evento.isAltPressed, evento.isShiftPressed)
+            if (Opciones.atajos.accion(atajo)?.let(::ejecutar) == true) return true
+        }
         return super.dispatchKeyEvent(evento)
     }
 
     override fun dispatchGenericMotionEvent(evento: MotionEvent): Boolean {
         Teclas.registrar(evento)
+        // El lápiz puede no hacer de cursor: entonces, al acercarlo, nadie se entera.
+        val acercado = Puntero.de(evento) == Puntero.S_PEN && evento.isFromSource(InputDevice.SOURCE_CLASS_POINTER)
+        if (acercado && !Opciones.gestos(Puntero.S_PEN).alAcercar) return true
         seguirPuntero(evento)
         return super.dispatchGenericMotionEvent(evento)
     }
 
-    override fun onKeyDown(codigo: Int, evento: KeyEvent): Boolean {
-        // Mientras se escribe la dirección, Supr, Ctrl+Z y demás son del texto.
-        if (zonas.values.any { it.direccion.editando }) return super.onKeyDown(codigo, evento)
-        val ctrl = evento.isCtrlPressed
-        val mayus = evento.isShiftPressed
-        val alt = evento.isAltPressed
-        when {
-            ctrl && evento.isShiftPressed && codigo == KeyEvent.KEYCODE_2 -> ponerVista(Vista.ICONOS)
-            ctrl && evento.isShiftPressed && codigo == KeyEvent.KEYCODE_5 -> ponerVista(Vista.LISTA)
-            ctrl && evento.isShiftPressed && codigo == KeyEvent.KEYCODE_6 -> ponerVista(Vista.DETALLES)
-            ctrl && mayus && codigo == KeyEvent.KEYCODE_N -> nuevaCarpeta()
-            ctrl && codigo == KeyEvent.KEYCODE_Z -> deshacer(rehacer = mayus)
-            ctrl && codigo == KeyEvent.KEYCODE_Y -> deshacer(rehacer = true)
-            codigo == KeyEvent.KEYCODE_F2 -> renombrar()
-            codigo == KeyEvent.KEYCODE_FORWARD_DEL ->
-                if (mayus) borrarParaSiempre(lista.seleccion.elementos) else eliminar(lista.seleccion.elementos)
-            ctrl && codigo == KeyEvent.KEYCODE_N -> ventanaNueva(carpeta, alLado = false)
-            ctrl && codigo == KeyEvent.KEYCODE_T -> nuevaPestana()
-            ctrl && codigo == KeyEvent.KEYCODE_W -> cerrarPestana(zona.grupo.activa)
-            ctrl && codigo == KeyEvent.KEYCODE_TAB -> cambiar { actual.siguiente(if (mayus) -1 else 1) }
-            codigo == KeyEvent.KEYCODE_F6 -> distribucion.otra?.let { enfocar(zonas.getValue(it)) }
-            codigo == KeyEvent.KEYCODE_ENTER || codigo == KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                val elegido = lista.seleccion.elementos.singleOrNull() ?: return super.onKeyDown(codigo, evento)
-                if (alt) propiedades(listOf(elegido)) else abrir(elegido)
-            }
-            ctrl && codigo == KeyEvent.KEYCODE_A -> seleccionarTodo()
-            ctrl && codigo == KeyEvent.KEYCODE_C -> alPortapapeles(cortar = false)
-            ctrl && codigo == KeyEvent.KEYCODE_X -> alPortapapeles(cortar = true)
-            ctrl && codigo == KeyEvent.KEYCODE_V -> pegar(carpeta)
-            ctrl && codigo == KeyEvent.KEYCODE_L || alt && codigo == KeyEvent.KEYCODE_D -> zona.editarDireccion()
-            alt && codigo == KeyEvent.KEYCODE_DPAD_UP -> zona.subir()
-            alt && codigo == KeyEvent.KEYCODE_DPAD_LEFT -> zona.atras()
-            alt && codigo == KeyEvent.KEYCODE_DPAD_RIGHT || codigo == KeyEvent.KEYCODE_FORWARD -> zona.adelante()
-            codigo == KeyEvent.KEYCODE_ESCAPE && lista.seleccion.cantidad > 0 -> quitarSeleccion()
-            codigo == KeyEvent.KEYCODE_F5 -> refrescar()
-            else -> return super.onKeyDown(codigo, evento)
+    /** Devuelve si había algo que hacer; si no, la tecla sigue su camino. */
+    private fun ejecutar(accion: AccionTecla): Boolean {
+        val elegidos = lista.seleccion.elementos
+        when (accion) {
+            AccionTecla.ABRIR -> abrirAqui(elegidos.singleOrNull() ?: return false)
+            AccionTecla.ABRIR_APARTE -> elegidos.singleOrNull()?.let { if (it.esCarpeta) abrirAparte(it) else abrirAqui(it) } ?: return false
+            AccionTecla.PROPIEDADES -> propiedades(elegidos.ifEmpty { return false })
+            AccionTecla.SUBIR -> zona.subir()
+            AccionTecla.ATRAS -> zona.atras()
+            AccionTecla.ADELANTE -> zona.adelante()
+            AccionTecla.DIRECCION -> zona.editarDireccion()
+            AccionTecla.ACTUALIZAR -> refrescar()
+            AccionTecla.COPIAR -> alPortapapeles(cortar = false)
+            AccionTecla.CORTAR -> alPortapapeles(cortar = true)
+            AccionTecla.PEGAR -> pegar(carpeta)
+            AccionTecla.RENOMBRAR -> renombrar()
+            AccionTecla.ELIMINAR -> eliminar(elegidos)
+            AccionTecla.BORRAR -> borrarParaSiempre(elegidos)
+            AccionTecla.DESHACER -> deshacer()
+            AccionTecla.REHACER -> deshacer(rehacer = true)
+            AccionTecla.CARPETA_NUEVA -> nuevaCarpeta()
+            AccionTecla.TODO -> seleccionarTodo()
+            AccionTecla.QUITAR_SELECCION -> if (elegidos.isEmpty()) return false else quitarSeleccion()
+            AccionTecla.PESTANA_NUEVA -> nuevaPestana()
+            AccionTecla.CERRAR_PESTANA -> cerrarPestana(zona.grupo.activa)
+            AccionTecla.PESTANA_SIGUIENTE -> cambiar { actual.siguiente(1) }
+            AccionTecla.PESTANA_ANTERIOR -> cambiar { actual.siguiente(-1) }
+            AccionTecla.VISTA_DOBLE -> alternarVistaDoble()
+            AccionTecla.OTRA_VISTA -> distribucion.otra?.let { enfocar(zonas.getValue(it)) } ?: return false
+            AccionTecla.VENTANA_NUEVA -> ventanaNueva(carpeta, alLado = false)
+            AccionTecla.PANEL -> alternarPanel()
+            AccionTecla.VER_ICONOS -> ponerVista(Vista.ICONOS)
+            AccionTecla.VER_LISTA -> ponerVista(Vista.LISTA)
+            AccionTecla.VER_DETALLES -> ponerVista(Vista.DETALLES)
         }
         return true
+    }
+
+    // ---- Gestos ----
+
+    /** Lo que se haya elegido para un gesto sobre los archivos que hay en [puntos]; en un hueco siempre es el menú. */
+    fun gesto(zona: Zona, accion: AccionGesto, puntos: List<Pair<Float, Float>>) {
+        enfocar(zona)
+        val tocado = puntos.firstNotNullOfOrNull { zona.en(it) }
+        if (tocado == null || accion == AccionGesto.MENU) return menuContextual(zona, puntos)
+        if (accion == AccionGesto.NADA) return
+        val seleccion = lista.seleccion
+        if (accion == AccionGesto.SELECCIONAR) {
+            seleccion.toque(tocado)
+            return lista.avisarSeleccion()
+        }
+        if (tocado !in seleccion) {
+            seleccion.solo(tocado)
+            lista.avisarSeleccion()
+        }
+        when (accion) {
+            AccionGesto.PESTANA -> if (tocado.esCarpeta && !esPapelera(tocado)) nuevaPestana(tocado) else abrirAqui(tocado)
+            AccionGesto.PROPIEDADES -> propiedades(seleccion.elementos)
+            AccionGesto.RENOMBRAR -> renombrar()
+            AccionGesto.ELIMINAR -> if (zona.enPapelera) borrarParaSiempre(seleccion.elementos) else eliminar(seleccion.elementos)
+            else -> abrir(tocado)
+        }
     }
 
     // ---- Arrastre ----
@@ -977,7 +1013,12 @@ class MainActivity : Activity() {
     }
 
     private fun accionPara(arrastre: Arrastre, destino: Elemento) = decidirAccion(
-        Teclas.ctrl, Teclas.mayus, mismaUnidad(arrastre.archivos, destino), arrastre.puntero != Puntero.RATON,
+        Teclas.ctrl, Teclas.mayus, mismaUnidad(arrastre.archivos, destino),
+        when (Opciones.preguntar) {
+            Preguntar.SIEMPRE -> true
+            Preguntar.NUNCA -> false
+            Preguntar.DEDO -> !Opciones.gestos(arrastre.puntero).comoRaton
+        },
     )
 
     /** Muestra junto al puntero lo que pasará al soltar, como en Windows. */
@@ -1254,7 +1295,6 @@ class MainActivity : Activity() {
         const val CARPETA = "carpeta"
         private const val DISTRIBUCION = "distribucion"
         private const val REPARTO = "reparto"
-        private const val ESPERA_PESTANA = 700L
 
         /** Ancho mínimo de la ventana, en dp, para dejar el panel siempre a la vista. */
         private const val ANCHO_CON_PANEL = 600

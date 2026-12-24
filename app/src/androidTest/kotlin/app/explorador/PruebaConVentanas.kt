@@ -45,6 +45,10 @@ abstract class PruebaConVentanas {
             Opciones.ponerEnPila(estrecha = false, valor = false)
             Opciones.ponerEnPila(estrecha = true, valor = true)
             Opciones.aparte = Aparte.PESTANA
+            Puntero.entries.forEach { Opciones.ponerGestos(it, Gestos.normal(it)) }
+            Opciones.atajos = Atajos()
+            Opciones.preguntar = Preguntar.DEDO
+            Opciones.encerrar = false
         }
     }
 
@@ -128,10 +132,10 @@ abstract class PruebaConVentanas {
         if (tecla != null) teclaDe(KeyEvent.ACTION_UP, tecla)
     }
 
-    protected fun puntero(accion: Int, punto: Pair<Float, Float>, inicio: Long, raton: Boolean, hora: Long = SystemClock.uptimeMillis(), botonPulsado: Boolean = raton) {
+    protected fun puntero(accion: Int, punto: Pair<Float, Float>, inicio: Long, raton: Boolean, hora: Long = SystemClock.uptimeMillis(), botonPulsado: Boolean = raton, lapiz: Boolean = false, botones: Int? = null) {
         val propiedades = MotionEvent.PointerProperties().apply {
             id = 0
-            toolType = if (raton) MotionEvent.TOOL_TYPE_MOUSE else MotionEvent.TOOL_TYPE_FINGER
+            toolType = if (lapiz) MotionEvent.TOOL_TYPE_STYLUS else if (raton) MotionEvent.TOOL_TYPE_MOUSE else MotionEvent.TOOL_TYPE_FINGER
         }
         val coordenadas = MotionEvent.PointerCoords().apply {
             x = punto.first
@@ -139,10 +143,10 @@ abstract class PruebaConVentanas {
             pressure = 1f
             size = 1f
         }
-        val botones = if (botonPulsado && accion != MotionEvent.ACTION_UP) MotionEvent.BUTTON_PRIMARY else 0
+        val pulsados = botones ?: if (botonPulsado && accion != MotionEvent.ACTION_UP) MotionEvent.BUTTON_PRIMARY else 0
         val evento = MotionEvent.obtain(
-            inicio, hora, accion, 1, arrayOf(propiedades), arrayOf(coordenadas), 0, botones,
-            1f, 1f, 0, 0, if (raton) InputDevice.SOURCE_MOUSE else InputDevice.SOURCE_TOUCHSCREEN, 0,
+            inicio, hora, accion, 1, arrayOf(propiedades), arrayOf(coordenadas), 0, pulsados,
+            1f, 1f, 0, 0, if (lapiz) InputDevice.SOURCE_STYLUS else if (raton) InputDevice.SOURCE_MOUSE else InputDevice.SOURCE_TOUCHSCREEN, 0,
         )
         automatizacion.injectInputEvent(evento, false)
         evento.recycle()

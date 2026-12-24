@@ -7,6 +7,7 @@ import android.text.TextUtils
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -25,6 +26,8 @@ class ListaArchivos(
     private val piezas: Piezas,
     private val alAbrir: (Elemento) -> Unit,
     private val alSeleccionar: () -> Unit,
+    /** Cualquier otra acción, pedida en un punto de la casilla. */
+    private val alPedir: (AccionGesto, View, Float, Float) -> Unit,
     private val alArrastrar: (View, List<Elemento>, Puntero) -> Unit,
 ) : BaseAdapter() {
     private val tema = piezas.tema
@@ -42,7 +45,6 @@ class ListaArchivos(
 
     private var ultimoClic: Elemento? = null
     private var horaUltimoClic = 0L
-    private var ultimoPuntero = Puntero.DEDO
 
     /** Cuándo se levantó el dedo: si la app va lenta, el aviso del toque llega más tarde. */
     private var horaUltimoToque = 0L
@@ -74,22 +76,45 @@ class ListaArchivos(
         return casilla
     }
 
-    /** Clic de ratón o toque: dos seguidos en el mismo elemento lo abren. */
-    private fun pulsar(archivo: Elemento, conRaton: Boolean, hora: Long) {
-        val doble = ultimoClic == archivo && hora - horaUltimoClic < ViewConfiguration.getDoubleTapTimeout()
+    /** Un clic o un toque, o el segundo si llega enseguida al mismo elemento. */
+    private fun pulsar(casilla: Casilla, gestos: Gestos, hora: Long) {
+        val archivo = casilla.archivo
+        val doble = gestos.doble != AccionGesto.NADA && ultimoClic == archivo && hora - horaUltimoClic < gestos.tiempoDoble
         ultimoClic = if (doble) null else archivo
         horaUltimoClic = hora
+        val conTeclas = Teclas.ctrl || Teclas.mayus
         when {
-            doble -> {
-                seleccion.solo(archivo)
+            doble -> casilla.hacer(gestos.doble)
+            // Con Ctrl o Mayús se está seleccionando, aunque un clic abra.
+            gestos.toque == AccionGesto.ABRIR && !conTeclas -> casilla.hacer(AccionGesto.ABRIR)
+            else -> {
+                if (gestos.comoRaton) seleccion.clic(archivo, archivos, Teclas.ctrl, Teclas.mayus) else seleccion.toque(archivo)
                 avisarSeleccion()
-                alAbrir(archivo)
-                return
             }
-            conRaton -> seleccion.clic(archivo, archivos, Teclas.ctrl, Teclas.mayus)
-            else -> seleccion.toque(archivo)
         }
+    }
+
+    // ---- Recuadro ----
+
+    private var antesDelRecuadro = emptyList<Elemento>()
+
+    /** Con Ctrl se suma a lo que ya estaba elegido. */
+    fun empezarRecuadro() {
+        antesDelRecuadro = if (Teclas.ctrl) seleccion.elementos else emptyList()
+    }
+
+    fun recuadro(posiciones: Set<Int>) {
+        seleccion.vaciar()
+        seleccion.todo(antesDelRecuadro + posiciones.sorted().mapNotNull(archivos::getOrNull))
         avisarSeleccion()
+    }
+
+    /** Empieza a arrastrar el elemento de [vista] y, si está elegido, los demás elegidos. */
+    fun arrastrar(vista: View, puntero: Puntero) {
+        val archivo = (vista as? Casilla)?.archivo ?: return
+        if (archivo !in seleccion) seleccion.solo(archivo)
+        avisarSeleccion()
+        alArrastrar(vista, seleccion.elementos, puntero)
     }
 
     @SuppressLint("ViewConstructor")
@@ -105,6 +130,17 @@ class ListaArchivos(
         private var x0 = 0f
         private var y0 = 0f
         private var pulsado = false
+        private var puntero = Puntero.DEDO
+        private var gestos = Opciones.gestos(Puntero.DEDO)
+        private val alMantener = Runnable {
+            // Ya no es un toque: que Android no lo cuente al levantar el dedo.
+            pulsado = false
+            val ahora = SystemClock.uptimeMillis()
+            val anular = MotionEvent.obtain(ahora, ahora, MotionEvent.ACTION_CANCEL, x0, y0, 0)
+            super.onTouchEvent(anular)
+            anular.recycle()
+            mantener()
+        }
 
         init {
             nombre.ellipsize = TextUtils.TruncateAt.MIDDLE
@@ -113,13 +149,38 @@ class ListaArchivos(
                 // Sin toque previo, el clic viene de una herramienta de accesibilidad.
                 val tocado = horaUltimoToque.takeIf { it > 0 } ?: SystemClock.uptimeMillis()
                 horaUltimoToque = 0
-                pulsar(archivo, conRaton = false, hora = tocado)
+                pulsar(this, gestos, tocado)
             }
             setOnLongClickListener {
-                val arrastrar = seleccion.pulsacionLarga(archivo, archivos)
-                avisarSeleccion()
-                if (arrastrar) alArrastrar(this, seleccion.elementos, ultimoPuntero)
+                mantener()
                 true
+            }
+        }
+
+        private fun mantener() {
+            when (gestos.mantener) {
+                AccionGesto.ARRASTRAR -> {
+                    val arrastrar = seleccion.pulsacionLarga(archivo, archivos)
+                    avisarSeleccion()
+                    if (arrastrar) alArrastrar(this, seleccion.elementos, puntero)
+                }
+                AccionGesto.SELECCIONAR -> {
+                    seleccion.toque(archivo)
+                    avisarSeleccion()
+                }
+                AccionGesto.NADA -> return
+                else -> hacer(gestos.mantener)
+            }
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+
+        fun hacer(accion: AccionGesto) {
+            if (accion == AccionGesto.ABRIR) {
+                seleccion.solo(archivo)
+                avisarSeleccion()
+                alAbrir(archivo)
+            } else {
+                alPedir(accion, this, x0, y0)
             }
         }
 
@@ -199,29 +260,41 @@ class ListaArchivos(
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(evento: MotionEvent): Boolean {
-            if (evento.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE) {
-                ultimoPuntero = if (evento.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) Puntero.S_PEN else Puntero.DEDO
-                if (evento.actionMasked == MotionEvent.ACTION_UP) horaUltimoToque = evento.eventTime
-                return super.onTouchEvent(evento)
+            val empieza = evento.actionMasked == MotionEvent.ACTION_DOWN
+            if (empieza) {
+                puntero = Puntero.de(evento)
+                gestos = Opciones.gestos(puntero)
+                x0 = evento.x
+                y0 = evento.y
+                removeCallbacks(alMantener)
+                if (puntero != Puntero.RATON && gestos.mantener != AccionGesto.NADA) postDelayed(alMantener, gestos.tiempoMantener.toLong())
             }
+            val lejos = hypot(evento.x - x0, evento.y - y0)
+            val termina = evento.actionMasked == MotionEvent.ACTION_UP || evento.actionMasked == MotionEvent.ACTION_CANCEL
+            if (termina || lejos > ViewConfiguration.get(contexto).scaledTouchSlop) removeCallbacks(alMantener)
+            if (gestos.comoRaton) return conRaton(evento, lejos)
+            // Mantener pulsado se mide aquí, con el tiempo elegido, y no lo mide Android.
+            if (empieza) isLongClickable = false
+            if (termina) isLongClickable = true
+            if (evento.actionMasked == MotionEvent.ACTION_UP) horaUltimoToque = evento.eventTime
+            return super.onTouchEvent(evento)
+        }
+
+        private fun conRaton(evento: MotionEvent, lejos: Float): Boolean {
             when (evento.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     // El ratón arrastra archivos; la lista se desplaza con la rueda.
                     parent.requestDisallowInterceptTouchEvent(true)
-                    pulsado = evento.buttonState and MotionEvent.BUTTON_PRIMARY != 0
-                    x0 = evento.x
-                    y0 = evento.y
+                    pulsado = puntero != Puntero.RATON || evento.buttonState and MotionEvent.BUTTON_PRIMARY != 0
                 }
                 MotionEvent.ACTION_MOVE ->
-                    if (pulsado && hypot(evento.x - x0, evento.y - y0) > ViewConfiguration.get(contexto).scaledTouchSlop) {
+                    if (pulsado && lejos > piezas.dp(gestos.distancia)) {
                         pulsado = false
-                        if (archivo !in seleccion) seleccion.solo(archivo)
-                        avisarSeleccion()
-                        alArrastrar(this, seleccion.elementos, Puntero.RATON)
+                        arrastrar(this, puntero)
                     }
                 MotionEvent.ACTION_UP -> if (pulsado) {
                     pulsado = false
-                    pulsar(archivo, conRaton = true, hora = evento.eventTime)
+                    pulsar(this, gestos, evento.eventTime)
                 }
                 MotionEvent.ACTION_CANCEL -> pulsado = false
             }

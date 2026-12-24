@@ -59,7 +59,9 @@ class Asomo(private val vista: View, private val zona: () -> View, private val o
     fun evento(evento: MotionEvent) {
         if (!abierto && !alPasar) return
         val dentro = contiene(evento)
-        if (evento.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) {
+        val puntero = Puntero.de(evento)
+        val esCursor = puntero == Puntero.RATON || puntero == Puntero.S_PEN && evento.actionMasked in HOVER
+        if (esCursor) {
             encima = dentro && evento.actionMasked != MotionEvent.ACTION_HOVER_EXIT
             if (encima && !abierto && evento.actionMasked != MotionEvent.ACTION_MOVE) poner(true)
             if (abierto && !encima && !tocado) programar()
@@ -80,6 +82,7 @@ class Asomo(private val vista: View, private val zona: () -> View, private val o
     private companion object {
         /** Más que un doble toque: al esconderse, la lista se mueve. */
         const val ESPERA = 600L
+        val HOVER = listOf(MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_HOVER_EXIT)
     }
 }
 

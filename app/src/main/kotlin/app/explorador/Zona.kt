@@ -59,10 +59,17 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
     // ---- Piezas ----
 
     private val anclaMenu = View(ventana)
-    val lista: ListaArchivos = ListaArchivos(ventana, piezas, ventana::abrir, ::mostrarEstado) { vista, archivos, puntero ->
+    val lista: ListaArchivos = ListaArchivos(ventana, piezas, ventana::abrir, ::mostrarEstado, ::alPedir) { vista, archivos, puntero ->
         ventana.empezarArrastre(this, vista, archivos, puntero)
     }
-    val vistaLista: Cuadricula = Cuadricula(ventana, { ventana.menuContextual(this, it) }) { quitarSeleccion() }.apply {
+    private val gestos = object : Cuadricula.Oyente {
+        override fun gesto(accion: AccionGesto, puntos: List<Pair<Float, Float>>) = ventana.gesto(this@Zona, accion, puntos)
+        override fun pulsarHueco() = quitarSeleccion()
+        override fun arrastrar(vista: View) = lista.arrastrar(vista, Puntero.S_PEN)
+        override fun empezarRecuadro() = lista.empezarRecuadro()
+        override fun recuadro(posiciones: Set<Int>) = lista.recuadro(posiciones)
+    }
+    val vistaLista: Cuadricula = Cuadricula(ventana, piezas, gestos).apply {
         adapter = lista
         selector = piezas.transparente
         setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -613,6 +620,13 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
         anclaMenu.y = y.coerceIn(0f, marcoLista.height.toFloat())
         return anclaMenu
     }
+
+    /** El archivo que hay en un punto de la lista. */
+    fun en(punto: Pair<Float, Float>) =
+        lista.archivos.getOrNull(vistaLista.pointToPosition(punto.first.toInt(), punto.second.toInt()))
+
+    private fun alPedir(accion: AccionGesto, casilla: View, x: Float, y: Float) =
+        ventana.gesto(this, accion, listOf(casilla.x + x to casilla.y + y))
 
     private fun destinoEn(evento: DragEvent): Elemento {
         val posicion = vistaLista.pointToPosition(evento.x.toInt(), evento.y.toInt())

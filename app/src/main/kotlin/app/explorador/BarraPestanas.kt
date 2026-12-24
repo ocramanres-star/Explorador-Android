@@ -182,7 +182,7 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
             // El primer clic la activa; el segundo, si llega enseguida, la cierra.
             setOnClickListener {
                 val ahora = SystemClock.uptimeMillis()
-                val doble = ultimaPulsada === pestana && ahora - horaPulsada < ViewConfiguration.getDoubleTapTimeout()
+                val doble = ultimaPulsada === pestana && ahora - horaPulsada < Opciones.gestos(puntero).tiempoDoble
                 ultimaPulsada = if (doble) null else pestana
                 horaPulsada = ahora
                 if (doble) oyente.cerrar(pestana) else oyente.elegir(pestana)
@@ -263,6 +263,7 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
         private fun conRaton(evento: MotionEvent): Boolean {
             when (evento.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    puntero = Puntero.RATON
                     parent.requestDisallowInterceptTouchEvent(true)
                     pulsada = evento.buttonState and MotionEvent.BUTTON_PRIMARY != 0
                     x0 = evento.x

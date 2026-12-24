@@ -36,6 +36,39 @@ object Opciones {
         get() = datos.getBoolean("extensiones", true)
         set(valor) = datos.edit().putBoolean("extensiones", valor).apply()
 
+    private val gestos = HashMap<Puntero, Gestos>()
+
+    fun gestos(puntero: Puntero) = gestos.getOrPut(puntero) { Gestos.leer(puntero, datos.getString("gestos${puntero.name}", null)) }
+
+    fun ponerGestos(puntero: Puntero, nuevos: Gestos) {
+        gestos[puntero] = nuevos
+        datos.edit().putString("gestos${puntero.name}", nuevos.escribir()).apply()
+    }
+
+    private var leidos: Atajos? = null
+
+    var atajos: Atajos
+        get() = leidos ?: Atajos.leer(datos.getString("atajos", null)).also { leidos = it }
+        set(valor) {
+            leidos = valor
+            datos.edit().putString("atajos", valor.escribir()).apply()
+        }
+
+    var preguntar: Preguntar
+        get() = leer("preguntar", Preguntar.DEDO)
+        set(valor) = guardar("preguntar", valor)
+
+    /** El recuadro solo selecciona lo que encierra por completo. */
+    var encerrar: Boolean
+        get() = datos.getBoolean("encerrar", false)
+        set(valor) = datos.edit().putBoolean("encerrar", valor).apply()
+
+    /** Milisegundos con un archivo encima de una pestaña hasta que se abre. */
+    var esperaPestana: Int
+        get() = datos.getInt("esperaPestana", ESPERA_PESTANA)
+        set(valor) = datos.edit().putInt("esperaPestana", valor).apply()
+    const val ESPERA_PESTANA = 700
+
     private val ajustes = HashMap<Barra, Ajuste>()
 
     fun ajuste(barra: Barra): Ajuste = ajustes.getOrPut(barra) {

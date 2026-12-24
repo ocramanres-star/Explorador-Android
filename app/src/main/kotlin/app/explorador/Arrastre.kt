@@ -36,7 +36,27 @@ object Teclas {
         .joinToString("+").ifEmpty { "ninguna" }
 }
 
-enum class Puntero { RATON, DEDO, S_PEN }
+enum class Puntero(val titulo: String) {
+    RATON("Ratón"), DEDO("Táctil"), S_PEN("S Pen y otros lápices");
+
+    companion object {
+        fun de(evento: MotionEvent) = when (evento.getToolType(0)) {
+            MotionEvent.TOOL_TYPE_MOUSE -> RATON
+            MotionEvent.TOOL_TYPE_STYLUS, MotionEvent.TOOL_TYPE_ERASER -> S_PEN
+            else -> DEDO
+        }
+
+        /** El botón derecho del ratón o el del lápiz. La goma de algunos lápices hace el mismo papel. */
+        fun conSecundario(evento: MotionEvent) = when (de(evento)) {
+            RATON -> evento.buttonState and MotionEvent.BUTTON_SECONDARY != 0
+            S_PEN -> evento.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER || evento.buttonState and BOTONES_LAPIZ != 0
+            DEDO -> false
+        }
+
+        private const val BOTONES_LAPIZ =
+            MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY or MotionEvent.BUTTON_SECONDARY
+    }
+}
 
 /** Arrastre en curso. Los archivos se quedan dentro de la app: no viajan en los datos del sistema. */
 class Arrastre(

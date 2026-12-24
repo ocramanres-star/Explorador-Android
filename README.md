@@ -9,6 +9,7 @@ rehacer, elección cuando un nombre se repite, y copias que se pueden pausar. Pe
 arrastre entre ellas, entre ventanas y hacia otras aplicaciones. Se usa con ratón y teclado o solo con los dedos.
 
 Cada barra se puede configurar: posición, grosor, tamaño y orden de sus elementos, y cuándo se ve.
+También los controles: atajos de teclado y gestos del ratón, de los dedos y del lápiz.
 
 Además permite añadir una cuenta de **MEGA** como almacenamiento externo y usarla como una unidad más: navegar, y copiar o mover
 archivos arrastrándolos en los dos sentidos.
@@ -33,6 +34,7 @@ para publicar la aplicación.
 - `Zona.kt`: una vista en pantalla. `BarraPestanas.kt`: sus pestañas, en cualquier borde.
 - `Interfaz.kt`: qué se puede configurar de cada barra, sin dependencias de Android. `DialogoInterfaz.kt` lo
   muestra y `Cajon.kt` coloca cada barra y la esconde o la asoma.
+- `Controles.kt`: qué hace cada gesto y cada combinación de teclas. `DialogosControles.kt` lo muestra.
 - `Compartir.kt`: entrega de archivos a otras aplicaciones.
 - `MainActivity.kt`: una ventana. `ListaArchivos.kt` y `Cuadricula.kt`: las vistas y sus gestos.
 - `Seleccion.kt`, `Orden.kt`, `Historial.kt`, `Tipos.kt`: reglas sin dependencias de Android.
