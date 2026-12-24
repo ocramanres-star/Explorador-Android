@@ -36,6 +36,23 @@ object Opciones {
         get() = datos.getBoolean("extensiones", true)
         set(valor) = datos.edit().putBoolean("extensiones", valor).apply()
 
+    var ladoPestanas: Lado
+        get() = leer("ladoPestanas", Lado.ARRIBA)
+        set(valor) = guardar("ladoPestanas", valor)
+
+    var aparte: Aparte
+        get() = leer("aparte", Aparte.PESTANA)
+        set(valor) = guardar("aparte", valor)
+
+    /** Al abrir la app sin ninguna otra ventana, vuelven las pestañas de la última. */
+    var recuperar: Boolean
+        get() = datos.getBoolean("recuperar", true)
+        set(valor) = datos.edit().putBoolean("recuperar", valor).apply()
+
+    var sesion: String?
+        get() = datos.getString("sesion", null)
+        set(valor) = datos.edit().putString("sesion", valor).apply()
+
     private inline fun <reified T : Enum<T>> leer(clave: String, defecto: T): T =
         enumValues<T>().firstOrNull { it.name == datos.getString(clave, null) } ?: defecto
 

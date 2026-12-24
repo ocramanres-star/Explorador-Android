@@ -1,0 +1,522 @@
+package app.explorador
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Environment
+import android.text.format.Formatter
+import android.view.DragEvent
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.GridView
+import android.widget.LinearLayout
+import app.explorador.mega.DialogoMega
+import app.explorador.mega.Mega
+import app.explorador.mega.UnidadMega
+import java.io.IOException
+
+/** Una parte de la ventana que avisa en cuanto se toca, antes de que el toque haga nada. */
+@SuppressLint("ViewConstructor")
+class Marco(contexto: Context, private val alTocar: () -> Unit) : LinearLayout(contexto) {
+    override fun dispatchTouchEvent(evento: MotionEvent): Boolean {
+        if (evento.actionMasked == MotionEvent.ACTION_DOWN) alTocar()
+        return super.dispatchTouchEvent(evento)
+    }
+}
+
+/**
+ * Una de las vistas de la ventana: sus pestañas, su barra de direcciones, su lista y su barra de estado.
+ * Son tres piezas ([cabeza], [cuerpo] y [pie]) para que la ventana las coloque donde corresponda.
+ */
+class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piezas: Piezas) {
+    private val tema = piezas.tema
+    private val dp = piezas::dp
+
+    val cabeza = Marco(ventana) { ventana.enfocar(this) }.apply { orientation = LinearLayout.VERTICAL }
+    val cuerpo = Marco(ventana) { ventana.enfocar(this) }
+    val pie = Marco(ventana) { ventana.enfocar(this) }.apply { orientation = LinearLayout.VERTICAL }
+
+    /** Lo que hay en pantalla; puede no ser todavía la pestaña activa. */
+    private var mostrada: Pestana? = null
+    val pestana get() = mostrada ?: grupo.activa
+    val carpeta get() = pestana.carpeta
+    val enPapelera get() = carpeta == UnidadPapelera.RAIZ
+
+    private var libres: Long? = null
+    private var lectura = 0
+
+    /** Identificadores que hay que seleccionar cuando aparezcan en la lista. */
+    private var porVer = emptySet<String>()
+
+    /** Se acaba de cambiar de pestaña: al leerla hay que dejarla como estaba. */
+    private var porRecuperar = false
+    private val vigilante = Vigilante { if (ventana in MainActivity.visibles) refrescar() }
+
+    // ---- Piezas ----
+
+    private val anclaMenu = View(ventana)
+    val lista: ListaArchivos = ListaArchivos(ventana, piezas, ventana::abrir, ::mostrarEstado) { vista, archivos, puntero ->
+        ventana.empezarArrastre(this, vista, archivos, puntero)
+    }
+    val vistaLista: Cuadricula = Cuadricula(ventana, { ventana.menuContextual(this, it) }) { quitarSeleccion() }.apply {
+        adapter = lista
+        selector = piezas.transparente
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        clipToPadding = false
+        contentDescription = "Lista de archivos"
+        setOnDragListener { vista, evento ->
+            if (ArrastrePestana.actual != null) {
+                ventana.recibirPestana(evento, this@Zona) { alpha = if (it) 0.6f else 1f }
+            } else {
+                ventana.recibir(evento, this@Zona, vista, { destinoEn(evento) }) { destino ->
+                    lista.destino = destino.takeIf { it != carpeta }
+                }
+            }
+        }
+    }
+    private val vacia = piezas.texto(color = tema.textoSecundario).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(16), dp(48), dp(16), 0)
+        visibility = View.GONE
+    }
+    private val marcoLista = FrameLayout(ventana).apply {
+        addView(vacia, MATCH_PARENT, WRAP_CONTENT)
+        addView(vistaLista, MATCH_PARENT, MATCH_PARENT)
+        addView(anclaMenu, 1, 1)
+        addOnLayoutChangeListener { _, izquierda, _, derecha, _, antesI, _, antesD, _ ->
+            if (derecha - izquierda != antesD - antesI) post(::ajustarColumnas)
+        }
+    }
+    private val textoAviso = piezas.texto().apply { maxLines = 4 }
+    private val botonAviso = piezas.boton("") {}
+    private val aviso = piezas.columna().apply {
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        addView(textoAviso)
+        addView(botonAviso, WRAP_CONTENT, WRAP_CONTENT)
+    }
+    private val cabecera = piezas.fila().apply { setPadding(dp(4), 0, dp(4), 0) }
+    private val contenido = piezas.columna().apply {
+        setBackgroundColor(tema.fondoLista)
+        addView(aviso, MATCH_PARENT, WRAP_CONTENT)
+        addView(cabecera, MATCH_PARENT, dp(36))
+        addView(marcoLista, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+    }
+
+    /** Abre el panel de navegación. Solo lo lleva la primera vista. */
+    val botonPanel = piezas.botonIcono(R.drawable.ic_menu, "Panel de navegación") { ventana.alternarPanel() }.apply {
+        // Con el panel oculto, llevar aquí lo arrastrado lo abre para soltarlo en otra carpeta.
+        setOnDragListener { _, evento ->
+            if (evento.action == DragEvent.ACTION_DRAG_ENTERED) ventana.mostrarPanel(true)
+            Arrastre.actual != null && evento.action != DragEvent.ACTION_DROP
+        }
+    }
+    private val botonAtras = piezas.botonIcono(R.drawable.ic_atras, "Atrás") { atras() }
+    private val botonAdelante = piezas.botonIcono(R.drawable.ic_adelante, "Adelante") { adelante() }
+    private val botonActualizar = piezas.botonIcono(R.drawable.ic_actualizar, "Actualizar") { refrescar() }
+    val direccion = BarraDirecciones(ventana, piezas, ::ir, ::irA) { tramo, destino ->
+        tramo.setOnDragListener { vista, evento ->
+            ventana.recibir(evento, this, vista, { destino }) {
+                vista.background = if (it != null) piezas.fondo(tema.destino) else piezas.pulsable()
+            }
+        }
+    }
+    private val lineaFoco = View(ventana)
+    private val navegacion = piezas.fila().apply {
+        setBackgroundColor(tema.fondoPanel)
+        setPadding(dp(4), dp(4), dp(8), dp(4))
+        addView(botonPanel, dp(40), dp(44))
+        addView(botonAtras, dp(40), dp(44))
+        addView(botonAdelante, dp(40), dp(44))
+        addView(piezas.botonIcono(R.drawable.ic_subir, "Subir") { subir() }, dp(40), dp(44))
+        addView(botonActualizar, dp(40), dp(44))
+        addView(direccion, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
+        addOnLayoutChangeListener { _, izquierda, _, derecha, _, antesI, _, antesD, _ ->
+            if (derecha - izquierda != antesD - antesI) post {
+                botonActualizar.visibility = if (derecha - izquierda < dp(460)) View.GONE else View.VISIBLE
+                mostrarPestanas()
+            }
+        }
+    }
+    private val estado = piezas.texto(tamano = tema.tamanoSecundario)
+    private val textoLibres = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
+    private val quitar = piezas.boton("Quitar selección") { quitarSeleccion() }.apply { textSize = tema.tamanoSecundario }
+    val barraEstado = piezas.fila().apply {
+        setBackgroundColor(tema.fondoPanel)
+        minimumHeight = dp(44)
+        setPadding(dp(12), 0, dp(12), 0)
+        addView(estado, WRAP_CONTENT, WRAP_CONTENT)
+        addView(quitar, WRAP_CONTENT, WRAP_CONTENT)
+        addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        addView(textoLibres, WRAP_CONTENT, WRAP_CONTENT)
+    }
+    private val barraPestanas = BarraPestanas(ventana, piezas, ventana.gestosPestanas(this))
+
+    init {
+        lista.extensiones = Opciones.extensiones
+        colocarPestanas()
+    }
+
+    /** Pone las pestañas en el borde elegido en las opciones. */
+    fun colocarPestanas() {
+        listOf(barraPestanas, lineaFoco, navegacion, contenido, barraEstado).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        val lado = Opciones.ladoPestanas
+        if (lado == Lado.ARRIBA) cabeza.addView(barraPestanas, MATCH_PARENT, WRAP_CONTENT)
+        cabeza.addView(lineaFoco, MATCH_PARENT, dp(2))
+        cabeza.addView(navegacion, MATCH_PARENT, WRAP_CONTENT)
+        if (lado == Lado.IZQUIERDA) cuerpo.addView(barraPestanas, dp(ANCHO_LATERAL), MATCH_PARENT)
+        cuerpo.addView(contenido, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        if (lado == Lado.DERECHA) cuerpo.addView(barraPestanas, dp(ANCHO_LATERAL), MATCH_PARENT)
+        if (lado == Lado.ABAJO) pie.addView(barraPestanas, MATCH_PARENT, WRAP_CONTENT)
+        pie.addView(barraEstado, MATCH_PARENT, WRAP_CONTENT)
+        mostrarPestanas()
+    }
+
+    fun mostrarPestanas() {
+        val lado = Opciones.ladoPestanas
+        val lateral = lado == Lado.IZQUIERDA || lado == Lado.DERECHA
+        val compacta = lateral && cuerpo.width in 1 until dp(560)
+        if (lateral) {
+            val ancho = dp(if (compacta) 48 else ANCHO_LATERAL)
+            if (barraPestanas.layoutParams?.width != ancho) {
+                barraPestanas.layoutParams = LinearLayout.LayoutParams(ancho, MATCH_PARENT)
+            }
+        }
+        // Como en Windows, se estrechan cuando son muchas, hasta un mínimo que todavía se lee.
+        val sitio = (cabeza.width - dp(56)) / grupo.pestanas.size.coerceAtLeast(1) - dp(4)
+        barraPestanas.mostrar(grupo, ventana.enFoco(this), lado, compacta, sitio.coerceIn(dp(116), dp(210)))
+        lineaFoco.setBackgroundColor(if (ventana.enDoble && ventana.enFoco(this)) tema.acento else tema.fondoPanel)
+    }
+
+    // ---- Contenido ----
+
+    /** Pone en pantalla la pestaña activa, si no lo estaba ya. */
+    fun mostrarActiva() {
+        if (mostrada !== grupo.activa) {
+            guardar()
+            mostrada = grupo.activa
+            porVer = emptySet()
+            porRecuperar = true
+            // Hasta que se lea, que no se pueda tocar nada de la carpeta anterior.
+            lista.seleccion.vaciar()
+            lista.mostrar(emptyList())
+            vacia.visibility = View.GONE
+            direccion.cerrar()
+            aplicarVista()
+            refrescar()
+        }
+        mostrarPestanas()
+    }
+
+    /** Apunta lo elegido y por dónde va la lista, para cuando se vuelva a esta pestaña. */
+    fun guardar() {
+        val actual = mostrada ?: return
+        if (porRecuperar) return
+        actual.elegidos = lista.seleccion.elementos.map { it.id }.toSet()
+        actual.primera = vistaLista.firstVisiblePosition
+    }
+
+    fun ponerVista(nueva: Vista) {
+        pestana.vista = nueva
+        aplicarVista()
+    }
+
+    private fun aplicarVista() {
+        val nueva = pestana.vista
+        lista.vista = nueva
+        vistaLista.stretchMode = GridView.STRETCH_COLUMN_WIDTH
+        when (nueva) {
+            Vista.DETALLES -> vistaLista.numColumns = 1
+            Vista.LISTA, Vista.ICONOS -> {
+                vistaLista.numColumns = GridView.AUTO_FIT
+                vistaLista.columnWidth = dp(if (nueva == Vista.LISTA) 230 else 112)
+            }
+        }
+        // Las casillas de la vista anterior tienen otra forma y no se pueden reaprovechar.
+        vistaLista.adapter = lista
+        cabecera.visibility = if (nueva == Vista.DETALLES) View.VISIBLE else View.GONE
+        rellenarCabecera()
+    }
+
+    private fun ajustarColumnas() {
+        val ancho = marcoLista.width / ventana.resources.displayMetrics.density
+        lista.columnas = when {
+            ancho < 460 -> Columnas.SOLO_NOMBRE
+            ancho < 700 -> Columnas.SIN_TIPO
+            else -> Columnas.TODAS
+        }
+        rellenarCabecera()
+        mostrarPestanas()
+    }
+
+    private fun rellenarCabecera() {
+        val orden = pestana.orden
+        cabecera.removeAllViews()
+        fun columna(criterio: Criterio, titulo: String, parametros: LinearLayout.LayoutParams, alFinal: Boolean = false) {
+            val celda = piezas.fila().apply {
+                if (alFinal) gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                background = piezas.pulsable()
+                contentDescription = "Ordenar por ${criterio.titulo.lowercase()}"
+                addView(piezas.texto(titulo, tema.tamanoSecundario, tema.textoSecundario))
+                if (orden.criterio == criterio) {
+                    val flecha = if (orden.descendente) R.drawable.ic_orden_baja else R.drawable.ic_orden_sube
+                    addView(piezas.icono(flecha, tema.acento), dp(16), dp(16))
+                }
+                setOnClickListener { ordenarPor(orden.pulsar(criterio)) }
+            }
+            cabecera.addView(celda, parametros)
+        }
+        cabecera.addView(View(ventana), dp(12), 1)
+        columna(Criterio.NOMBRE, "Nombre", LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        if (lista.columnas != Columnas.SOLO_NOMBRE) {
+            val fecha = if (enPapelera) "Eliminado" else "Modificado"
+            columna(Criterio.FECHA, fecha, LinearLayout.LayoutParams(dp(ListaArchivos.ANCHO_FECHA), MATCH_PARENT))
+            if (lista.columnas == Columnas.TODAS) {
+                columna(Criterio.TIPO, "Tipo", LinearLayout.LayoutParams(dp(ListaArchivos.ANCHO_TIPO), MATCH_PARENT))
+            }
+            columna(Criterio.TAMANO, "Tamaño", LinearLayout.LayoutParams(dp(ListaArchivos.ANCHO_TAMANO), MATCH_PARENT), alFinal = true)
+        }
+        cabecera.addView(View(ventana), dp(12), 1)
+    }
+
+    fun ordenarPor(nuevo: Orden) {
+        pestana.orden = nuevo
+        Opciones.orden = nuevo
+        rellenarCabecera()
+        refrescar()
+    }
+
+    /** Lo que se ve de una carpeta, leído fuera del hilo principal. */
+    private class Lectura(val carpeta: Elemento, val ruta: List<Elemento>, val hijos: List<Elemento>, val libres: Long?)
+
+    fun refrescar() {
+        val leida = pestana
+        val unidades = ventana.unidades
+        if (Unidades.de(unidades, leida.carpeta.id) == null) leida.carpeta = MainActivity.interna
+        botonAtras.isEnabled = leida.historial.atras.isNotEmpty()
+        botonAdelante.isEnabled = leida.historial.adelante.isNotEmpty()
+        val pedida = leida.carpeta
+        val unidad = Unidades.de(unidades, pedida.id) ?: return
+        vigilante.vigilar(pedida.id.takeIf { unidad is UnidadLocal && ventana in MainActivity.visibles })
+        val turno = ++lectura
+        if (!mostrarAviso(unidad)) {
+            mostrarRuta(listOf(unidad.raiz))
+            libres = null
+            vacia.visibility = View.GONE
+            lista.mostrar(emptyList())
+            return
+        }
+        val comoOrdenar = leida.orden
+        val conOcultos = Opciones.ocultos
+        MainActivity.lector.execute {
+            val resultado = runCatching { leer(unidad, pedida, comoOrdenar, conOcultos) }
+            ventana.runOnUiThread {
+                if (ventana.isDestroyed || turno != lectura || leida !== pestana || pedida != leida.carpeta) return@runOnUiThread
+                resultado.onSuccess {
+                    leida.carpeta = it.carpeta
+                    mostrarRuta(it.ruta)
+                    libres = it.libres
+                    vacia.text = if (enPapelera) "La papelera está vacía" else "Esta carpeta está vacía"
+                    vacia.visibility = if (it.hijos.isEmpty() && aviso.visibility != View.VISIBLE) View.VISIBLE else View.GONE
+                    lista.mostrar(it.hijos)
+                    if (porRecuperar) recuperar(leida)
+                    seleccionarPorVer()
+                    if (it.carpeta != pedida) ventana.alCambiarCarpeta(this)
+                }.onFailure { ventana.avisar("No se puede abrir la carpeta: ${it.message}") }
+            }
+        }
+    }
+
+    private fun leer(unidad: Unidad, pedida: Elemento, orden: Orden, conOcultos: Boolean): Lectura {
+        // Si la han borrado mientras tanto, se vuelve a la raíz de su unidad.
+        val actual = unidad.elemento(pedida.id)?.takeIf { it.esCarpeta } ?: unidad.raiz
+        val hijos = try {
+            unidad.listar(actual)
+        } catch (e: IOException) {
+            // Las carpetas protegidas de Android se muestran vacías.
+            if (unidad is UnidadNube) throw e else emptyList()
+        }
+        val visibles = orden.aplicar(hijos.filter { conOcultos || !it.nombre.startsWith(".") })
+        return Lectura(actual, Unidades.cadena(unidad, actual), visibles, unidad.libre(actual))
+    }
+
+    private fun recuperar(leida: Pestana) {
+        porRecuperar = false
+        lista.seleccion.vaciar()
+        lista.seleccion.todo(lista.archivos.filter { it.id in leida.elegidos })
+        lista.avisarSeleccion()
+        vistaLista.setSelection(leida.primera)
+    }
+
+    /** Cuando la lista se actualice, deja elegido y a la vista lo que se acaba de crear o cambiar. */
+    fun verDespues(ids: Set<String>) {
+        porVer = ids
+        refrescar()
+    }
+
+    private fun seleccionarPorVer() {
+        val hallados = lista.archivos.filter { it.id in porVer }
+        if (hallados.isEmpty()) return
+        porVer = emptySet()
+        lista.seleccion.vaciar()
+        lista.seleccion.todo(hallados)
+        lista.avisarSeleccion()
+        vistaLista.smoothScrollToPosition(lista.archivos.indexOf(hallados.first()))
+    }
+
+    private fun mostrarRuta(ruta: List<Elemento>) {
+        // Aquí ya se conoce el nombre con el que se ve; el de una raíz no es el de su carpeta.
+        if (pestana.carpeta == ruta.last()) pestana.carpeta = ruta.last()
+        direccion.mostrar(ruta)
+        mostrarPestanas()
+        ventana.mostrarTitulo()
+    }
+
+    /** Explica qué falta para ver la unidad. Devuelve si ya se puede leer. */
+    private fun mostrarAviso(unidad: Unidad): Boolean {
+        fun poner(mensaje: String, titulo: String?, accion: () -> Unit = {}): Boolean {
+            aviso.visibility = View.VISIBLE
+            textoAviso.text = mensaje
+            botonAviso.visibility = if (titulo == null) View.GONE else View.VISIBLE
+            botonAviso.text = titulo
+            botonAviso.setOnClickListener { accion() }
+            return false
+        }
+        if (unidad is UnidadMega) {
+            when (val estado = Mega.estado) {
+                is Mega.Estado.Conectada -> Unit
+                is Mega.Estado.Conectando -> return poner(estado.detalle, null)
+                is Mega.Estado.Desconectada -> return poner("Conecta tu cuenta de MEGA para ver aquí tus archivos.", "Conectar") {
+                    DialogoMega.entrar(ventana) { ir(Mega.unidad.raiz) }
+                }
+                is Mega.Estado.Fallo ->
+                    return poner("No se ha podido conectar con MEGA: ${estado.motivo}.", "Reintentar") { Mega.reanudar() }
+            }
+        } else if (!Environment.isExternalStorageManager()) {
+            poner("Para ver tus archivos, la app necesita el permiso «Acceso a todos los archivos».", "Dar permiso") {
+                ventana.pedirPermiso()
+            }
+            // Sin él, Android deja ver algunas carpetas.
+            return true
+        }
+        aviso.visibility = View.GONE
+        return true
+    }
+
+    fun megaHaCambiado(archivos: Boolean) {
+        if (!Mega.unidad.contiene(carpeta.id)) return
+        if (archivos || Mega.estado !is Mega.Estado.Conectada) return refrescar()
+        libres = Mega.unidad.libre(carpeta)
+        mostrarEstado()
+    }
+
+    private fun mostrarEstado() {
+        val elegidos = lista.seleccion.elementos
+        val tamano = elegidos.sumOf { it.tamano }
+        estado.text = if (elegidos.isEmpty()) {
+            Operaciones.contar(lista.count)
+        } else {
+            "${elegidos.size} de ${lista.count}" +
+                if (elegidos.none { it.esCarpeta }) " (${Formatter.formatShortFileSize(ventana, tamano)})" else ""
+        }
+        quitar.visibility = if (elegidos.isEmpty()) View.GONE else View.VISIBLE
+        textoLibres.text = libres?.let { "${Formatter.formatShortFileSize(ventana, it)} libres" }.orEmpty()
+        ventana.actualizarComandos()
+    }
+
+    fun quitarSeleccion() {
+        lista.seleccion.vaciar()
+        lista.avisarSeleccion()
+    }
+
+    fun seleccionarTodo() {
+        lista.seleccion.todo(lista.archivos)
+        lista.avisarSeleccion()
+    }
+
+    fun dejarDeVigilar() = vigilante.vigilar(null)
+
+    // ---- Navegación ----
+
+    fun ir(destino: Elemento) {
+        ventana.alNavegar()
+        if (destino == carpeta) return
+        pestana.historial.salirDe(carpeta)
+        cambiarA(destino)
+    }
+
+    /** Va a la dirección escrita; si es un archivo, lo abre. */
+    private fun irA(escrito: String) {
+        val donde = ventana.unidades
+        MainActivity.lector.execute {
+            val busqueda = runCatching { Unidades.buscar(donde, escrito) }
+            val hallado = busqueda.getOrNull()
+            ventana.runOnUiThread {
+                // Sin el texto: el informe no lleva nombres.
+                Pruebas.anotar("dirección: ${busqueda.exceptionOrNull() ?: if (hallado != null) "encontrada" else "no encontrada"}")
+                when {
+                    ventana.isDestroyed -> Unit
+                    hallado == null -> ventana.avisar("No se encuentra «$escrito»")
+                    hallado.esCarpeta -> ir(hallado)
+                    else -> ventana.abrir(hallado)
+                }
+            }
+        }
+    }
+
+    private fun cambiarA(destino: Elemento) {
+        pestana.carpeta = destino
+        lista.seleccion.vaciar()
+        porVer = emptySet()
+        porRecuperar = false
+        rellenarCabecera()
+        refrescar()
+        mostrarPestanas()
+        ventana.alCambiarCarpeta(this)
+        vistaLista.setSelection(0)
+    }
+
+    fun subir(siNoHay: () -> Unit = {}) {
+        val actual = carpeta
+        val unidad = Unidades.de(ventana.unidades, actual.id) ?: return siNoHay()
+        MainActivity.lector.execute {
+            val padre = runCatching { unidad.padre(actual) }.getOrNull()
+            ventana.runOnUiThread {
+                if (!ventana.isDestroyed && carpeta == actual) {
+                    if (padre == null) siNoHay() else ir(padre)
+                }
+            }
+        }
+    }
+
+    fun atras() {
+        pestana.historial.retroceder(carpeta)?.let(::cambiarA)
+    }
+
+    fun adelante() {
+        pestana.historial.avanzar(carpeta)?.let(::cambiarA)
+    }
+
+    // ---- Menús y arrastre ----
+
+    /** Un punto de la lista del que cuelga el menú; sin coordenadas, uno cerca del principio. */
+    fun ancla(x: Float = marcoLista.width / 3f, y: Float = marcoLista.height / 3f): View {
+        anclaMenu.x = x.coerceIn(0f, marcoLista.width.toFloat())
+        anclaMenu.y = y.coerceIn(0f, marcoLista.height.toFloat())
+        return anclaMenu
+    }
+
+    private fun destinoEn(evento: DragEvent): Elemento {
+        val posicion = vistaLista.pointToPosition(evento.x.toInt(), evento.y.toInt())
+        val bajoPuntero = lista.archivos.getOrNull(posicion)
+        val arrastrados = Arrastre.actual?.archivos.orEmpty()
+        return bajoPuntero?.takeIf { it.esCarpeta && it !in arrastrados } ?: carpeta
+    }
+
+    private companion object {
+        const val ANCHO_LATERAL = 170
+    }
+}

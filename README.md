@@ -2,10 +2,11 @@
 
 Explorador de archivos para Android con la forma de trabajar del Explorador de Windows. Hermano de PiWord.
 
-**Estado:** fase 2, operaciones. Ventanas independientes con aspecto de Windows 11, panel de navegación,
+**Estado:** fase 3, pestañas y ventanas. Ventanas independientes con aspecto de Windows 11, panel de navegación,
 barra de direcciones en la que se puede escribir, vistas de detalles, lista e iconos, temas claro y
 oscuro, y copia segura al arrastrar o al pegar. Carpetas nuevas, cambio de nombre, papelera, deshacer y
-rehacer, elección cuando un nombre se repite, y copias que se pueden pausar. Se usa con ratón y teclado o solo con los dedos.
+rehacer, elección cuando un nombre se repite, y copias que se pueden pausar. Pestañas y vista doble, con
+arrastre entre ellas, entre ventanas y hacia otras aplicaciones. Se usa con ratón y teclado o solo con los dedos.
 
 Además permite conectar una cuenta de **MEGA** y usarla como una unidad más: navegar, y copiar o mover
 archivos arrastrándolos en los dos sentidos.
@@ -26,6 +27,9 @@ para publicar la aplicación.
 
 - `ReglaArrastre.kt`: cuándo se copia, se mueve o se pregunta.
 - `Arrastre.kt`: teclas y arrastre en curso, compartidos entre ventanas.
+- `Pestanas.kt`: qué vistas y pestañas tiene una ventana, sin dependencias de Android. `Sesion.kt` las guarda.
+- `Zona.kt`: una vista en pantalla. `BarraPestanas.kt`: sus pestañas, en cualquier borde.
+- `Compartir.kt`: entrega de archivos a otras aplicaciones.
 - `MainActivity.kt`: una ventana. `ListaArchivos.kt` y `Cuadricula.kt`: las vistas y sus gestos.
 - `Seleccion.kt`, `Orden.kt`, `Historial.kt`, `Tipos.kt`: reglas sin dependencias de Android.
 - `Tema.kt`: todos los colores y fuentes.

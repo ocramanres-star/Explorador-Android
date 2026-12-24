@@ -39,6 +39,10 @@ abstract class PruebaConVentanas {
             Opciones.iniciar(contexto)
             Opciones.vista = Vista.DETALLES
             Opciones.orden = Orden()
+            Opciones.sesion = null
+            Opciones.recuperar = true
+            Opciones.ladoPestanas = Lado.ARRIBA
+            Opciones.aparte = Aparte.PESTANA
         }
     }
 

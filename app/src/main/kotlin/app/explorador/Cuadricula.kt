@@ -2,6 +2,7 @@ package app.explorador
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.widget.GridView
@@ -17,6 +18,10 @@ class Cuadricula(
     private val alPedirMenu: (puntos: List<Pair<Float, Float>>) -> Unit,
     private val alPulsarHueco: () -> Unit,
 ) : GridView(contexto) {
+    /** Intro abre lo elegido, y eso lo decide la ventana: Android lo tomaría como un clic en ningún sitio. */
+    override fun onKeyDown(codigo: Int, evento: KeyEvent) =
+        if (codigo == KeyEvent.KEYCODE_ENTER || codigo == KeyEvent.KEYCODE_NUMPAD_ENTER) false else super.onKeyDown(codigo, evento)
+
     private enum class Gesto { NINGUNO, DOS_DEDOS, BOTON_DERECHO, HUECO, DESCARTADO }
 
     private var gesto = Gesto.NINGUNO
