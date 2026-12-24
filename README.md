@@ -2,12 +2,9 @@
 
 Explorador de archivos para Android con la forma de trabajar del Explorador de Windows.
 
-**Estado:** prototipo. Sirve para comprobar en una Galaxy Tab S10+ tres cosas antes de
-construir la aplicación definitiva:
-
-1. Que cada apertura crea una ventana independiente.
-2. Que se pueden arrastrar archivos entre ventanas y detectar Ctrl (copiar) y Mayús (mover).
-3. Que se puede copiar a la tarjeta SD, y a qué velocidad.
+**Estado:** fase 1, explorar. Ventanas independientes con aspecto de Windows 11, panel de navegación,
+barra de direcciones en la que se puede escribir, vistas de detalles, lista e iconos, temas claro y
+oscuro, y copia segura al arrastrar o al pegar. Se usa con ratón y teclado o solo con los dedos.
 
 Además permite conectar una cuenta de **MEGA** y usarla como una unidad más: navegar, y copiar o mover
 archivos arrastrándolos en los dos sentidos.
@@ -28,6 +25,9 @@ para publicar la aplicación.
 
 - `ReglaArrastre.kt`: cuándo se copia, se mueve o se pregunta.
 - `Arrastre.kt`: teclas y arrastre en curso, compartidos entre ventanas.
+- `MainActivity.kt`: una ventana. `ListaArchivos.kt` y `Cuadricula.kt`: las vistas y sus gestos.
+- `Seleccion.kt`, `Orden.kt`, `Historial.kt`, `Tipos.kt`: reglas sin dependencias de Android.
+- `Tema.kt`: todos los colores y fuentes.
 - `Unidades.kt`: qué es una unidad, sea de la tablet o de la nube. Añadir otro servicio consiste en
   escribir otra `UnidadNube`.
 - `Copiador.kt`: copia segura entre unidades de la tablet, sin dependencias de Android.
@@ -41,4 +41,4 @@ para publicar la aplicación.
 
 Todos con licencia permisiva y con su aviso dentro del APK: el SDK de MEGA (BSD de 2 cláusulas) y sus
 dependencias (OpenSSL, curl, Crypto++, libsodium, SQLite, ICU, libuv…), la biblioteca estándar de Kotlin y
-AndroidX ExifInterface (Apache 2.0). El SDK se compila sin FreeImage, FFmpeg ni PDFium.
+AndroidX ExifInterface (Apache 2.0), y los iconos de Lucide (ISC y MIT). El SDK se compila sin FreeImage, FFmpeg ni PDFium.

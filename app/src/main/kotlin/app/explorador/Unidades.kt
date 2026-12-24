@@ -115,7 +115,30 @@ object Unidades {
     fun de(unidades: List<Unidad>, id: String): Unidad? =
         unidades.filter { it.contiene(id) }.maxByOrNull { it.raiz.id.length }
 
-    /** Nombres desde la unidad hasta el elemento, para la barra de direcciones. */
-    fun ruta(unidad: Unidad, elemento: Elemento): List<String> =
-        generateSequence(elemento) { unidad.padre(it) }.map { it.nombre }.toList().asReversed()
+    /** Desde la unidad hasta el elemento, para la barra de direcciones. */
+    fun cadena(unidad: Unidad, elemento: Elemento): List<Elemento> =
+        generateSequence(elemento) { unidad.padre(it) }.toList().asReversed()
+
+    fun ruta(unidad: Unidad, elemento: Elemento): List<String> = cadena(unidad, elemento).map { it.nombre }
+
+    /**
+     * Busca lo escrito en la barra de direcciones: «Interno/Documentos» o «/storage/…». Admite la
+     * barra invertida de Windows y no distingue mayúsculas si no hay una coincidencia exacta.
+     */
+    @Throws(IOException::class)
+    fun buscar(unidades: List<Unidad>, escrito: String): Elemento? {
+        val limpio = escrito.trim().replace('\\', '/')
+        if (limpio.startsWith("/")) {
+            val ruta = File(limpio).normalize().path
+            return de(unidades, ruta)?.elemento(ruta)
+        }
+        val partes = limpio.split('/').filter { it.isNotBlank() }
+        val unidad = partes.firstOrNull()?.let { inicio -> unidades.firstOrNull { it.nombre.equals(inicio, ignoreCase = true) } }
+            ?: return null
+        return partes.drop(1).fold(unidad.raiz as Elemento?) { actual, nombre ->
+            actual?.takeIf { it.esCarpeta }?.let(unidad::listar)?.let { hijos ->
+                hijos.firstOrNull { it.nombre == nombre } ?: hijos.firstOrNull { it.nombre.equals(nombre, ignoreCase = true) }
+            }
+        }
+    }
 }

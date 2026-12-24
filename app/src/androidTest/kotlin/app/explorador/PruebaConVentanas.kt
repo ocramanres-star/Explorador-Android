@@ -1,0 +1,206 @@
+package app.explorador
+
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import java.io.File
+
+/** Abre ventanas de verdad y simula ratón, dedos y teclado. */
+abstract class PruebaConVentanas {
+    protected val instrumentacion = InstrumentationRegistry.getInstrumentation()
+    protected val automatizacion = instrumentacion.uiAutomation
+    protected val contexto: Context = instrumentacion.targetContext
+    protected val descargas = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    protected val origen = File(descargas, "ci-origen")
+    protected val destino = File(descargas, "ci-destino")
+
+    @Before fun preparar() {
+        // Sin esto, la automatización no ve las ventanas emergentes, como el menú al soltar.
+        automatizacion.serviceInfo = automatizacion.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        orden("appops set ${contexto.packageName} MANAGE_EXTERNAL_STORAGE allow")
+        esperar("permiso de archivos") { Environment.isExternalStorageManager() }
+        listOf(origen, destino).forEach { it.deleteRecursively(); it.mkdirs() }
+        File(origen, "a.txt").writeText("hola")
+        enPrincipal {
+            Pruebas.reiniciar(contexto)
+            Opciones.iniciar(contexto)
+            Opciones.vista = Vista.DETALLES
+            Opciones.orden = Orden()
+        }
+    }
+
+    @After fun cerrar() {
+        enPrincipal { MainActivity.abiertas.toList().forEach { it.finishAndRemoveTask() } }
+        esperar("cierre de ventanas") { enPrincipal { MainActivity.abiertas.isEmpty() } }
+    }
+
+    // ---- Ayudas ----
+
+    protected fun abrirDesdeIcono() = orden(
+        "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
+            "-n ${contexto.packageName}/app.explorador.MainActivity",
+    )
+
+    protected fun abrirEn(carpeta: File, extra: String = "") = orden(
+        "am start $extra -n ${contexto.packageName}/app.explorador.MainActivity --es carpeta ${carpeta.path}",
+    )
+
+    protected fun dosVentanas(): Pair<MainActivity, MainActivity> {
+        abrirEn(origen)
+        esperar("primera ventana con a.txt") { ventana(origen)?.let { fila(it) } != null }
+        val a = ventana(origen)!!
+        SystemClock.sleep(1500)
+        enPrincipal { boton(a, "Ventana al lado").performClick() }
+        esperar("dos ventanas visibles") { enPrincipal { MainActivity.visibles.size } == 2 }
+        val b = enPrincipal { MainActivity.visibles.first { it !== a } }
+        enPrincipal {
+            MainActivity::class.java.getDeclaredMethod("ir", Elemento::class.java).apply { isAccessible = true }.invoke(b, Elemento.de(destino))
+        }
+        SystemClock.sleep(2500)
+        capturar("dos-ventanas")
+        return a to b
+    }
+
+    protected fun arrastrar(a: MainActivity, b: MainActivity, raton: Boolean, tecla: Int?) {
+        val desde = centro(enPrincipal { fila(a)!! })
+        val hasta = centro(enPrincipal { b.window.decorView.buscar { it.contentDescription == "Lista de archivos" }!! })
+        val inicio = SystemClock.uptimeMillis()
+        // Un clic previo da el foco a la ventana de origen, como al usar el ratón de verdad.
+        puntero(MotionEvent.ACTION_DOWN, desde, inicio, raton)
+        if (raton) SystemClock.sleep(80) else SystemClock.sleep(1200)
+        for (i in 1..30) {
+            val t = i / 30f
+            val punto = desde.first + (hasta.first - desde.first) * t to desde.second + (hasta.second - desde.second) * t
+            puntero(MotionEvent.ACTION_MOVE, punto, inicio, raton)
+            SystemClock.sleep(40)
+            // Como en Windows, la tecla puede pulsarse con el arrastre ya empezado.
+            if (i == 15 && tecla != null) teclaDe(KeyEvent.ACTION_DOWN, tecla)
+        }
+        SystemClock.sleep(500)
+        capturar("arrastre-${if (raton) "raton" else "dedo"}-${tecla ?: 0}")
+        puntero(MotionEvent.ACTION_UP, hasta, inicio, raton)
+        SystemClock.sleep(400)
+        if (tecla != null) teclaDe(KeyEvent.ACTION_UP, tecla)
+    }
+
+    protected fun puntero(accion: Int, punto: Pair<Float, Float>, inicio: Long, raton: Boolean) {
+        val propiedades = MotionEvent.PointerProperties().apply {
+            id = 0
+            toolType = if (raton) MotionEvent.TOOL_TYPE_MOUSE else MotionEvent.TOOL_TYPE_FINGER
+        }
+        val coordenadas = MotionEvent.PointerCoords().apply {
+            x = punto.first
+            y = punto.second
+            pressure = 1f
+            size = 1f
+        }
+        val botones = if (raton && accion != MotionEvent.ACTION_UP) MotionEvent.BUTTON_PRIMARY else 0
+        val evento = MotionEvent.obtain(
+            inicio, SystemClock.uptimeMillis(), accion, 1, arrayOf(propiedades), arrayOf(coordenadas), 0, botones,
+            1f, 1f, 0, 0, if (raton) InputDevice.SOURCE_MOUSE else InputDevice.SOURCE_TOUCHSCREEN, 0,
+        )
+        automatizacion.injectInputEvent(evento, false)
+        evento.recycle()
+    }
+
+    protected fun teclaDe(accion: Int, codigo: Int) {
+        val pulsada = when (codigo) {
+            KeyEvent.KEYCODE_CTRL_LEFT -> KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+            KeyEvent.KEYCODE_SHIFT_LEFT -> KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+            else -> 0
+        }
+        val ahora = SystemClock.uptimeMillis()
+        val meta = if (accion == KeyEvent.ACTION_DOWN) pulsada else 0
+        automatizacion.injectInputEvent(
+            KeyEvent(ahora, ahora, accion, codigo, 0, meta, -1, 0, 0, InputDevice.SOURCE_KEYBOARD), false,
+        )
+    }
+
+    protected fun pulsarTexto(texto: String) {
+        // El menú se abre en su propia ventana: se busca por accesibilidad en todas.
+        var pulsado = false
+        esperar("opción «$texto»") {
+            pulsado = automatizacion.windows.any { ventana ->
+                val nodo = ventana.root?.findAccessibilityNodeInfosByText(texto)?.firstOrNull()
+                val zona = android.graphics.Rect().also { nodo?.getBoundsInScreen(it) }
+                if (nodo != null) {
+                    val punto = zona.exactCenterX() to zona.exactCenterY()
+                    val inicio = SystemClock.uptimeMillis()
+                    puntero(MotionEvent.ACTION_DOWN, punto, inicio, raton = false)
+                    SystemClock.sleep(60)
+                    puntero(MotionEvent.ACTION_UP, punto, inicio, raton = false)
+                }
+                nodo != null
+            }
+            pulsado
+        }
+    }
+
+    protected fun ventana(carpeta: File) = enPrincipal {
+        MainActivity.abiertas.firstOrNull { it.intent.getStringExtra("carpeta") == carpeta.path }
+    }
+
+    protected fun fila(ventana: MainActivity) = ventana.window.decorView.buscar { it.contentDescription == "a.txt" && it.width > 0 }
+
+    protected fun boton(ventana: MainActivity, titulo: String) =
+        ventana.window.decorView.buscar { it is android.widget.Button && it.text == titulo }!!
+
+    protected fun View.buscar(condicion: (View) -> Boolean): View? {
+        if (condicion(this)) return this
+        if (this is android.view.ViewGroup) {
+            for (i in 0 until childCount) getChildAt(i).buscar(condicion)?.let { return it }
+        }
+        return null
+    }
+
+    protected fun centro(vista: View): Pair<Float, Float> = enPrincipal {
+        val posicion = IntArray(2).also(vista::getLocationOnScreen)
+        posicion[0] + vista.width / 2f to posicion[1] + vista.height / 2f
+    }
+
+    protected fun esperarArchivo() = esperar("a.txt en el destino\n${Pruebas.informe(contexto)}") { File(destino, "a.txt").exists() }
+
+    protected fun assertSuperada(vararg pruebas: Pruebas.Prueba) {
+        val guardadas = contexto.getSharedPreferences("pruebas", Context.MODE_PRIVATE)
+        pruebas.forEach { assertTrue("$it\n${Pruebas.informe(contexto)}", guardadas.contains(it.name)) }
+    }
+
+    protected fun esperar(que: String, condicion: () -> Boolean) {
+        val limite = SystemClock.uptimeMillis() + 15_000
+        while (!condicion()) {
+            if (SystemClock.uptimeMillis() > limite) {
+                capturar("fallo-${System.currentTimeMillis()}")
+                throw AssertionError("No llegó: $que")
+            }
+            SystemClock.sleep(200)
+        }
+    }
+
+    protected fun <T> enPrincipal(bloque: () -> T): T {
+        var resultado: Result<T>? = null
+        instrumentacion.runOnMainSync { resultado = runCatching(bloque) }
+        return resultado!!.getOrThrow()
+    }
+
+    protected fun orden(texto: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(automatizacion.executeShellCommand(texto)).bufferedReader().use { it.readText() }
+
+    protected fun capturar(nombre: String) {
+        val carpeta = File(descargas, "capturas").apply { mkdirs() }
+        val imagen = automatizacion.takeScreenshot() ?: return
+        File(carpeta, "$nombre.png").outputStream().use { imagen.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}

@@ -90,7 +90,7 @@ object DialogoMega {
     }
 
     /** Las licencias del SDK y de sus componentes piden incluir su aviso en la app. */
-    private fun licencias(actividad: Activity) {
+    fun licencias(actividad: Activity) {
         val avisos = actividad.assets.list("").orEmpty().filter { it.endsWith(".txt") }.sorted()
         AlertDialog.Builder(actividad)
             .setTitle("Componentes de otros autores")

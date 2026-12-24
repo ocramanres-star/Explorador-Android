@@ -53,6 +53,12 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
+        <provider
+            android:name=".ProveedorArchivos"
+            android:authorities="${applicationId}.archivos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <service
             android:name=".ServicioTransferencias"
             android:exported="false"
