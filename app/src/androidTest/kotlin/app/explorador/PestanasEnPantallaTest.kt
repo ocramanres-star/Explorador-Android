@@ -99,8 +99,7 @@ class PestanasEnPantallaTest : PruebaConVentanas() {
         val v = enDosVistas()
         for (lado in Lado.entries) {
             enPrincipal {
-                Opciones.ladoPestanas = lado
-                zonas(v).forEach(Zona::colocarPestanas)
+                aplicar(v, Ajuste(Barra.PESTANAS, lado))
             }
             SystemClock.sleep(1000)
             capturar("pestanas-${lado.name.lowercase()}")
@@ -135,7 +134,133 @@ class PestanasEnPantallaTest : PruebaConVentanas() {
         }
     }
 
+    @Test fun cadaBarraVaEnCualquierBorde() {
+        val v = enDosVistas()
+        for (lado in Lado.entries) {
+            enPrincipal { for (barra in Barra.entries) if (lado in barra.lados) aplicar(v, Ajuste(barra, lado)) }
+            SystemClock.sleep(1500)
+            capturar("todo-${lado.name.lowercase()}")
+            enPrincipal {
+                comprobarBotones(v)
+                for (nombre in listOf("Barra de herramientas", "Barra de direcciones", "Barra de estado")) {
+                    val barra = v.window.decorView.buscar { it.contentDescription == nombre }!!
+                    assertTrue("$nombre en $lado: ${barra.width}x${barra.height}", barra.isShown && barra.width > 0 && barra.height > 0)
+                    val fuera = when (lado) {
+                        Lado.ARRIBA -> donde(barra).second < donde(lista(v, 0)).second
+                        Lado.ABAJO -> donde(barra).second >= donde(lista(v, 0)).second + lista(v, 0).height
+                        Lado.IZQUIERDA -> donde(barra).first < donde(lista(v, 0)).first
+                        Lado.DERECHA -> donde(barra).first >= donde(lista(v, 0)).first + lista(v, 0).width
+                    }
+                    assertTrue("$nombre no está en $lado", fuera)
+                }
+                assertTrue("Sin sitio para los archivos", lista(v, 0).width > 100 * v.resources.displayMetrics.density)
+            }
+        }
+    }
+
+    @Test fun elGrosorElOrdenYLosIconosSeAplican() {
+        val v = ventanaEn(origen)
+        enPrincipal {
+            aplicar(v, Ajuste(Barra.COMANDOS).conGrosor(70).mover("Vista doble", 0))
+            aplicar(v, Ajuste(Barra.PESTANAS).conIconos(40))
+        }
+        SystemClock.sleep(1000)
+        capturar("gruesa")
+        enPrincipal {
+            val densidad = v.resources.displayMetrics.density
+            val barra = v.window.decorView.buscar { it.contentDescription == "Barra de herramientas" }!!
+            assertEquals(70 * densidad, barra.height.toFloat(), 2f)
+            assertTrue(donde(boton(v, "Vista doble")).first < donde(boton(v, "Nueva carpeta")).first)
+            assertTrue(pestana(v, "ci-origen").height >= 50 * densidad)
+            comprobarBotones(v)
+        }
+    }
+
+    @Test fun unaBarraEscondidaSeAsomaConElCursorYConElDedo() {
+        val v = ventanaEn(origen)
+        enPrincipal { aplicar(v, Ajuste(Barra.COMANDOS, visibilidad = Visibilidad.AL_PASAR)) }
+        SystemClock.sleep(800)
+        capturar("escondida")
+        fun seVe() = enPrincipal { v.window.decorView.buscar { it.contentDescription == "Barra de herramientas" }!!.isShown }
+        assertFalse("Empieza escondida", seVe())
+        val tirador = centro(enPrincipal { v.window.decorView.buscar { it.contentDescription == "Mostrar: Barra de herramientas" }!! })
+        val lista = centro(lista(v, 0))
+        cursor(tirador)
+        esperar("se asoma con el cursor") { seVe() }
+        cursor(lista)
+        esperar("se esconde al apartarlo") { !seVe() }
+        SystemClock.sleep(500)
+        val inicio = SystemClock.uptimeMillis()
+        puntero(MotionEvent.ACTION_DOWN, tirador, inicio, raton = false)
+        SystemClock.sleep(60)
+        puntero(MotionEvent.ACTION_UP, tirador, inicio, raton = false)
+        esperar("se abre con el dedo") { seVe() }
+        SystemClock.sleep(1500)
+        assertTrue("Con el dedo se queda abierta", seVe())
+        val fuera = SystemClock.uptimeMillis()
+        puntero(MotionEvent.ACTION_DOWN, lista, fuera, raton = false)
+        SystemClock.sleep(60)
+        puntero(MotionEvent.ACTION_UP, lista, fuera, raton = false)
+        esperar("se esconde al tocar fuera") { !seVe() }
+    }
+
+    @Test fun dobleClicEnUnaPestanaLaCierra() {
+        val v = ventanaEn(origen)
+        enPrincipal { llamar(v, "nuevaPestana", Elemento.de(destino), false) }
+        esperar("dos pestañas") { titulo(v) == "ci-destino" }
+        SystemClock.sleep(1000)
+        val punto = centro(pestana(v, "ci-origen"))
+        pulsar(punto)
+        SystemClock.sleep(60)
+        pulsar(punto)
+        esperar("queda una") { pestanas(v) == listOf(listOf("ci-destino")) }
+    }
+
+    @Test fun elBotonDelDivisorGiraYCierraLaVistaDoble() {
+        val v = enDosVistas()
+        fun divisor() = centro(enPrincipal { v.window.decorView.buscar { it.contentDescription == "Opciones de la vista doble" }!! })
+        pulsar(divisor())
+        SystemClock.sleep(600)
+        capturar("botones-divisor")
+        pulsarTexto("Poner una encima de la otra")
+        esperar("una encima de la otra") { enPrincipal { donde(lista(v, 0)).first == donde(lista(v, 1)).first && donde(lista(v, 1)).second > donde(lista(v, 0)).second } }
+        SystemClock.sleep(800)
+        pulsar(divisor())
+        SystemClock.sleep(600)
+        pulsarTexto("Cerrar la vista doble")
+        esperar("todas juntas") { pestanas(v) == listOf(listOf("ci-origen", "ci-destino")) }
+    }
+
+    @Test fun laInterfazSeConfiguraDesdeElPanel() {
+        val v = ventanaEn(origen)
+        pulsar(centro(enPrincipal { boton(v, "Opciones") }))
+        pulsarTexto("Configurar la interfaz")
+        SystemClock.sleep(600)
+        pulsarTexto("Barra de estado")
+        SystemClock.sleep(600)
+        capturar("configurar")
+        pulsarTexto("A la derecha")
+        esperar("guardado") { enPrincipal { Opciones.ajuste(Barra.ESTADO).lado } == Lado.DERECHA }
+        pulsarTexto("Restablecer")
+        esperar("como al principio") { enPrincipal { Opciones.ajuste(Barra.ESTADO) == Ajuste(Barra.ESTADO) } }
+        pulsarTexto("Listo")
+    }
+
     // ---- Ayudas ----
+
+    private fun aplicar(v: MainActivity, ajuste: Ajuste) {
+        Opciones.ajustar(ajuste)
+        MainActivity::class.java.getDeclaredMethod("aplicarInterfaz", Barra::class.java).apply { isAccessible = true }.invoke(v, ajuste.barra)
+    }
+
+    private fun donde(vista: View) = IntArray(2).also(vista::getLocationInWindow).let { it[0] to it[1] }
+
+    private fun cursor(punto: Pair<Float, Float>) {
+        repeat(3) {
+            puntero(MotionEvent.ACTION_HOVER_MOVE, punto.first + it to punto.second, SystemClock.uptimeMillis(), raton = true, botonPulsado = false)
+            SystemClock.sleep(50)
+        }
+    }
 
     private fun ventanaEn(carpeta: File): MainActivity {
         abrirEn(carpeta)

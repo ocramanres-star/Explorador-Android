@@ -36,9 +36,24 @@ object Opciones {
         get() = datos.getBoolean("extensiones", true)
         set(valor) = datos.edit().putBoolean("extensiones", valor).apply()
 
-    var ladoPestanas: Lado
-        get() = leer("ladoPestanas", Lado.ARRIBA)
-        set(valor) = guardar("ladoPestanas", valor)
+    private val ajustes = HashMap<Barra, Ajuste>()
+
+    fun ajuste(barra: Barra): Ajuste = ajustes.getOrPut(barra) {
+        val guardado = datos.getString("barra${barra.name}", null)
+        // Hasta la 0.5.0 solo se podía elegir el lado de las pestañas.
+        if (guardado == null && barra == Barra.PESTANAS) Ajuste(barra, leer("ladoPestanas", barra.lado)) else Ajuste.leer(barra, guardado)
+    }
+
+    fun ajustar(nuevo: Ajuste) {
+        ajustes[nuevo.barra] = nuevo
+        datos.edit().putString("barra${nuevo.barra.name}", nuevo.escribir()).apply()
+    }
+
+    /** La vista doble, con una vista encima de la otra. Se recuerda aparte para las ventanas estrechas. */
+    fun enPila(estrecha: Boolean) = datos.getBoolean(if (estrecha) "pilaEstrecha" else "pilaAncha", estrecha)
+
+    fun ponerEnPila(estrecha: Boolean, valor: Boolean) =
+        datos.edit().putBoolean(if (estrecha) "pilaEstrecha" else "pilaAncha", valor).apply()
 
     var aparte: Aparte
         get() = leer("aparte", Aparte.PESTANA)

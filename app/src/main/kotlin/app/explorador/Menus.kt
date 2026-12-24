@@ -5,10 +5,16 @@ import android.view.Menu
 import android.view.View
 import android.widget.PopupMenu
 
+/** Mientras haya un menú abierto, la barra de la que cuelga no se esconde. */
+var hayMenu = false
+    private set
+
 fun Context.menu(ancla: View, rellenar: Menu.() -> Unit) = PopupMenu(this, ancla).run {
     menu.setGroupDividerEnabled(true)
     menu.rellenar()
+    setOnDismissListener { hayMenu = false }
     show()
+    hayMenu = true
 }
 
 fun orden(menu: Menu, titulo: String, accion: () -> Unit) {

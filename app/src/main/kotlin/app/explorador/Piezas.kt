@@ -81,9 +81,21 @@ class Piezas(private val contexto: Context, val tema: Tema) {
         setOnClickListener(accion)
     }
 
-    fun separadorVertical() = View(contexto).apply {
-        setBackgroundColor(tema.borde)
-        layoutParams = LinearLayout.LayoutParams(dp(1), dp(24)).apply { setMargins(dp(6), 0, dp(6), 0) }
+    /** Medidas en dp. El icono queda centrado en el botón. */
+    fun medir(boton: ImageButton, icono: Int, ancho: Int, alto: Int) = boton.run {
+        minimumWidth = dp(ancho)
+        minimumHeight = dp(alto)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        val (x, y) = dp((ancho - icono).coerceAtLeast(0)) / 2 to dp((alto - icono).coerceAtLeast(0)) / 2
+        setPadding(x, y, x, y)
+    }
+
+    fun medir(boton: Button, icono: Int, alto: Int) = boton.run {
+        minHeight = dp(alto)
+        minimumHeight = dp(alto)
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        val dibujo = compoundDrawablesRelative[0]?.apply { setBounds(0, 0, dp(icono), dp(icono)) }
+        setCompoundDrawablesRelative(dibujo, null, null, null)
     }
 
     fun linea() = View(contexto).apply { setBackgroundColor(tema.borde) }

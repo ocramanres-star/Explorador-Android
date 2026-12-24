@@ -41,7 +41,9 @@ abstract class PruebaConVentanas {
             Opciones.orden = Orden()
             Opciones.sesion = null
             Opciones.recuperar = true
-            Opciones.ladoPestanas = Lado.ARRIBA
+            Barra.entries.forEach { Opciones.ajustar(Ajuste(it)) }
+            Opciones.ponerEnPila(estrecha = false, valor = false)
+            Opciones.ponerEnPila(estrecha = true, valor = true)
             Opciones.aparte = Aparte.PESTANA
         }
     }
@@ -126,7 +128,7 @@ abstract class PruebaConVentanas {
         if (tecla != null) teclaDe(KeyEvent.ACTION_UP, tecla)
     }
 
-    protected fun puntero(accion: Int, punto: Pair<Float, Float>, inicio: Long, raton: Boolean, hora: Long = SystemClock.uptimeMillis()) {
+    protected fun puntero(accion: Int, punto: Pair<Float, Float>, inicio: Long, raton: Boolean, hora: Long = SystemClock.uptimeMillis(), botonPulsado: Boolean = raton) {
         val propiedades = MotionEvent.PointerProperties().apply {
             id = 0
             toolType = if (raton) MotionEvent.TOOL_TYPE_MOUSE else MotionEvent.TOOL_TYPE_FINGER
@@ -137,7 +139,7 @@ abstract class PruebaConVentanas {
             pressure = 1f
             size = 1f
         }
-        val botones = if (raton && accion != MotionEvent.ACTION_UP) MotionEvent.BUTTON_PRIMARY else 0
+        val botones = if (botonPulsado && accion != MotionEvent.ACTION_UP) MotionEvent.BUTTON_PRIMARY else 0
         val evento = MotionEvent.obtain(
             inicio, hora, accion, 1, arrayOf(propiedades), arrayOf(coordenadas), 0, botones,
             1f, 1f, 0, 0, if (raton) InputDevice.SOURCE_MOUSE else InputDevice.SOURCE_TOUCHSCREEN, 0,

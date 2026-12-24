@@ -8,7 +8,9 @@ oscuro, y copia segura al arrastrar o al pegar. Carpetas nuevas, cambio de nombr
 rehacer, elección cuando un nombre se repite, y copias que se pueden pausar. Pestañas y vista doble, con
 arrastre entre ellas, entre ventanas y hacia otras aplicaciones. Se usa con ratón y teclado o solo con los dedos.
 
-Además permite conectar una cuenta de **MEGA** y usarla como una unidad más: navegar, y copiar o mover
+Cada barra se puede configurar: posición, grosor, tamaño y orden de sus elementos, y cuándo se ve.
+
+Además permite añadir una cuenta de **MEGA** como almacenamiento externo y usarla como una unidad más: navegar, y copiar o mover
 archivos arrastrándolos en los dos sentidos.
 
 ## Compilar
@@ -29,6 +31,8 @@ para publicar la aplicación.
 - `Arrastre.kt`: teclas y arrastre en curso, compartidos entre ventanas.
 - `Pestanas.kt`: qué vistas y pestañas tiene una ventana, sin dependencias de Android. `Sesion.kt` las guarda.
 - `Zona.kt`: una vista en pantalla. `BarraPestanas.kt`: sus pestañas, en cualquier borde.
+- `Interfaz.kt`: qué se puede configurar de cada barra, sin dependencias de Android. `DialogoInterfaz.kt` lo
+  muestra y `Cajon.kt` coloca cada barra y la esconde o la asoma.
 - `Compartir.kt`: entrega de archivos a otras aplicaciones.
 - `MainActivity.kt`: una ventana. `ListaArchivos.kt` y `Cuadricula.kt`: las vistas y sus gestos.
 - `Seleccion.kt`, `Orden.kt`, `Historial.kt`, `Tipos.kt`: reglas sin dependencias de Android.
@@ -42,7 +46,7 @@ para publicar la aplicación.
 - `Papelera.kt`: cada unidad guarda la suya en la carpeta oculta `.piexplorer`, junto con las copias a medias.
 - `Operaciones.kt`: las tareas en marcha, comunes a todas las ventanas, con pausa y preguntas.
 - `BarraComandos.kt`, `BarraProgreso.kt`, `BarraDirecciones.kt`, `PanelNavegacion.kt`: cada barra es una pieza
-  independiente, para poder elegir más adelante dónde se coloca.
+  independiente, que se monta en horizontal o en vertical.
 - `ServicioTransferencias.kt`: mantiene las copias en marcha sin ninguna ventana a la vista.
 - `mega/`: la cuenta de MEGA (`Mega.kt`), sus archivos (`UnidadMega.kt`) y la sesión cifrada
   (`CajaFuerte.kt`). La contraseña no se guarda.

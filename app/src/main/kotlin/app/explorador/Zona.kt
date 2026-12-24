@@ -125,70 +125,175 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
         }
     }
     private val lineaFoco = View(ventana)
-    private val navegacion = piezas.fila().apply {
+    private val botonSubir = piezas.botonIcono(R.drawable.ic_subir, "Subir") { subir() }
+    private val navegacion = LinearLayout(ventana).apply {
         setBackgroundColor(tema.fondoPanel)
-        setPadding(dp(4), dp(4), dp(8), dp(4))
-        addView(botonPanel, dp(40), dp(44))
-        addView(botonAtras, dp(40), dp(44))
-        addView(botonAdelante, dp(40), dp(44))
-        addView(piezas.botonIcono(R.drawable.ic_subir, "Subir") { subir() }, dp(40), dp(44))
-        addView(botonActualizar, dp(40), dp(44))
-        addView(direccion, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
         addOnLayoutChangeListener { _, izquierda, _, derecha, _, antesI, _, antesD, _ ->
             if (derecha - izquierda != antesD - antesI) post {
-                botonActualizar.visibility = if (derecha - izquierda < dp(460)) View.GONE else View.VISIBLE
-                mostrarPestanas()
+                ajustarBotones()
             }
         }
     }
     private val estado = piezas.texto(tamano = tema.tamanoSecundario)
     private val textoLibres = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
     private val quitar = piezas.boton("Quitar selección") { quitarSeleccion() }.apply { textSize = tema.tamanoSecundario }
-    val barraEstado = piezas.fila().apply {
+    private val barraEstado = LinearLayout(ventana).apply {
         setBackgroundColor(tema.fondoPanel)
-        minimumHeight = dp(44)
-        setPadding(dp(12), 0, dp(12), 0)
-        addView(estado, WRAP_CONTENT, WRAP_CONTENT)
-        addView(quitar, WRAP_CONTENT, WRAP_CONTENT)
-        addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        addView(textoLibres, WRAP_CONTENT, WRAP_CONTENT)
+        contentDescription = "Barra de estado"
     }
     private val barraPestanas = BarraPestanas(ventana, piezas, ventana.gestosPestanas(this))
 
     init {
         lista.extensiones = Opciones.extensiones
-        colocarPestanas()
     }
 
-    /** Pone las pestañas en el borde elegido en las opciones. */
-    fun colocarPestanas() {
-        listOf(barraPestanas, lineaFoco, navegacion, contenido, barraEstado).forEach { (it.parent as? ViewGroup)?.removeView(it) }
-        val lado = Opciones.ladoPestanas
-        if (lado == Lado.ARRIBA) cabeza.addView(barraPestanas, MATCH_PARENT, WRAP_CONTENT)
+    /** Las barras de esta vista, de fuera hacia dentro. */
+    val cajones = linkedMapOf(
+        Barra.PESTANAS to barraPestanas, Barra.DIRECCIONES to navegacion, Barra.ESTADO to barraEstado,
+    ).mapValues { (barra, vista) -> Cajon(ventana, piezas, barra, vista) }
+
+    /** Las medidas con las que está montada cada barra. */
+    private val montadas = HashMap<Barra, Pair<Ajuste, Int>>()
+
+    init {
+        for (pieza in listOf(cabeza, cuerpo)) {
+            pieza.addOnLayoutChangeListener { vista, izquierda, _, derecha, _, antesI, _, antesD, _ ->
+                if (derecha - izquierda != antesD - antesI) vista.post(::medirBarras)
+            }
+        }
+        colocarBarras()
+    }
+
+    /** Pone cada barra en el borde elegido en las opciones. */
+    fun colocarBarras() {
+        (cajones.values + lineaFoco + contenido).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        fun en(lado: Lado) = cajones.values.filter { Opciones.ajuste(it.barra).lado == lado }
+        fun poner(donde: LinearLayout, cajon: Cajon) {
+            val (ancho, alto) = Cajon.medidas(Opciones.ajuste(cajon.barra).lateral)
+            donde.addView(cajon, ancho, alto)
+        }
+        val arriba = en(Lado.ARRIBA)
+        // La marca de la vista activa separa las pestañas de lo demás.
+        arriba.filter { it.barra == Barra.PESTANAS }.forEach { poner(cabeza, it) }
         cabeza.addView(lineaFoco, MATCH_PARENT, dp(2))
-        cabeza.addView(navegacion, MATCH_PARENT, WRAP_CONTENT)
-        if (lado == Lado.IZQUIERDA) cuerpo.addView(barraPestanas, dp(ANCHO_LATERAL), MATCH_PARENT)
+        arriba.filter { it.barra != Barra.PESTANAS }.forEach { poner(cabeza, it) }
+        en(Lado.IZQUIERDA).forEach { poner(cuerpo, it) }
         cuerpo.addView(contenido, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        if (lado == Lado.DERECHA) cuerpo.addView(barraPestanas, dp(ANCHO_LATERAL), MATCH_PARENT)
-        if (lado == Lado.ABAJO) pie.addView(barraPestanas, MATCH_PARENT, WRAP_CONTENT)
-        pie.addView(barraEstado, MATCH_PARENT, WRAP_CONTENT)
+        en(Lado.DERECHA).reversed().forEach { poner(cuerpo, it) }
+        // La de estado, si está abajo, es la última.
+        en(Lado.ABAJO).sortedBy { it.barra != Barra.DIRECCIONES }.sortedBy { it.barra == Barra.ESTADO }.forEach { poner(pie, it) }
+        medirBarras()
+    }
+
+    /** En dp. Entre todas las de los lados siempre dejan sitio para los archivos. */
+    private fun grosor(ajuste: Ajuste): Int {
+        val ancho = (cuerpo.width / ventana.resources.displayMetrics.density).toInt()
+        val pedido = ajuste.grosor(estrecho = ancho in 1 until 560)
+        return if (!ajuste.lateral || ancho == 0) pedido else pedido.coerceAtMost(maxOf(ajuste.barra.anchos.first, ancho * 3 / 10))
+    }
+
+    /** Da a cada barra su tamaño, y la vuelve a montar si ha cambiado. */
+    fun medirBarras() {
+        cajones.forEach { (barra, cajon) ->
+            val ajuste = Opciones.ajuste(barra)
+            val grosor = grosor(ajuste)
+            if (montadas.put(barra, ajuste to grosor) == ajuste to grosor) return@forEach
+            when (barra) {
+                Barra.DIRECCIONES -> montarNavegacion(ajuste, grosor)
+                Barra.ESTADO -> montarEstado(ajuste, grosor)
+                else -> Unit
+            }
+            cajon.ajustar(ajuste, dp(grosor))
+        }
         mostrarPestanas()
     }
 
-    fun mostrarPestanas() {
-        val lado = Opciones.ladoPestanas
-        val lateral = lado == Lado.IZQUIERDA || lado == Lado.DERECHA
-        val compacta = lateral && cuerpo.width in 1 until dp(560)
-        if (lateral) {
-            val ancho = dp(if (compacta) 48 else ANCHO_LATERAL)
-            if (barraPestanas.layoutParams?.width != ancho) {
-                barraPestanas.layoutParams = LinearLayout.LayoutParams(ancho, MATCH_PARENT)
+    private fun montarNavegacion(ajuste: Ajuste, grosor: Int) {
+        navegacion.children().filterIsInstance<ViewGroup>().filter { it !== direccion }.forEach { it.removeAllViews() }
+        navegacion.removeAllViews()
+        val botones = mapOf(
+            Partes.PANEL to botonPanel, Partes.ATRAS to botonAtras, Partes.ADELANTE to botonAdelante,
+            Partes.SUBIR to botonSubir, Partes.ACTUALIZAR to botonActualizar,
+        )
+        val margen = if (grosor < 48) 2 else 4
+        val icono = ajuste.icono(grosor)
+        direccion.orientar(ajuste.lateral)
+        if (ajuste.lateral) {
+            navegacion.orientation = LinearLayout.VERTICAL
+            navegacion.gravity = Gravity.TOP
+            navegacion.setPadding(dp(4), dp(4), dp(4), dp(4))
+            // Los botones seguidos comparten línea mientras quepan.
+            val lado = maxOf(40, icono + 12)
+            val porFila = maxOf(1, (grosor - 8) / lado)
+            var fila: LinearLayout? = null
+            for (parte in ajuste.orden) {
+                val boton = botones[parte]
+                if (boton == null) {
+                    navegacion.addView(direccion, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { setMargins(0, dp(4), 0, dp(4)) })
+                    fila = null
+                } else {
+                    if (fila == null || fila.childCount == porFila) fila = piezas.fila().also { navegacion.addView(it, MATCH_PARENT, WRAP_CONTENT) }
+                    piezas.medir(boton, icono, lado, lado)
+                    fila.addView(boton, dp(lado), dp(lado))
+                }
+            }
+        } else {
+            navegacion.orientation = LinearLayout.HORIZONTAL
+            navegacion.gravity = Gravity.CENTER_VERTICAL
+            navegacion.setPadding(dp(4), dp(margen), dp(4), dp(margen))
+            val (ancho, alto) = maxOf(40, icono + 16) to grosor - 2 * margen
+            for (parte in ajuste.orden) {
+                val boton = botones[parte]
+                if (boton == null) {
+                    navegacion.addView(direccion, LinearLayout.LayoutParams(0, dp(alto - if (margen == 4) 4 else 0), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+                } else {
+                    piezas.medir(boton, icono, ancho, alto)
+                    navegacion.addView(boton, dp(ancho), dp(alto))
+                }
             }
         }
+        ajustarBotones()
+    }
+
+    private fun ajustarBotones() {
+        val cabe = Opciones.ajuste(Barra.DIRECCIONES).lateral || navegacion.width >= dp(460)
+        botonActualizar.visibility = if (cabe) View.VISIBLE else View.GONE
+    }
+
+    private fun montarEstado(ajuste: Ajuste, grosor: Int) {
+        barraEstado.removeAllViews()
+        val lateral = ajuste.lateral
+        barraEstado.orientation = if (lateral) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        barraEstado.gravity = if (lateral) Gravity.START else Gravity.CENTER_VERTICAL
+        if (lateral) barraEstado.setPadding(dp(8), dp(12), dp(8), dp(12)) else barraEstado.setPadding(dp(12), 0, dp(12), 0)
+        listOf(estado, textoLibres, quitar).forEach { it.maxLines = if (lateral) 3 else 1 }
+        val alto = if (lateral) 44 else grosor
+        quitar.minHeight = dp(alto)
+        quitar.minimumHeight = dp(alto)
+        val margen = if (lateral) 0 else dp(10)
+        quitar.setPadding(margen, 0, margen, 0)
+        val vistas = mapOf(Partes.CUENTA to estado, Partes.QUITAR to quitar, Partes.LIBRE to textoLibres)
+        ajuste.orden.forEachIndexed { i, parte ->
+            // El último va en el otro extremo.
+            if (i == ajuste.orden.lastIndex) {
+                barraEstado.addView(View(ventana), if (lateral) LinearLayout.LayoutParams(1, 0, 1f) else LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            barraEstado.addView(vistas.getValue(parte), if (lateral) MATCH_PARENT else WRAP_CONTENT, if (lateral || parte != Partes.QUITAR) WRAP_CONTENT else dp(alto))
+        }
+    }
+
+    fun mostrarPestanas() {
+        val ajuste = Opciones.ajuste(Barra.PESTANAS)
+        val icono = ajuste.iconos
         // Como en Windows, se estrechan cuando son muchas, hasta un mínimo que todavía se lee.
         val sitio = (cabeza.width - dp(56)) / grupo.pestanas.size.coerceAtLeast(1) - dp(4)
-        barraPestanas.mostrar(grupo, ventana.enFoco(this), lado, compacta, sitio.coerceIn(dp(116), dp(210)))
+        barraPestanas.mostrar(grupo, ventana.enFoco(this), ajuste, grosor(ajuste), sitio.coerceIn(dp(96 + icono), dp(190 + icono)))
         lineaFoco.setBackgroundColor(if (ventana.enDoble && ventana.enFoco(this)) tema.acento else tema.fondoPanel)
+    }
+
+    fun editarDireccion() {
+        cajones.getValue(Barra.DIRECCIONES).asomar()
+        direccion.editar()
     }
 
     // ---- Contenido ----
@@ -516,7 +621,5 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
         return bajoPuntero?.takeIf { it.esCarpeta && it !in arrastrados } ?: carpeta
     }
 
-    private companion object {
-        const val ANCHO_LATERAL = 170
-    }
+    private fun ViewGroup.children() = (0 until childCount).map(::getChildAt)
 }

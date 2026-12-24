@@ -21,6 +21,7 @@ import android.text.format.Formatter
 import android.view.DragEvent
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.Menu
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -31,6 +32,7 @@ import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupMenu
+import android.widget.PopupWindow
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import app.explorador.mega.DialogoMega
@@ -46,11 +48,20 @@ class MainActivity : Activity() {
     private lateinit var tema: Tema
     private lateinit var piezas: Piezas
     private lateinit var barraComandos: BarraComandos
+    private lateinit var cajonComandos: Cajon
+    private lateinit var lineaComandos: View
+    private lateinit var raiz: LinearLayout
+
+    /** El centro de la ventana, con las barras que vayan a sus lados. */
+    private lateinit var franja: LinearLayout
+    private lateinit var centro: FrameLayout
     private lateinit var barraProgreso: BarraProgreso
     private lateinit var mensaje: Mensaje
     private lateinit var dialogos: Dialogos
     private lateinit var panel: PanelNavegacion
     private lateinit var velo: View
+    private lateinit var tiradorPanel: Tirador
+    private lateinit var asomoPanel: Asomo
 
     // Huecos en los que se colocan las piezas de cada vista.
     private lateinit var cabezas: LinearLayout
@@ -77,7 +88,10 @@ class MainActivity : Activity() {
     private var estrecha = false
     private var panelAbierto = true
 
-    /** Sin ancho para dos vistas, van una encima de la otra. */
+    /** Le falta ancho para dos vistas en columnas. */
+    private var justa = false
+
+    /** Las dos vistas, una encima de la otra. */
     private var apiladas = false
 
     private var preguntaAbierta: Pair<Pregunta, AlertDialog>? = null
@@ -178,7 +192,7 @@ class MainActivity : Activity() {
     // ---- Interfaz ----
 
     private fun construir(): View {
-        val raiz = piezas.columna().apply { setBackgroundColor(tema.fondoVentana) }
+        raiz = piezas.columna().apply { setBackgroundColor(tema.fondoVentana) }
         raiz.setOnApplyWindowInsetsListener { vista, insets ->
             // El teclado en pantalla no debe tapar el final de la lista.
             val margen = insets.getInsets(
@@ -196,64 +210,112 @@ class MainActivity : Activity() {
         cabezas = LinearLayout(this)
         pies = LinearLayout(this)
         barraProgreso = BarraProgreso(this, piezas)
+        construirComandos()
+        construirCentro()
+        franja = LinearLayout(this).apply { addView(centro, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)) }
+        lineaComandos = piezas.linea()
         raiz.addView(cabezas, MATCH_PARENT, WRAP_CONTENT)
-        raiz.addView(construirComandos(), MATCH_PARENT, WRAP_CONTENT)
         raiz.addView(piezas.linea(), MATCH_PARENT, dp(1))
-        raiz.addView(construirCentro(), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        raiz.addView(franja, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         raiz.addView(piezas.linea(), MATCH_PARENT, dp(1))
         raiz.addView(barraProgreso, MATCH_PARENT, WRAP_CONTENT)
         raiz.addView(pies, MATCH_PARENT, WRAP_CONTENT)
+        colocarComandos()
+        panelAbierto = !panelEncima
         return raiz
     }
 
-    private fun construirComandos(): View {
+    private fun construirComandos() {
         val fuera = { !enPapelera }
         val conSeleccion = { lista.seleccion.cantidad > 0 }
         val comandos = listOf(
-            Comando("Nueva carpeta", R.drawable.ic_carpeta_nueva, conTexto = true, visible = fuera) { nuevaCarpeta() },
-            Comando("Cortar", R.drawable.ic_cortar, separado = true, visible = fuera, disponible = conSeleccion) { alPortapapeles(cortar = true) },
-            Comando("Copiar", R.drawable.ic_copiar, visible = fuera, disponible = conSeleccion) { alPortapapeles(cortar = false) },
-            Comando("Pegar", R.drawable.ic_pegar, visible = fuera, disponible = { Portapapeles.archivos.isNotEmpty() }) { pegar(carpeta) },
-            Comando("Cambiar nombre", R.drawable.ic_renombrar, visible = fuera, disponible = conSeleccion) { renombrar() },
-            Comando("Eliminar", R.drawable.ic_papelera, visible = fuera, disponible = conSeleccion) { eliminar(lista.seleccion.elementos) },
-            Comando("Restaurar", R.drawable.ic_restaurar, conTexto = true, visible = { enPapelera }, disponible = conSeleccion) { restaurar() },
+            Comando("Nueva carpeta", R.drawable.ic_carpeta_nueva, 1, conTexto = true, visible = fuera) { nuevaCarpeta() },
+            Comando("Cortar", R.drawable.ic_cortar, 2, visible = fuera, disponible = conSeleccion) { alPortapapeles(cortar = true) },
+            Comando("Copiar", R.drawable.ic_copiar, 2, visible = fuera, disponible = conSeleccion) { alPortapapeles(cortar = false) },
+            Comando("Pegar", R.drawable.ic_pegar, 2, visible = fuera, disponible = { Portapapeles.archivos.isNotEmpty() }) { pegar(carpeta) },
+            Comando("Cambiar nombre", R.drawable.ic_renombrar, 2, visible = fuera, disponible = conSeleccion) { renombrar() },
+            Comando("Eliminar", R.drawable.ic_papelera, 2, visible = fuera, disponible = conSeleccion) { eliminar(lista.seleccion.elementos) },
+            Comando("Restaurar", R.drawable.ic_restaurar, 2, conTexto = true, visible = { enPapelera }, disponible = conSeleccion) { restaurar() },
             Comando(
-                "Vaciar papelera", R.drawable.ic_papelera, conTexto = true, visible = { enPapelera }, disponible = { lista.count > 0 },
+                "Vaciar papelera", R.drawable.ic_papelera, 2, conTexto = true, visible = { enPapelera }, disponible = { lista.count > 0 },
             ) { vaciarPapelera() },
-            Comando("Deshacer", R.drawable.ic_deshacer, separado = true, disponible = { Registro.ultimo != null }) { deshacer() },
-            Comando("Rehacer", R.drawable.ic_rehacer, disponible = { Registro.ultimoDeshecho != null }) { deshacer(rehacer = true) },
-            Comando("Ver", R.drawable.ic_ver, conTexto = true, separado = true, accion = ::menuVer),
-            Comando("Ordenar", R.drawable.ic_ordenar, conTexto = true, accion = ::menuOrdenar),
-            Comando("Vista doble", R.drawable.ic_vista_doble, conTexto = true, separado = true) { alternarVistaDoble() },
-            Comando("Ventana nueva", R.drawable.ic_ventana, conTexto = true) { ventanaNueva(carpeta, alLado = false) },
-            Comando("Ventana al lado", R.drawable.ic_al_lado, conTexto = true) { ventanaNueva(carpeta, alLado = true) },
+            Comando("Deshacer", R.drawable.ic_deshacer, 3, disponible = { Registro.ultimo != null }) { deshacer() },
+            Comando("Rehacer", R.drawable.ic_rehacer, 3, disponible = { Registro.ultimoDeshecho != null }) { deshacer(rehacer = true) },
+            Comando("Ver", R.drawable.ic_ver, 4, conTexto = true, accion = ::menuVer),
+            Comando("Ordenar", R.drawable.ic_ordenar, 4, conTexto = true, accion = ::menuOrdenar),
+            Comando("Vista doble", R.drawable.ic_vista_doble, 5, conTexto = true) { alternarVistaDoble() },
+            Comando("Ventana nueva", R.drawable.ic_ventana, 5, conTexto = true) { ventanaNueva(carpeta, alLado = false) },
+            Comando("Ventana al lado", R.drawable.ic_al_lado, 5, conTexto = true) { ventanaNueva(carpeta, alLado = true) },
         )
-        barraComandos = BarraComandos(this, piezas, comandos, piezas.botonIcono(R.drawable.ic_opciones, "Opciones", ::menuOpciones))
-        return barraComandos
+        barraComandos = BarraComandos(this, piezas, comandos)
+        cajonComandos = Cajon(this, piezas, Barra.COMANDOS, barraComandos)
     }
 
-    private fun construirCentro(): View {
+    /** Pone la barra de herramientas en su borde. */
+    private fun colocarComandos() {
+        val ajuste = Opciones.ajuste(Barra.COMANDOS)
+        for (vista in listOf(cajonComandos, lineaComandos)) (vista.parent as? ViewGroup)?.removeView(vista)
+        val grosor = ajuste.grosor()
+        barraComandos.colocar(ajuste, grosor)
+        cajonComandos.ajustar(ajuste, dp(grosor))
+        // Separa la barra de lo que tiene al lado; arriba ya hay otra debajo.
+        val conLinea = ajuste.lado != Lado.ARRIBA && ajuste.visibilidad != Visibilidad.OCULTA
+        lineaComandos.visibility = if (conLinea) View.VISIBLE else View.GONE
+        val (ancho, alto) = Cajon.medidas(ajuste.lateral)
+        val donde = if (ajuste.lateral) franja else raiz
+        val indice = when (ajuste.lado) {
+            Lado.ARRIBA -> raiz.indexOfChild(cabezas) + 1
+            Lado.ABAJO -> raiz.indexOfChild(barraProgreso)
+            Lado.IZQUIERDA -> 0
+            Lado.DERECHA -> franja.childCount
+        }
+        donde.addView(cajonComandos, indice, LinearLayout.LayoutParams(ancho, alto))
+        val linea = if (ajuste.lateral) LinearLayout.LayoutParams(dp(1), MATCH_PARENT) else LinearLayout.LayoutParams(MATCH_PARENT, dp(1))
+        donde.addView(lineaComandos, if (ajuste.lado == Lado.DERECHA) indice else indice + 1, linea)
+        actualizarComandos()
+    }
+
+    /** Lleva a esta ventana lo que se haya cambiado en «Configurar la interfaz». */
+    private fun aplicarInterfaz(barra: Barra) {
+        when (barra) {
+            Barra.COMANDOS -> colocarComandos()
+            Barra.PANEL -> {
+                panel.rellenar(unidades, carpeta)
+                prepararPanel()
+            }
+            else -> zonas.values.forEach(Zona::colocarBarras)
+        }
+        repartir()
+    }
+
+    private fun construirCentro() {
         cuerpos = LinearLayout(this)
-        divisor = Divisor(this, piezas) { parte ->
+        divisor = Divisor(this, piezas, ::opcionesVistaDoble) { parte ->
             reparto = parte
             repartir()
         }
         velo = View(this).apply {
             setBackgroundColor(0x66000000)
-            setOnClickListener { mostrarPanel(false) }
+            setOnClickListener { cerrarPanel() }
         }
-        panel = PanelNavegacion(this, piezas, ::ir, { DialogoMega.cuenta(this) }) { vista, evento, destino, resaltar ->
+        panel = PanelNavegacion(this, piezas, ::ir, { DialogoMega.cuenta(this) }, ::anadirAlmacenamiento, ::menuOpciones) { vista, evento, destino, resaltar ->
             recibir(evento, zona, vista, { destino }) { resaltar(it != null) }
         }
         mensaje = Mensaje(this, piezas)
-        return FrameLayout(this).apply {
+        tiradorPanel = Tirador(this, piezas, Barra.PANEL.titulo) { asomoPanel.abrir(it) }
+        asomoPanel = Asomo(
+            panel, { if (panelAbierto) panel else tiradorPanel },
+            { hayMenu || Arrastre.actual != null || ArrastrePestana.actual != null }, ::mostrarPanel,
+        )
+        centro = FrameLayout(this).apply {
             addView(cuerpos, MATCH_PARENT, MATCH_PARENT)
             addView(velo, MATCH_PARENT, MATCH_PARENT)
-            addView(panel, dp(ANCHO_PANEL), MATCH_PARENT)
+            addView(tiradorPanel, dp(Tirador.GROSOR), MATCH_PARENT)
+            addView(panel, dp(Barra.PANEL.ancho), MATCH_PARENT)
             val abajo = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
             addView(mensaje, abajo.apply { setMargins(dp(12), 0, dp(12), dp(12)) })
-            addOnLayoutChangeListener { centro, izquierda, _, derecha, _, antesI, _, antesD, _ ->
-                if (derecha - izquierda != antesD - antesI) centro.post { ajustarAncho(derecha - izquierda) }
+            addOnLayoutChangeListener { vista, izquierda, _, derecha, _, antesI, _, antesD, _ ->
+                if (derecha != antesD || izquierda != antesI) vista.post { ajustarAncho(derecha - izquierda) }
             }
         }
     }
@@ -261,6 +323,19 @@ class MainActivity : Activity() {
     // ---- Vistas y pestañas ----
 
     val enDoble get() = distribucion.doble
+
+    /** Las barras que se asoman siguen al puntero por toda la ventana. */
+    private fun seguirPuntero(evento: MotionEvent) {
+        if (!::cajonComandos.isInitialized) return
+        cajonComandos.evento(evento)
+        asomoPanel.evento(evento)
+        zonas.values.forEach { zona -> zona.cajones.values.forEach { it.evento(evento) } }
+    }
+
+    override fun dispatchTouchEvent(evento: MotionEvent): Boolean {
+        seguirPuntero(evento)
+        return super.dispatchTouchEvent(evento)
+    }
 
     fun enFoco(zona: Zona) = distribucion.actual === zona.grupo
 
@@ -330,11 +405,10 @@ class MainActivity : Activity() {
         (cuerpos.getChildAt(0).layoutParams as LinearLayout.LayoutParams).weight = reparto
         (cuerpos.getChildAt(2).layoutParams as LinearLayout.LayoutParams).weight = 1 - reparto
         cuerpos.requestLayout()
-        if (apiladas) return
-        val margen = if (panelAbierto && !estrecha) dp(ANCHO_PANEL) else 0
-        val total = (cuerpos.parent as View).width
-        if (total == 0) return
-        val corte = margen + ((total - margen - dp(Divisor.GROSOR)) * reparto).toInt() + dp(Divisor.GROSOR) / 2
+        if (apiladas || centro.width == 0) return
+        val margenes = cuerpos.layoutParams as FrameLayout.LayoutParams
+        val sitio = centro.width - margenes.leftMargin - margenes.rightMargin - dp(Divisor.GROSOR)
+        val corte = centro.left + margenes.leftMargin + (sitio * reparto).toInt() + dp(Divisor.GROSOR) / 2
         for (barra in listOf(cabezas, pies)) {
             (barra.getChildAt(0).layoutParams as LinearLayout.LayoutParams).run {
                 width = corte
@@ -346,9 +420,10 @@ class MainActivity : Activity() {
 
     private fun ajustarAncho(ancho: Int) {
         val ahora = ancho < dp(ANCHO_CON_PANEL)
-        if (ahora != estrecha) panelAbierto = !ahora
+        if (ahora != estrecha) panelAbierto = !ahora && Opciones.ajuste(Barra.PANEL).visibilidad == Visibilidad.FIJA
         estrecha = ahora
-        val pila = ancho < dp(ANCHO_DOBLE)
+        justa = ancho < dp(ANCHO_DOBLE)
+        val pila = Opciones.enPila(justa)
         if (pila != apiladas) {
             apiladas = pila
             if (distribucion.doble) colocar()
@@ -356,14 +431,81 @@ class MainActivity : Activity() {
         mostrarPanel(panelAbierto)
     }
 
-    fun alternarPanel() = mostrarPanel(!panelAbierto)
+    /** Lo que ofrece el botón del divisor. */
+    private fun opcionesVistaDoble() {
+        lateinit var ventanita: PopupWindow
+        fun opcion(titulo: String, icono: Int, accion: () -> Unit) = piezas.boton(titulo, icono) {
+            ventanita.dismiss()
+            accion()
+        }
+        val botones = piezas.columna().apply {
+            background = piezas.fondo(tema.fondoCampo, radio = 8, conBorde = true)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            val otra = if (apiladas) "Poner una al lado de la otra" to R.drawable.ic_vista_doble else "Poner una encima de la otra" to R.drawable.ic_vista_pila
+            addView(opcion(otra.first, otra.second) { girarVistaDoble() }, MATCH_PARENT, WRAP_CONTENT)
+            addView(opcion("Cerrar la vista doble", R.drawable.ic_cerrar) { cambiar { juntar() } }, MATCH_PARENT, WRAP_CONTENT)
+            measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        }
+        ventanita = PopupWindow(botones, botones.measuredWidth, botones.measuredHeight, true).apply { elevation = dp(8).toFloat() }
+        val (x, y) = IntArray(2).also(divisor::getLocationInWindow)
+        ventanita.showAtLocation(
+            divisor, Gravity.NO_GRAVITY, x + (divisor.width - botones.measuredWidth) / 2, y + (divisor.height - botones.measuredHeight) / 2,
+        )
+    }
+
+    private fun girarVistaDoble() {
+        apiladas = !apiladas
+        Opciones.ponerEnPila(justa, apiladas)
+        colocar()
+    }
+
+    /** El panel ocupa su sitio o, si no lo tiene siempre, se pone por encima de los archivos. */
+    private val panelEncima get() = estrecha || Opciones.ajuste(Barra.PANEL).visibilidad != Visibilidad.FIJA
+
+    /** Aplica al panel lo que digan las opciones, y lo deja como se ve normalmente. */
+    private fun prepararPanel() {
+        asomoPanel.cerrar()
+        mostrarPanel(!panelEncima)
+    }
+
+    fun alternarPanel() = if (panelAbierto) cerrarPanel() else mostrarPanel(true)
+
+    private fun cerrarPanel() {
+        asomoPanel.cerrar()
+        mostrarPanel(false)
+    }
+
+    private fun anadirAlmacenamiento() {
+        // Aquí se añadirán otros servicios y los servidores de la red local.
+        val tipos = listOf<Pair<String, () -> Unit>>(
+            "MEGA" to {
+                if (Mega.estado is Mega.Estado.Desconectada) DialogoMega.entrar(this) { ir(Mega.unidad.raiz) } else avisar("MEGA ya está añadido")
+            },
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Añadir almacenamiento externo")
+            .setItems(tipos.map { it.first }.toTypedArray()) { _, cual -> tipos[cual].second() }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
 
     fun mostrarPanel(abierto: Boolean) {
         panelAbierto = abierto
+        val ajuste = Opciones.ajuste(Barra.PANEL)
+        val derecha = ajuste.lado == Lado.DERECHA
+        val ancho = dp(ajuste.grosor()).coerceAtMost(maxOf(dp(ajuste.barra.anchos.first), centro.width * 4 / 5))
+        val conTirador = ajuste.visibilidad == Visibilidad.AL_PASAR
+        asomoPanel.alPasar = conTirador
         panel.visibility = if (abierto) View.VISIBLE else View.GONE
-        velo.visibility = if (abierto && estrecha) View.VISIBLE else View.GONE
-        panel.elevation = if (estrecha) dp(8).toFloat() else 0f
-        (cuerpos.layoutParams as FrameLayout.LayoutParams).marginStart = if (abierto && !estrecha) dp(ANCHO_PANEL) else 0
+        tiradorPanel.visibility = if (conTirador) View.VISIBLE else View.GONE
+        // Si se ha asomado con el cursor, no hace falta oscurecer lo demás.
+        velo.visibility = if (abierto && panelEncima && !asomoPanel.abierto) View.VISIBLE else View.GONE
+        panel.elevation = if (panelEncima) dp(8).toFloat() else 0f
+        val borde = if (derecha) Gravity.RIGHT else Gravity.LEFT
+        panel.layoutParams = FrameLayout.LayoutParams(ancho, MATCH_PARENT, borde)
+        tiradorPanel.layoutParams = FrameLayout.LayoutParams(dp(Tirador.GROSOR), MATCH_PARENT, borde)
+        val margen = if (abierto && !panelEncima) ancho else if (conTirador) dp(Tirador.GROSOR) else 0
+        (cuerpos.layoutParams as FrameLayout.LayoutParams).setMargins(if (derecha) 0 else margen, 0, if (derecha) margen else 0, 0)
         cuerpos.requestLayout()
         repartir()
     }
@@ -492,7 +634,7 @@ class MainActivity : Activity() {
     }
 
     fun alNavegar() {
-        if (estrecha) mostrarPanel(false)
+        if (panelEncima && panelAbierto) cerrarPanel()
     }
 
     /** Es el nombre de la ventana en la lista de aplicaciones recientes. */
@@ -539,10 +681,7 @@ class MainActivity : Activity() {
 
     private fun menuOpciones(boton: View) = menu(boton) {
         opciones(addSubMenu("Tema"), 1, Tema.Modo.entries, Opciones.tema, { it.titulo }) { Tema.elegir(this@MainActivity, it) }
-        opciones(addSubMenu("Posición de las pestañas"), 1, Lado.entries, Opciones.ladoPestanas, { it.titulo }) {
-            Opciones.ladoPestanas = it
-            abiertas.forEach { ventana -> ventana.zonas.values.forEach(Zona::colocarPestanas) }
-        }
+        configurarInterfaz(this)
         opciones(addSubMenu("Ctrl + doble clic en una carpeta abre"), 1, Aparte.entries, Opciones.aparte, { it.titulo }) {
             Opciones.aparte = it
         }
@@ -552,6 +691,17 @@ class MainActivity : Activity() {
             orden(this, "Informe") { DialogosPrueba.informe(this@MainActivity) }
         }
         orden(this, "Licencias") { DialogoMega.licencias(this@MainActivity) }
+    }
+
+    private fun configurarInterfaz(menu: Menu) = menu.addSubMenu("Configurar la interfaz").run {
+        Barra.entries.forEach { barra ->
+            orden(this, barra.titulo) {
+                DialogoInterfaz(this@MainActivity, piezas, barra) { nuevo ->
+                    Opciones.ajustar(nuevo)
+                    abiertas.forEach { it.aplicarInterfaz(barra) }
+                }.mostrar()
+            }
+        }
     }
 
     /** Menú de la selección o, en un hueco, de la carpeta: con el botón derecho o con dos dedos. */
@@ -596,6 +746,8 @@ class MainActivity : Activity() {
             if (destino != null && Portapapeles.archivos.isNotEmpty()) orden(this, "Pegar") { pegar(destino) }
             if (elegidos.isEmpty()) {
                 orden(this, "Nueva carpeta") { nuevaCarpeta() }
+                // El panel, donde están siempre, puede haberse escondido.
+                orden(this, "Opciones") { ancla.post { menuOpciones(ancla) } }
             } else {
                 orden(this, "Cambiar nombre") { renombrar() }
                 orden(this, "Eliminar") { eliminar(elegidos) }
@@ -656,7 +808,7 @@ class MainActivity : Activity() {
         val escribiendo = zonas.values.firstOrNull { it.direccion.editando }
         when {
             escribiendo != null -> escribiendo.direccion.cerrar()
-            estrecha && panelAbierto -> mostrarPanel(false)
+            panelEncima && panelAbierto -> cerrarPanel()
             lista.seleccion.cantidad > 0 -> quitarSeleccion()
             else -> zona.subir(siNoHay = { moveTaskToBack(true) })
         }
@@ -704,6 +856,7 @@ class MainActivity : Activity() {
 
     override fun dispatchGenericMotionEvent(evento: MotionEvent): Boolean {
         Teclas.registrar(evento)
+        seguirPuntero(evento)
         return super.dispatchGenericMotionEvent(evento)
     }
 
@@ -736,7 +889,7 @@ class MainActivity : Activity() {
             ctrl && codigo == KeyEvent.KEYCODE_C -> alPortapapeles(cortar = false)
             ctrl && codigo == KeyEvent.KEYCODE_X -> alPortapapeles(cortar = true)
             ctrl && codigo == KeyEvent.KEYCODE_V -> pegar(carpeta)
-            ctrl && codigo == KeyEvent.KEYCODE_L || alt && codigo == KeyEvent.KEYCODE_D -> zona.direccion.editar()
+            ctrl && codigo == KeyEvent.KEYCODE_L || alt && codigo == KeyEvent.KEYCODE_D -> zona.editarDireccion()
             alt && codigo == KeyEvent.KEYCODE_DPAD_UP -> zona.subir()
             alt && codigo == KeyEvent.KEYCODE_DPAD_LEFT -> zona.atras()
             alt && codigo == KeyEvent.KEYCODE_DPAD_RIGHT || codigo == KeyEvent.KEYCODE_FORWARD -> zona.adelante()
@@ -816,7 +969,7 @@ class MainActivity : Activity() {
                 // Todas las vistas reciben el final; se libera cuando ya lo han hecho todas.
                 panel.post {
                     if (Arrastre.actual === arrastre) Arrastre.actual = null
-                    if (estrecha && panelAbierto) mostrarPanel(false)
+                    if (panelEncima && panelAbierto) cerrarPanel()
                 }
             }
         }
@@ -1102,7 +1255,6 @@ class MainActivity : Activity() {
         private const val DISTRIBUCION = "distribucion"
         private const val REPARTO = "reparto"
         private const val ESPERA_PESTANA = 700L
-        private const val ANCHO_PANEL = 220
 
         /** Ancho mínimo de la ventana, en dp, para dejar el panel siempre a la vista. */
         private const val ANCHO_CON_PANEL = 600

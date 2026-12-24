@@ -2,6 +2,7 @@ package app.explorador
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.DragEvent
 import android.view.Gravity
@@ -47,6 +48,8 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
     private val fila = LinearLayout(contexto).apply { isMotionEventSplittingEnabled = false }
     private val mas = piezas.botonIcono(R.drawable.ic_mas, "Pestaña nueva") { oyente.nueva() }
     private var forma: Any? = null
+    private var ultimaPulsada: Pestana? = null
+    private var horaPulsada = 0L
     private var vertical = false
 
     init {
@@ -56,35 +59,45 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
         setOnDragListener { _, evento -> recibirPestana(evento) }
     }
 
-    /** [compacta]: solo iconos, para barras laterales sin sitio. */
-    fun mostrar(grupo: Grupo, conFoco: Boolean, lado: Lado, compacta: Boolean, ancho: Int) {
-        val nueva = listOf(grupo.pestanas.toList(), lado, compacta, ancho)
+    /** [grosor] de la barra y [ancho] de cada pestaña, en dp y en píxeles. */
+    fun mostrar(grupo: Grupo, conFoco: Boolean, ajuste: Ajuste, grosor: Int, ancho: Int) {
+        val nueva = listOf(grupo.pestanas.toList(), ajuste, grosor, ancho)
         // Volver a montarla interrumpiría el toque o el arrastre que haya en marcha.
         if (nueva != forma) {
             forma = nueva
-            montar(grupo.pestanas, lado, compacta, ancho)
+            montar(grupo.pestanas, ajuste, grosor, ancho)
         }
         fichas.values.forEach { it.actualizar(it.pestana === grupo.activa, conFoco) }
         val activa = fichas[grupo.activa] ?: return
         post { activa.requestRectangleOnScreen(android.graphics.Rect(0, 0, activa.width, activa.height)) }
     }
 
-    private fun montar(pestanas: List<Pestana>, lado: Lado, compacta: Boolean, ancho: Int) {
-        vertical = lado == Lado.IZQUIERDA || lado == Lado.DERECHA
+    private fun montar(pestanas: List<Pestana>, ajuste: Ajuste, grosor: Int, ancho: Int) {
+        val lado = ajuste.lado
+        vertical = ajuste.lateral
+        // A un lado y sin sitio para el nombre, solo el icono.
+        val compacta = vertical && grosor < 110
+        val icono = ajuste.icono(grosor)
+        val alto = if (vertical) maxOf(40, icono + 16) else grosor - if (lado == Lado.ARRIBA) 4 else 8
         (fila.parent as? android.view.ViewGroup)?.removeView(fila)
         removeAllViews()
         fila.removeAllViews()
         fichas.clear()
         fila.orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         fila.setPadding(piezas.dp(4), piezas.dp(4), piezas.dp(4), if (lado == Lado.ARRIBA) 0 else piezas.dp(4))
+        val nuevaPrimero = ajuste.partes(ajuste.barra.grupos[0]).first() == Partes.PESTANA_NUEVA
+        val ladoMas = if (vertical) minOf(maxOf(40, icono + 16), grosor - 8) else maxOf(40, icono + 16)
+        piezas.medir(mas, icono, ladoMas, alto)
+        fun ponerMas() = fila.addView(mas, piezas.dp(ladoMas), piezas.dp(alto))
+        if (nuevaPrimero) ponerMas()
         pestanas.forEach { pestana ->
-            val ficha = Ficha(pestana, compacta).also { fichas[pestana] = it }
+            val ficha = Ficha(pestana, compacta, icono, alto, ajuste.partes(ajuste.barra.grupos[1])).also { fichas[pestana] = it }
             val medida = if (vertical) MATCH_PARENT else ancho
-            fila.addView(ficha, LinearLayout.LayoutParams(medida, piezas.dp(40)).apply {
+            fila.addView(ficha, LinearLayout.LayoutParams(medida, piezas.dp(alto)).apply {
                 if (vertical) bottomMargin = piezas.dp(4) else marginEnd = piezas.dp(4)
             })
         }
-        fila.addView(mas, piezas.dp(40), piezas.dp(40))
+        if (!nuevaPrimero) ponerMas()
         if (vertical) {
             addView(ScrollView(context).apply { addView(fila, MATCH_PARENT, WRAP_CONTENT) }, MATCH_PARENT, MATCH_PARENT)
         } else {
@@ -133,7 +146,9 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
     // ---- Una pestaña ----
 
     @SuppressLint("ViewConstructor")
-    private inner class Ficha(val pestana: Pestana, private val compacta: Boolean) : LinearLayout(context) {
+    private inner class Ficha(
+        val pestana: Pestana, compacta: Boolean, tamanoIcono: Int, alto: Int, partes: List<String>,
+    ) : LinearLayout(context) {
         private val icono = ImageView(context)
         private val titulo = piezas.texto()
         private var puntero = Puntero.DEDO
@@ -146,16 +161,32 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
             gravity = Gravity.CENTER_VERTICAL
             titulo.ellipsize = TextUtils.TruncateAt.MIDDLE
             val margen = piezas.dp(if (compacta) 6 else 10)
-            setPadding(margen, 0, 0, 0)
-            addView(icono, piezas.dp(20), piezas.dp(20))
-            if (!compacta) {
-                addView(titulo, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = piezas.dp(8) })
-                val cerrar = piezas.botonIcono(R.drawable.ic_cerrar, "Cerrar pestaña") { oyente.cerrar(pestana) }
-                cerrar.setPadding(piezas.dp(9), piezas.dp(9), piezas.dp(9), piezas.dp(9))
-                cerrar.scaleType = ImageView.ScaleType.FIT_CENTER
-                addView(cerrar, piezas.dp(36), piezas.dp(40))
+            val visibles = if (compacta) listOf(Partes.ICONO) else partes
+            // El botón de cerrar ya trae su propio margen.
+            setPadding(if (visibles.first() == Partes.CERRAR) 0 else margen, 0, if (visibles.last() == Partes.CERRAR) 0 else margen, 0)
+            visibles.forEachIndexed { i, parte ->
+                val separacion = if (i == 0) 0 else piezas.dp(8)
+                when (parte) {
+                    Partes.ICONO -> addView(
+                        icono, LayoutParams(piezas.dp(tamanoIcono), piezas.dp(tamanoIcono)).apply { marginStart = separacion },
+                    )
+                    Partes.NOMBRE -> addView(titulo, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = separacion })
+                    Partes.CERRAR -> {
+                        val aspa = tamanoIcono * 9 / 10
+                        val cerrar = piezas.botonIcono(R.drawable.ic_cerrar, "Cerrar pestaña") { oyente.cerrar(pestana) }
+                        piezas.medir(cerrar, aspa, aspa + 18, alto)
+                        addView(cerrar, piezas.dp(aspa + 18), piezas.dp(alto))
+                    }
+                }
             }
-            setOnClickListener { oyente.elegir(pestana) }
+            // El primer clic la activa; el segundo, si llega enseguida, la cierra.
+            setOnClickListener {
+                val ahora = SystemClock.uptimeMillis()
+                val doble = ultimaPulsada === pestana && ahora - horaPulsada < ViewConfiguration.getDoubleTapTimeout()
+                ultimaPulsada = if (doble) null else pestana
+                horaPulsada = ahora
+                if (doble) oyente.cerrar(pestana) else oyente.elegir(pestana)
+            }
             setOnLongClickListener {
                 oyente.arrastrar(pestana, this, puntero)
                 true
