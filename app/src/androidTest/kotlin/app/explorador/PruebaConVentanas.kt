@@ -63,15 +63,41 @@ abstract class PruebaConVentanas {
         esperar("primera ventana con a.txt") { ventana(origen)?.let { fila(it) } != null }
         val a = ventana(origen)!!
         SystemClock.sleep(1500)
-        enPrincipal { boton(a, "Ventana al lado").performClick() }
-        esperar("dos ventanas visibles") { enPrincipal { MainActivity.visibles.size } == 2 }
-        val b = enPrincipal { MainActivity.visibles.first { it !== a } }
+        val b = ventanaAlLado(a)
         enPrincipal {
             MainActivity::class.java.getDeclaredMethod("ir", Elemento::class.java).apply { isAccessible = true }.invoke(b, Elemento.de(destino))
         }
         SystemClock.sleep(2500)
         capturar("dos-ventanas")
         return a to b
+    }
+
+    /**
+     * Si el escritorio de Android aún está terminando otra animación, a veces no divide la pantalla y deja la
+     * ventana nueva fuera de ella (x = 2560 de 2560). No hay nada que probar así: se cierra y se vuelve a pedir.
+     */
+    private fun ventanaAlLado(a: MainActivity): MainActivity {
+        repeat(3) {
+            enPrincipal { boton(a, "Ventana al lado").performClick() }
+            esperar("segunda ventana") { enPrincipal { MainActivity.abiertas.size } == 2 }
+            val b = enPrincipal { MainActivity.abiertas.first { it !== a } }
+            val limite = SystemClock.uptimeMillis() + 5_000
+            while (SystemClock.uptimeMillis() < limite) {
+                if (enPrincipal { enPantalla(a) && enPantalla(b) }) return b
+                SystemClock.sleep(200)
+            }
+            enPrincipal { b.finishAndRemoveTask() }
+            esperar("cierre de la ventana fuera de la pantalla") { enPrincipal { MainActivity.abiertas.size } == 1 }
+            SystemClock.sleep(1500)
+        }
+        throw AssertionError("Android no divide la pantalla\n${situacion()}")
+    }
+
+    /** Visible y ocupando solo su parte de la pantalla. */
+    private fun enPantalla(v: MainActivity): Boolean {
+        val zona = v.windowManager.currentWindowMetrics.bounds
+        val total = v.windowManager.maximumWindowMetrics.bounds
+        return v in MainActivity.visibles && total.contains(zona) && zona.width() < total.width()
     }
 
     protected fun arrastrar(a: MainActivity, b: MainActivity, raton: Boolean, tecla: Int?) {
@@ -96,7 +122,7 @@ abstract class PruebaConVentanas {
         if (tecla != null) teclaDe(KeyEvent.ACTION_UP, tecla)
     }
 
-    protected fun puntero(accion: Int, punto: Pair<Float, Float>, inicio: Long, raton: Boolean) {
+    protected fun puntero(accion: Int, punto: Pair<Float, Float>, inicio: Long, raton: Boolean, hora: Long = SystemClock.uptimeMillis()) {
         val propiedades = MotionEvent.PointerProperties().apply {
             id = 0
             toolType = if (raton) MotionEvent.TOOL_TYPE_MOUSE else MotionEvent.TOOL_TYPE_FINGER
@@ -109,7 +135,7 @@ abstract class PruebaConVentanas {
         }
         val botones = if (raton && accion != MotionEvent.ACTION_UP) MotionEvent.BUTTON_PRIMARY else 0
         val evento = MotionEvent.obtain(
-            inicio, SystemClock.uptimeMillis(), accion, 1, arrayOf(propiedades), arrayOf(coordenadas), 0, botones,
+            inicio, hora, accion, 1, arrayOf(propiedades), arrayOf(coordenadas), 0, botones,
             1f, 1f, 0, 0, if (raton) InputDevice.SOURCE_MOUSE else InputDevice.SOURCE_TOUCHSCREEN, 0,
         )
         automatizacion.injectInputEvent(evento, false)
@@ -192,7 +218,7 @@ abstract class PruebaConVentanas {
     /** Para entender un fallo: qué ventanas hay, si alguna se ha vuelto a crear y qué muestran. */
     protected fun situacion() = enPrincipal {
         MainActivity.abiertas.joinToString("\n") {
-            "ventana ${System.identityHashCode(it)}: «${it.title}», visible: ${it in MainActivity.visibles}, " +
+            "ventana ${System.identityHashCode(it)}: «${it.title}», ${it.windowManager.currentWindowMetrics.bounds}, visible: ${it in MainActivity.visibles}, " +
                 "con foco: ${it.hasWindowFocus()}, cerrada: ${it.isDestroyed}"
         }
     }

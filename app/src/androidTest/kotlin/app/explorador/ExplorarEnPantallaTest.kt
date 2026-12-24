@@ -238,12 +238,15 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         SystemClock.sleep(60)
     }
 
-    private fun dobleToque(punto: Pair<Float, Float>) = repeat(2) {
-        val inicio = SystemClock.uptimeMillis()
-        puntero(MotionEvent.ACTION_DOWN, punto, inicio, raton = false)
-        SystemClock.sleep(40)
-        puntero(MotionEvent.ACTION_UP, punto, inicio, raton = false)
-        SystemClock.sleep(80)
+    /** Las horas de los toques son fijas: aunque el emulador vaya lento, siguen siendo un doble toque. */
+    private fun dobleToque(punto: Pair<Float, Float>) {
+        val primero = SystemClock.uptimeMillis()
+        for (inicio in listOf(primero, primero + 120)) {
+            SystemClock.sleep(maxOf(0L, inicio - SystemClock.uptimeMillis()))
+            puntero(MotionEvent.ACTION_DOWN, punto, inicio, raton = false, hora = inicio)
+            SystemClock.sleep(40)
+            puntero(MotionEvent.ACTION_UP, punto, inicio, raton = false, hora = inicio + 40)
+        }
     }
 
     private fun deslizar(desde: Pair<Float, Float>, hasta: Pair<Float, Float>, inicio: Long) {
