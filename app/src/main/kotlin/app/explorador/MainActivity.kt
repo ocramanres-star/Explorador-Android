@@ -723,12 +723,16 @@ class MainActivity : Activity() {
         vistaLista.setSelection(0)
     }
 
-    private fun subir() {
+    private fun subir(siNoHay: () -> Unit = {}) {
         val actual = carpeta
-        val unidad = Unidades.de(unidades, actual.id) ?: return
+        val unidad = Unidades.de(unidades, actual.id) ?: return siNoHay()
         lector.execute {
-            val padre = runCatching { unidad.padre(actual) }.getOrNull() ?: return@execute
-            runOnUiThread { if (!isDestroyed && carpeta == actual) ir(padre) }
+            val padre = runCatching { unidad.padre(actual) }.getOrNull()
+            runOnUiThread {
+                if (!isDestroyed && carpeta == actual) {
+                    if (padre == null) siNoHay() else ir(padre)
+                }
+            }
         }
     }
 
@@ -736,13 +740,13 @@ class MainActivity : Activity() {
 
     private fun adelante(): Boolean = historial.avanzar(carpeta)?.also(::cambiarA) != null
 
-    /** El gesto de Android cierra primero lo que esté encima. */
+    /** El Atrás de Android cierra lo que esté encima o sube un nivel; en la raíz de la unidad, sale sin cerrar la ventana. */
     private fun gestoAtras() {
         when {
             direccion.editando -> direccion.cerrar()
             estrecha && panelAbierto -> mostrarPanel(false)
             lista.seleccion.cantidad > 0 -> quitarSeleccion()
-            !atras() -> finishAndRemoveTask()
+            else -> subir(siNoHay = { moveTaskToBack(true) })
         }
     }
 
