@@ -63,6 +63,20 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         esperar("adelante") { enPrincipal { rutaDe(v) } == "dentro" }
     }
 
+    @Test fun elAtrasDeAndroidSubeDeNivelYAlFinalSale() {
+        val dentro = File(origen, "uno/dos").apply { mkdirs() }
+        abrirEn(dentro)
+        // La ventana es nueva: no hay historial, así que solo puede estar subiendo.
+        for (esperada in listOf("dos", "uno", "ci-origen", "Download", "Interno")) {
+            esperar("estar en $esperada") { enPrincipal { MainActivity.visibles.singleOrNull()?.let(::rutaDe) } == esperada }
+            SystemClock.sleep(500)
+            teclaDe(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
+            teclaDe(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)
+        }
+        esperar("salir de la ventana") { enPrincipal { MainActivity.visibles.isEmpty() } }
+        assertEquals("Salir no cierra la ventana", 1, enPrincipal { MainActivity.abiertas.size })
+    }
+
     @Test fun lasTresVistasMuestranLosArchivos() {
         listOf("foto.png", "informe.pdf", "datos.xlsx").forEach { File(origen, it).writeText("no es de verdad") }
         val v = unaVentana(4)
