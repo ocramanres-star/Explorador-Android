@@ -37,9 +37,10 @@ class PanelNavegacion(
             entrada(nombre, icono, Elemento(File(interno, carpeta).path, carpeta, esCarpeta = true), actual)
         }
         titulo(if (resources.configuration.smallestScreenWidthDp >= 600) "Esta tablet" else "Este dispositivo")
-        unidades.filter { it !is UnidadNube }.forEach {
+        unidades.filterIsInstance<UnidadLocal>().forEach {
             entrada(it.nombre, if (it.extraible) R.drawable.ic_tarjeta else R.drawable.ic_disco, it.raiz, actual)
         }
+        entrada("Papelera", R.drawable.ic_papelera, UnidadPapelera.RAIZ, actual)
         titulo("Nube")
         entrada("MEGA", R.drawable.ic_nube, Mega.unidad.raiz, actual, Mega.estado is Mega.Estado.Conectada)
         if (Mega.estado !is Mega.Estado.Desconectada) {

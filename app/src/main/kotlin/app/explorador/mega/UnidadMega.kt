@@ -1,10 +1,12 @@
 package app.explorador.mega
 
+import app.explorador.Borrado
 import app.explorador.Cancelado
 import app.explorador.Contenido
 import app.explorador.Control
 import app.explorador.Elemento
 import app.explorador.UnidadNube
+import app.explorador.nombreLibre
 import nz.mega.sdk.MegaApiJava
 import nz.mega.sdk.MegaCancelToken
 import nz.mega.sdk.MegaError
@@ -73,21 +75,56 @@ class UnidadMega(
             ?: throw IOException("MEGA no muestra el archivo subido")
     }
 
-    override fun copiar(origen: Elemento, destino: Elemento, nombre: String) {
+    override fun copiar(origen: Elemento, destino: Elemento, nombre: String): Elemento {
         val (nodo, carpeta) = nodo(origen) to nodo(destino)
-        pedir({ api.copyNode(nodo, carpeta, nombre, it) }) {}
+        val nuevo = pedir({ api.copyNode(nodo, carpeta, nombre, it) }) { it.nodeHandle }
+        return hecho(nuevo)
     }
 
-    override fun mover(origen: Elemento, destino: Elemento, nombre: String) {
+    override fun mover(origen: Elemento, destino: Elemento, nombre: String): Elemento {
         val (nodo, carpeta) = nodo(origen) to nodo(destino)
         pedir({ api.moveNode(nodo, carpeta, nombre, it) }) {}
+        // Al moverlo o cambiarle el nombre conserva su identificador.
+        return Elemento(origen.id, nombre, origen.esCarpeta, origen.tamano, origen.modificado)
     }
 
-    override fun aPapelera(elemento: Elemento) {
+    override fun crearCarpeta(padre: Elemento, nombre: String): Elemento {
+        val carpeta = nodo(padre)
+        // MEGA permite dos carpetas con el mismo nombre; aquí no.
+        if (api.getChildNode(carpeta, nombre) != null) throw IOException("ya existe un elemento con ese nombre")
+        return hecho(pedir({ api.createFolder(nombre, carpeta, it) }) { it.nodeHandle })
+    }
+
+    override fun renombrar(elemento: Elemento, nombre: String): Elemento {
+        val nodo = nodo(elemento)
+        val ocupado = api.getParentNode(nodo)?.let { api.getChildNode(it, nombre) }
+        if (ocupado != null && ocupado.handle != nodo.handle) throw IOException("ya existe un elemento con ese nombre")
+        pedir({ api.renameNode(nodo, nombre, it) }) {}
+        return Elemento(elemento.id, nombre, elemento.esCarpeta, elemento.tamano, elemento.modificado)
+    }
+
+    override fun aPapelera(elemento: Elemento): Borrado {
         val papelera = api.rubbishNode ?: throw IOException("no se encuentra la papelera de MEGA")
         val nodo = nodo(elemento)
+        val carpeta = padre(elemento) ?: throw IOException("no se puede eliminar")
         pedir({ api.moveNode(nodo, papelera, it) }) {}
+        return Borrado(elemento, carpeta, elemento.nombre)
     }
+
+    override fun restaurar(borrado: Borrado): Elemento {
+        val nombre = nombreLibre(borrado.nombre, borrado.guardado.esCarpeta) { hijo(borrado.carpeta, it) != null }
+        return mover(borrado.guardado, borrado.carpeta, nombre)
+    }
+
+    override fun borrar(elemento: Elemento) {
+        val nodo = nodo(elemento)
+        pedir({ api.remove(nodo, it) }) {}
+    }
+
+    override fun pausar(pausa: Boolean) = api.pauseTransfers(pausa)
+
+    private fun hecho(clave: Long) =
+        api.getNodeByHandle(clave)?.let(::elementoDe) ?: throw IOException("MEGA no muestra el elemento nuevo")
 
     // ---- Nodos ----
 

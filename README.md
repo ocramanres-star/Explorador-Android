@@ -2,9 +2,10 @@
 
 Explorador de archivos para Android con la forma de trabajar del Explorador de Windows. Hermano de PiWord.
 
-**Estado:** fase 1, explorar. Ventanas independientes con aspecto de Windows 11, panel de navegación,
+**Estado:** fase 2, operaciones. Ventanas independientes con aspecto de Windows 11, panel de navegación,
 barra de direcciones en la que se puede escribir, vistas de detalles, lista e iconos, temas claro y
-oscuro, y copia segura al arrastrar o al pegar. Se usa con ratón y teclado o solo con los dedos.
+oscuro, y copia segura al arrastrar o al pegar. Carpetas nuevas, cambio de nombre, papelera, deshacer y
+rehacer, elección cuando un nombre se repite, y copias que se pueden pausar. Se usa con ratón y teclado o solo con los dedos.
 
 Además permite conectar una cuenta de **MEGA** y usarla como una unidad más: navegar, y copiar o mover
 archivos arrastrándolos en los dos sentidos.
@@ -30,8 +31,14 @@ para publicar la aplicación.
 - `Tema.kt`: todos los colores y fuentes.
 - `Unidades.kt`: qué es una unidad, sea de la tablet o de la nube. Añadir otro servicio consiste en
   escribir otra `UnidadNube`.
-- `Copiador.kt`: copia segura entre unidades de la tablet, sin dependencias de Android.
-- `Traslado.kt`: copia segura desde y hacia la nube.
+- `Traslado.kt`: copiar y mover entre dos unidades cualesquiera, con los nombres repetidos. `Copiador.kt`:
+  la copia comprobada de cada archivo dentro de la tablet.
+- `Edicion.kt`: crear, renombrar, eliminar, restaurar y deshacer. Cada operación devuelve una lista de
+  `Cambio`, y darle la vuelta produce otra: así funcionan deshacer y rehacer.
+- `Papelera.kt`: cada unidad guarda la suya en la carpeta oculta `.piexplorer`, junto con las copias a medias.
+- `Operaciones.kt`: las tareas en marcha, comunes a todas las ventanas, con pausa y preguntas.
+- `BarraComandos.kt`, `BarraProgreso.kt`, `BarraDirecciones.kt`, `PanelNavegacion.kt`: cada barra es una pieza
+  independiente, para poder elegir más adelante dónde se coloca.
 - `ServicioTransferencias.kt`: mantiene las copias en marcha sin ninguna ventana a la vista.
 - `mega/`: la cuenta de MEGA (`Mega.kt`), sus archivos (`UnidadMega.kt`) y la sesión cifrada
   (`CajaFuerte.kt`). La contraseña no se guarda.

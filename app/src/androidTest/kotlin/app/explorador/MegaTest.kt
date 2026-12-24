@@ -59,7 +59,7 @@ class MegaTest {
         val local = UnidadLocal("Interno", Environment.getExternalStorageDirectory(), extraible = false)
         repeat(2) {
             val resultado = Traslado().transferir(listOf(menor), mega, Elemento.de(destino), local, mover = false)
-            assertEquals(emptyList<String>(), resultado.errores)
+            assertEquals(emptyList<String>(), resultado.fallos.map { it.toString() })
         }
         val bajados = destino.listFiles()!!
         assertEquals("Una copia y otra con (2), sin restos", 2, bajados.size)
