@@ -12,6 +12,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  mega:
+    name: SDK de MEGA (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # arm64-v8a para la tablet; x86_64 para la tablet simulada.
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v7
+      - id: hecho
+        uses: actions/cache@v6
+        with:
+          path: mega/sdk/${{ matrix.abi }}
+          key: mega-sdk-${{ matrix.abi }}-${{ hashFiles('mega/compilar-sdk.sh') }}
+      - if: steps.hecho.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      # Las dependencias ya compiladas se guardan aunque falle un paso posterior.
+      - if: steps.hecho.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ matrix.abi }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vcpkg-${{ matrix.abi }}-
+      - if: steps.hecho.outputs.cache-hit != 'true'
+        run: bash .github/compilar-mega.sh ${{ matrix.abi }}
+      - if: always() && steps.hecho.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ matrix.abi }}-${{ github.run_id }}-${{ github.run_attempt }}
+
   compilar:
     name: Compilar APK
     runs-on: ubuntu-latest
