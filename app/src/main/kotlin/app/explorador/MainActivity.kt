@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
@@ -13,11 +12,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.storage.StorageManager
+import android.os.storage.StorageVolume
 import android.provider.Settings
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.view.DragEvent
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.Menu
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -26,11 +29,11 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.GridView
 import android.widget.HorizontalScrollView
+import android.widget.ImageButton
 import android.widget.LinearLayout
-import android.widget.ListView
 import android.widget.PopupMenu
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
@@ -44,15 +47,26 @@ import java.util.concurrent.Executors
 /** Una ventana del explorador. Cada una es una tarea de Android independiente. */
 class MainActivity : Activity() {
     private lateinit var tema: Tema
+    private lateinit var piezas: Piezas
     private lateinit var lista: ListaArchivos
-    private lateinit var vistaLista: ListView
+    private lateinit var vistaLista: Cuadricula
     private lateinit var marcoLista: FrameLayout
     private lateinit var anclaMenu: View
-    private lateinit var ruta: TextView
+    private lateinit var tituloPestana: TextView
+    private lateinit var botonAtras: ImageButton
+    private lateinit var botonAdelante: ImageButton
+    private lateinit var botonActualizar: ImageButton
+    private lateinit var direccion: BarraDirecciones
+    private lateinit var cabecera: LinearLayout
+    private lateinit var panel: PanelNavegacion
+    private lateinit var velo: View
+    private lateinit var contenido: View
+    private lateinit var vacia: TextView
     private lateinit var estado: TextView
+    private lateinit var textoLibres: TextView
+    private lateinit var quitarSeleccion: Button
     private lateinit var progreso: TextView
     private lateinit var filaProgreso: View
-    private lateinit var navegacion: LinearLayout
     private lateinit var aviso: View
     private lateinit var textoAviso: TextView
     private lateinit var botonAviso: Button
@@ -60,31 +74,49 @@ class MainActivity : Activity() {
     private var numero = 0
     private var unidades: List<Unidad> = emptyList()
     private var carpeta = interna
-    private val historial = ArrayDeque<Elemento>()
+    private var historial = Historial<Elemento>()
     private var libres: Long? = null
     private var lectura = 0
+    private var orden = Orden()
+
+    /** En ventanas estrechas el panel se superpone y solo se ve al pedirlo. */
+    private var estrecha = false
+    private var panelAbierto = true
+
+    private val apertura by lazy { Apertura(this, lector) }
+    private val vigilante = Vigilante { if (this in visibles) refrescar() }
+    private val alCambiarUnidades = object : StorageManager.StorageVolumeCallback() {
+        override fun onStateChanged(volumen: StorageVolume) = refrescar()
+    }
 
     override fun onCreate(guardado: Bundle?) {
         super.onCreate(guardado)
+        Opciones.iniciar(this)
+        orden = Opciones.orden
         numero = guardado?.getInt(NUMERO) ?: (ultimoNumero + 1)
         ultimoNumero = maxOf(ultimoNumero, numero)
-        (guardado?.getString(CARPETA) ?: intent.getStringExtra(CARPETA))?.let {
-            // El nombre definitivo y los demás datos se completan al leerla.
-            carpeta = Elemento(it, File(it).name, esCarpeta = true)
-        }
+        (guardado?.getString(CARPETA) ?: intent.getStringExtra(CARPETA))?.let { carpeta = porLeer(it) }
         if (guardado == null) {
             val desdeIcono = intent.hasCategory(Intent.CATEGORY_LAUNCHER)
             Pruebas.anotar("ventana $numero creada ${if (desdeIcono) "desde el icono" else "desde la app"}; ya había ${abiertas.size}")
             if (desdeIcono && abiertas.isNotEmpty()) Pruebas.superada(this, Pruebas.Prueba.ICONO)
+            if (abiertas.isEmpty()) apertura.limpiar()
+        } else {
+            historial = Historial(
+                guardado.getStringArrayList(ATRAS).orEmpty().map(::porLeer),
+                guardado.getStringArrayList(ADELANTE).orEmpty().map(::porLeer),
+            )
         }
         abiertas += this
         Mega.iniciar(this)
         Mega.alCambiar = { archivos -> abiertas.forEach { it.megaHaCambiado(archivos) } }
 
         tema = Tema.actual(this)
-        title = "Ventana $numero"
+        piezas = Piezas(this, tema)
         setContentView(construir())
-        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::atras)
+        lista.extensiones = Opciones.extensiones
+        ponerVista(guardado?.getString(VISTA)?.let(Vista::valueOf) ?: Opciones.vista)
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::gestoAtras)
         mostrarProgreso()
     }
 
@@ -92,6 +124,7 @@ class MainActivity : Activity() {
         super.onStart()
         visibles += this
         if (visibles.size > 1) Pruebas.superada(this, Pruebas.Prueba.VISIBLES)
+        getSystemService(StorageManager::class.java).registerStorageVolumeCallback(mainExecutor, alCambiarUnidades)
     }
 
     override fun onRestart() {
@@ -106,6 +139,8 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         visibles -= this
+        vigilante.vigilar(null)
+        getSystemService(StorageManager::class.java).unregisterStorageVolumeCallback(alCambiarUnidades)
         super.onStop()
     }
 
@@ -118,15 +153,20 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(salida)
         salida.putInt(NUMERO, numero)
         salida.putString(CARPETA, carpeta.id)
+        salida.putString(VISTA, lista.vista.name)
+        salida.putStringArrayList(ATRAS, ArrayList(historial.atras.map { it.id }))
+        salida.putStringArrayList(ADELANTE, ArrayList(historial.adelante.map { it.id }))
     }
 
     // ---- Interfaz ----
 
     private fun construir(): View {
-        val raiz = columna().apply { setBackgroundColor(tema.fondoVentana) }
+        val raiz = piezas.columna().apply { setBackgroundColor(tema.fondoVentana) }
         raiz.setOnApplyWindowInsetsListener { vista, insets ->
+            // El teclado en pantalla no debe tapar el final de la lista.
             val margen = insets.getInsets(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.captionBar(),
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or
+                    WindowInsets.Type.captionBar() or WindowInsets.Type.ime(),
             )
             vista.setPadding(margen.left, margen.top, margen.right, margen.bottom)
             WindowInsets.CONSUMED
@@ -136,126 +176,413 @@ class MainActivity : Activity() {
         window.decorView.post {
             window.insetsController?.setSystemBarsAppearance(if (tema.oscuro) 0 else claras, claras)
         }
+        raiz.addView(construirPestana(), MATCH_PARENT, WRAP_CONTENT)
+        raiz.addView(construirNavegacion(), MATCH_PARENT, WRAP_CONTENT)
+        raiz.addView(construirComandos(), MATCH_PARENT, WRAP_CONTENT)
+        raiz.addView(piezas.linea(), MATCH_PARENT, dp(1))
+        raiz.addView(construirCuerpo(), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        raiz.addView(piezas.linea(), MATCH_PARENT, dp(1))
+        raiz.addView(construirProgreso(), MATCH_PARENT, WRAP_CONTENT)
+        raiz.addView(construirEstado(), MATCH_PARENT, WRAP_CONTENT)
+        return raiz
+    }
 
-        val barra = fila()
-        barra.addView(texto("Ventana $numero", tema.tamanoTexto + 1).apply { setPadding(dp(12), 0, dp(12), 0) })
-        barra.addView(boton("Ventana nueva") { ventanaNueva(carpeta, alLado = false) })
-        barra.addView(boton("Ventana al lado") { ventanaNueva(carpeta, alLado = true) })
-        barra.addView(boton("Crear archivos de prueba") { crearPruebas() })
-        barra.addView(boton("Informe") { mostrarInforme() })
-        barra.addView(boton("Cerrar") { finishAndRemoveTask() })
-        raiz.addView(HorizontalScrollView(this).apply { addView(barra) }, MATCH_PARENT, WRAP_CONTENT)
+    private fun construirPestana(): View {
+        tituloPestana = piezas.texto()
+        val pestana = piezas.fila().apply {
+            background = piezas.fondo(tema.fondoPanel, radio = 8)
+            setPadding(dp(12), 0, 0, 0)
+            addView(android.widget.ImageView(context).apply { setImageResource(R.drawable.ic_carpeta) }, dp(20), dp(20))
+            addView(tituloPestana, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
+            addView(piezas.botonIcono(R.drawable.ic_cerrar, "Cerrar la ventana") { finishAndRemoveTask() }, dp(40), dp(40))
+        }
+        return piezas.fila().apply {
+            setPadding(dp(6), dp(4), dp(12), 0)
+            addView(pestana, dp(230), dp(40))
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(piezas.texto("Ventana $numero", tema.tamanoSecundario, tema.textoSecundario))
+        }
+    }
 
-        ruta = texto("", tema.tamanoTexto)
-        val direccion = fila().apply { setBackgroundColor(tema.fondoPanel) }
-        direccion.addView(boton("↑") { subir() }.apply { contentDescription = "Subir" })
-        direccion.addView(ruta, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        raiz.addView(direccion, MATCH_PARENT, WRAP_CONTENT)
+    private fun construirNavegacion(): View {
+        val botonPanel = piezas.botonIcono(R.drawable.ic_menu, "Panel de navegación") { mostrarPanel(!panelAbierto) }
+        // Con el panel oculto, llevar aquí lo arrastrado lo abre para soltarlo en otra carpeta.
+        botonPanel.setOnDragListener { _, evento ->
+            if (evento.action == DragEvent.ACTION_DRAG_ENTERED && !panelAbierto) mostrarPanel(true)
+            Arrastre.actual != null && evento.action != DragEvent.ACTION_DROP
+        }
+        botonAtras = piezas.botonIcono(R.drawable.ic_atras, "Atrás") { atras() }
+        botonAdelante = piezas.botonIcono(R.drawable.ic_adelante, "Adelante") { adelante() }
+        botonActualizar = piezas.botonIcono(R.drawable.ic_actualizar, "Actualizar") { refrescar() }
+        direccion = BarraDirecciones(this, piezas, ::ir, ::irA) { tramo, destino ->
+            tramo.setOnDragListener { vista, evento ->
+                recibir(evento, vista, { destino }) {
+                    vista.background = if (it != null) piezas.fondo(tema.destino) else piezas.pulsable()
+                }
+            }
+        }
+        return piezas.fila().apply {
+            setBackgroundColor(tema.fondoPanel)
+            setPadding(dp(4), dp(4), dp(8), dp(4))
+            addView(botonPanel, dp(40), dp(44))
+            addView(botonAtras, dp(40), dp(44))
+            addView(botonAdelante, dp(40), dp(44))
+            addView(piezas.botonIcono(R.drawable.ic_subir, "Subir") { subir() }, dp(40), dp(44))
+            addView(botonActualizar, dp(40), dp(44))
+            addView(direccion, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
+        }
+    }
 
-        textoAviso = texto("", tema.tamanoTexto).apply { maxLines = 4 }
-        botonAviso = boton("") {}
-        aviso = columna().apply {
+    private fun construirComandos(): View {
+        val barra = piezas.fila().apply {
+            setPadding(dp(4), 0, dp(4), dp(2))
+            addView(piezas.boton("Ver", R.drawable.ic_ver, ::menuVer))
+            addView(piezas.boton("Ordenar", R.drawable.ic_ordenar, ::menuOrdenar))
+            addView(piezas.separadorVertical())
+            addView(piezas.boton("Ventana nueva", R.drawable.ic_ventana) { ventanaNueva(carpeta, alLado = false) })
+            addView(piezas.boton("Ventana al lado", R.drawable.ic_al_lado) { ventanaNueva(carpeta, alLado = true) })
+        }
+        return piezas.fila().apply {
+            setBackgroundColor(tema.fondoPanel)
+            addView(
+                HorizontalScrollView(context).apply {
+                    isHorizontalScrollBarEnabled = false
+                    isHorizontalFadingEdgeEnabled = true
+                    addView(barra)
+                },
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+            )
+            addView(piezas.botonIcono(R.drawable.ic_opciones, "Opciones", ::menuOpciones), dp(44), dp(44))
+        }
+    }
+
+    private fun construirCuerpo(): View {
+        textoAviso = piezas.texto().apply { maxLines = 4 }
+        botonAviso = piezas.boton("") {}
+        aviso = piezas.columna().apply {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             addView(textoAviso)
             addView(botonAviso, WRAP_CONTENT, WRAP_CONTENT)
         }
-        raiz.addView(aviso, MATCH_PARENT, WRAP_CONTENT)
-
-        lista = ListaArchivos(this, tema, ::abrir, ::mostrarEstado, ::empezarArrastre)
-        vistaLista = ListView(this).apply {
-            divider = null
+        lista = ListaArchivos(this, piezas, ::abrir, ::mostrarEstado, ::empezarArrastre)
+        vistaLista = Cuadricula(this, ::menuContextual) { quitarSeleccion() }.apply {
             adapter = lista
-            setBackgroundColor(tema.fondoLista)
+            selector = piezas.transparente
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            clipToPadding = false
             contentDescription = "Lista de archivos"
-            setOnDragListener { _, evento ->
-                recibir(evento, { destinoEn(evento) }) { destino -> lista.destino = destino.takeIf { it != carpeta } }
+            setOnDragListener { vista, evento ->
+                recibir(evento, vista, { destinoEn(evento) }) { destino -> lista.destino = destino.takeIf { it != carpeta } }
             }
+        }
+        vacia = piezas.texto("Esta carpeta está vacía", color = tema.textoSecundario).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(16), dp(48), dp(16), 0)
+            visibility = View.GONE
         }
         anclaMenu = View(this)
         marcoLista = FrameLayout(this).apply {
+            addView(vacia, MATCH_PARENT, WRAP_CONTENT)
             addView(vistaLista, MATCH_PARENT, MATCH_PARENT)
             addView(anclaMenu, 1, 1)
         }
-        navegacion = columna().apply { setPadding(0, dp(8), 0, dp(8)) }
-        val cuerpo = LinearLayout(this)
-        cuerpo.addView(ScrollView(this).apply {
-            setBackgroundColor(tema.fondoPanel)
-            addView(navegacion)
-        }, dp(if (resources.configuration.screenWidthDp < 500) 104 else 168), MATCH_PARENT)
-        cuerpo.addView(marcoLista, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        raiz.addView(cuerpo, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        cabecera = piezas.fila().apply { setPadding(dp(4), 0, dp(4), 0) }
+        contenido = piezas.columna().apply {
+            setBackgroundColor(tema.fondoLista)
+            addView(aviso, MATCH_PARENT, WRAP_CONTENT)
+            addView(cabecera, MATCH_PARENT, dp(36))
+            addView(marcoLista, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        marcoLista.addOnLayoutChangeListener { _, izquierda, _, derecha, _, antesI, _, antesD, _ ->
+            if (derecha - izquierda != antesD - antesI) marcoLista.post(::ajustarColumnas)
+        }
 
-        progreso = texto("", tema.tamanoSecundario).apply { setPadding(dp(12), 0, 0, 0) }
-        filaProgreso = fila().apply {
+        velo = View(this).apply {
+            setBackgroundColor(0x66000000)
+            setOnClickListener { mostrarPanel(false) }
+        }
+        panel = PanelNavegacion(this, piezas, ::ir, { DialogoMega.cuenta(this) }) { vista, evento, destino, resaltar ->
+            recibir(evento, vista, { destino }) { resaltar(it != null) }
+        }
+        return FrameLayout(this).apply {
+            addView(contenido, MATCH_PARENT, MATCH_PARENT)
+            addView(velo, MATCH_PARENT, MATCH_PARENT)
+            addView(panel, dp(ANCHO_PANEL), MATCH_PARENT)
+            addOnLayoutChangeListener { cuerpo, izquierda, _, derecha, _, antesI, _, antesD, _ ->
+                if (derecha - izquierda != antesD - antesI) cuerpo.post { ajustarAncho(derecha - izquierda) }
+            }
+        }
+    }
+
+    private fun construirProgreso(): View {
+        progreso = piezas.texto(tamano = tema.tamanoSecundario).apply { setPadding(dp(12), 0, 0, 0) }
+        filaProgreso = piezas.fila().apply {
             setBackgroundColor(tema.seleccion)
             addView(progreso, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(boton("Cancelar") { Operaciones.cancelar() })
+            addView(piezas.boton("Cancelar") { Operaciones.cancelar() })
         }
-        raiz.addView(filaProgreso, MATCH_PARENT, WRAP_CONTENT)
-
-        estado = texto("", tema.tamanoSecundario).apply { setPadding(dp(12), dp(6), dp(12), dp(6)) }
-        raiz.addView(estado, MATCH_PARENT, WRAP_CONTENT)
-        return raiz
+        return filaProgreso
     }
 
-    private fun columna() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-    private fun fila() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-
-    private fun texto(contenido: String, tamano: Float) = TextView(this).apply {
-        text = contenido
-        textSize = tamano
-        typeface = tema.fuente
-        setTextColor(tema.texto)
-        maxLines = 1
+    private fun construirEstado(): View {
+        estado = piezas.texto(tamano = tema.tamanoSecundario)
+        textoLibres = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
+        quitarSeleccion = piezas.boton("Quitar selección") { quitarSeleccion() }.apply { textSize = tema.tamanoSecundario }
+        return piezas.fila().apply {
+            setBackgroundColor(tema.fondoPanel)
+            minimumHeight = dp(44)
+            setPadding(dp(12), 0, dp(12), 0)
+            addView(estado, WRAP_CONTENT, WRAP_CONTENT)
+            addView(quitarSeleccion, WRAP_CONTENT, WRAP_CONTENT)
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(textoLibres, WRAP_CONTENT, WRAP_CONTENT)
+        }
     }
 
-    private fun boton(titulo: String, accion: () -> Unit) =
-        Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-            text = titulo
-            isAllCaps = false
-            textSize = tema.tamanoTexto
-            typeface = tema.fuente
-            setTextColor(tema.acento)
-            minWidth = 0
-            minimumWidth = 0
-            // Que Intro no pulse un botón tras hacer clic con el ratón en la lista.
-            isFocusable = false
-            setOnClickListener { accion() }
+    private fun ajustarAncho(ancho: Int) {
+        val ahora = ancho < dp(ANCHO_CON_PANEL)
+        if (ahora != estrecha) panelAbierto = !ahora
+        estrecha = ahora
+        botonActualizar.visibility = if (estrecha) View.GONE else View.VISIBLE
+        mostrarPanel(panelAbierto)
+    }
+
+    private fun mostrarPanel(abierto: Boolean) {
+        panelAbierto = abierto
+        panel.visibility = if (abierto) View.VISIBLE else View.GONE
+        velo.visibility = if (abierto && estrecha) View.VISIBLE else View.GONE
+        panel.elevation = if (estrecha) dp(8).toFloat() else 0f
+        (contenido.layoutParams as FrameLayout.LayoutParams).marginStart = if (abierto && !estrecha) dp(ANCHO_PANEL) else 0
+        contenido.requestLayout()
+    }
+
+    private fun ajustarColumnas() {
+        val ancho = marcoLista.width / resources.displayMetrics.density
+        lista.columnas = when {
+            ancho < 460 -> Columnas.SOLO_NOMBRE
+            ancho < 700 -> Columnas.SIN_TIPO
+            else -> Columnas.TODAS
         }
+        rellenarCabecera()
+    }
+
+    private fun ponerVista(nueva: Vista) {
+        lista.vista = nueva
+        vistaLista.stretchMode = GridView.STRETCH_COLUMN_WIDTH
+        when (nueva) {
+            Vista.DETALLES -> vistaLista.numColumns = 1
+            Vista.LISTA, Vista.ICONOS -> {
+                vistaLista.numColumns = GridView.AUTO_FIT
+                vistaLista.columnWidth = dp(if (nueva == Vista.LISTA) 230 else 112)
+            }
+        }
+        // Las casillas de la vista anterior tienen otra forma y no se pueden reaprovechar.
+        vistaLista.adapter = lista
+        cabecera.visibility = if (nueva == Vista.DETALLES) View.VISIBLE else View.GONE
+        rellenarCabecera()
+    }
+
+    private fun rellenarCabecera() {
+        cabecera.removeAllViews()
+        fun columna(criterio: Criterio, titulo: String, parametros: LinearLayout.LayoutParams, alFinal: Boolean = false) {
+            val celda = piezas.fila().apply {
+                if (alFinal) gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                background = piezas.pulsable()
+                contentDescription = "Ordenar por ${criterio.titulo.lowercase()}"
+                addView(piezas.texto(titulo, tema.tamanoSecundario, tema.textoSecundario))
+                if (orden.criterio == criterio) {
+                    val flecha = if (orden.descendente) R.drawable.ic_orden_baja else R.drawable.ic_orden_sube
+                    addView(piezas.icono(flecha, tema.acento), dp(16), dp(16))
+                }
+                setOnClickListener { ordenarPor(orden.pulsar(criterio)) }
+            }
+            cabecera.addView(celda, parametros)
+        }
+        cabecera.addView(View(this), dp(12), 1)
+        columna(Criterio.NOMBRE, "Nombre", LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        if (lista.columnas != Columnas.SOLO_NOMBRE) {
+            columna(Criterio.FECHA, "Modificado", LinearLayout.LayoutParams(dp(ListaArchivos.ANCHO_FECHA), MATCH_PARENT))
+            if (lista.columnas == Columnas.TODAS) {
+                columna(Criterio.TIPO, "Tipo", LinearLayout.LayoutParams(dp(ListaArchivos.ANCHO_TIPO), MATCH_PARENT))
+            }
+            columna(Criterio.TAMANO, "Tamaño", LinearLayout.LayoutParams(dp(ListaArchivos.ANCHO_TAMANO), MATCH_PARENT), alFinal = true)
+        }
+        cabecera.addView(View(this), dp(12), 1)
+    }
+
+    // ---- Menús ----
+
+    private fun menuVer(boton: View) = menu(boton) {
+        opciones(this, 1, Vista.entries, lista.vista, { it.titulo }) {
+            Opciones.vista = it
+            ponerVista(it)
+        }
+        marca(this, "Extensiones de los archivos", Opciones.extensiones) {
+            Opciones.extensiones = it
+            abiertas.forEach { ventana -> ventana.lista.extensiones = it }
+        }
+        marca(this, "Elementos ocultos", Opciones.ocultos) {
+            Opciones.ocultos = it
+            abiertas.forEach { ventana -> ventana.refrescar() }
+        }
+    }
+
+    private fun menuOrdenar(boton: View) = menu(boton) {
+        opciones(this, 1, Criterio.entries, orden.criterio, { it.titulo }) { ordenarPor(orden.copy(criterio = it)) }
+        opciones(this, 2, listOf(false, true), orden.descendente, { if (it) "Descendente" else "Ascendente" }) {
+            ordenarPor(orden.copy(descendente = it))
+        }
+    }
+
+    private fun menuOpciones(boton: View) = menu(boton) {
+        opciones(addSubMenu("Tema"), 1, Tema.Modo.entries, Opciones.tema, { it.titulo }) { Tema.elegir(this@MainActivity, it) }
+        addSubMenu("Pruebas").apply {
+            orden(this, "Crear archivos de prueba") { crearPruebas() }
+            orden(this, "Informe") { DialogosPrueba.informe(this@MainActivity) }
+        }
+        orden(this, "Licencias") { DialogoMega.licencias(this@MainActivity) }
+    }
+
+    /** Menú de la selección o, en un hueco, de la carpeta: con el botón derecho o con dos dedos. */
+    private fun menuContextual(puntos: List<Pair<Float, Float>>) {
+        val tocados = puntos.mapNotNull { (x, y) ->
+            lista.archivos.getOrNull(vistaLista.pointToPosition(x.toInt(), y.toInt()))
+        }
+        if (tocados.isNotEmpty() && tocados.none { it in lista.seleccion }) {
+            lista.seleccion.solo(tocados.first())
+            lista.avisarSeleccion()
+        }
+        colocarAncla(puntos.first().first, puntos.first().second)
+        val elegidos = if (tocados.isEmpty()) emptyList() else lista.seleccion.elementos
+        menu(anclaMenu) {
+            val unico = elegidos.singleOrNull()
+            if (unico != null) {
+                orden(this, "Abrir") { abrir(unico, aparte = false) }
+                if (unico.esCarpeta) {
+                    orden(this, "Abrir en ventana nueva") { ventanaNueva(unico, alLado = false) }
+                    orden(this, "Abrir en ventana al lado") { ventanaNueva(unico, alLado = true) }
+                }
+            }
+            if (elegidos.isNotEmpty()) {
+                orden(this, "Cortar") { alPortapapeles(cortar = true) }
+                orden(this, "Copiar") { alPortapapeles(cortar = false) }
+            }
+            val destino = if (elegidos.isEmpty()) carpeta else unico?.takeIf { it.esCarpeta }
+            if (destino != null && Portapapeles.archivos.isNotEmpty()) orden(this, "Pegar") { pegar(destino) }
+            orden(this, "Seleccionar todo") { seleccionarTodo() }
+            if (elegidos.isEmpty()) orden(this, "Actualizar") { refrescar() } else orden(this, "Propiedades") { propiedades(elegidos) }
+        }
+    }
+
+    private fun menu(ancla: View, rellenar: Menu.() -> Unit) = PopupMenu(this, ancla).run {
+        menu.setGroupDividerEnabled(true)
+        menu.rellenar()
+        show()
+    }
+
+    private fun orden(menu: Menu, titulo: String, accion: () -> Unit) {
+        menu.add(titulo).setOnMenuItemClickListener {
+            accion()
+            true
+        }
+    }
+
+    private fun marca(menu: Menu, titulo: String, puesta: Boolean, accion: (Boolean) -> Unit) {
+        menu.add(9, Menu.NONE, Menu.NONE, titulo).setCheckable(true).setChecked(puesta).setOnMenuItemClickListener {
+            accion(!puesta)
+            true
+        }
+    }
+
+    private fun <T> opciones(menu: Menu, grupo: Int, valores: List<T>, actual: T, titulo: (T) -> String, accion: (T) -> Unit) {
+        valores.forEach { valor ->
+            menu.add(grupo, Menu.NONE, Menu.NONE, titulo(valor)).setCheckable(true).setChecked(valor == actual)
+                .setOnMenuItemClickListener {
+                    accion(valor)
+                    true
+                }
+        }
+        menu.setGroupCheckable(grupo, true, true)
+    }
+
+    private fun colocarAncla(x: Float, y: Float) {
+        anclaMenu.x = x.coerceIn(0f, marcoLista.width.toFloat())
+        anclaMenu.y = y.coerceIn(0f, marcoLista.height.toFloat())
+    }
+
+    private fun propiedades(elegidos: List<Elemento>) {
+        val texto = if (elegidos.size == 1) {
+            val elemento = elegidos.first()
+            listOfNotNull(
+                "Tipo: ${Tipos.descripcion(elemento)}",
+                "Tamaño: ${Formatter.formatFileSize(this, elemento.tamano)}".takeIf { !elemento.esCarpeta },
+                "Modificado: ${fechaLarga(elemento.modificado)}".takeIf { elemento.modificado > 0 },
+                "Ubicación: ${tituloPestana.text}",
+            ).joinToString("\n")
+        } else {
+            val archivos = elegidos.filter { !it.esCarpeta }
+            "${archivos.size} archivos (${Formatter.formatFileSize(this, archivos.sumOf { it.tamano })})\n" +
+                "${elegidos.size - archivos.size} carpetas"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(elegidos.singleOrNull()?.nombre ?: Operaciones.contar(elegidos.size))
+            .setMessage(texto)
+            .setPositiveButton("Cerrar", null)
+            .show()
+    }
+
+    private fun fechaLarga(cuando: Long) =
+        DateUtils.formatDateTime(this, cuando, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME)
+
+    // ---- Contenido ----
 
     /** Lo que se ve de una carpeta, leído fuera del hilo principal. */
-    private class Lectura(val carpeta: Elemento, val ruta: List<String>, val hijos: List<Elemento>, val libres: Long?)
+    private class Lectura(val carpeta: Elemento, val ruta: List<Elemento>, val hijos: List<Elemento>, val libres: Long?)
 
     private fun refrescar() {
         unidades = Unidades.locales(this) + Mega.unidad
         if (Unidades.de(unidades, carpeta.id) == null) carpeta = interna
-        rellenarNavegacion()
+        panel.rellenar(unidades, carpeta)
+        botonAtras.isEnabled = historial.atras.isNotEmpty()
+        botonAdelante.isEnabled = historial.adelante.isNotEmpty()
         val pedida = carpeta
         val unidad = Unidades.de(unidades, pedida.id) ?: return
+        vigilante.vigilar(pedida.id.takeIf { unidad !is UnidadNube && this in visibles })
         if (!mostrarAviso(unidad)) {
-            ruta.text = unidad.nombre
+            mostrarRuta(listOf(unidad.raiz))
             libres = null
+            vacia.visibility = View.GONE
             lista.mostrar(emptyList())
             return
         }
         val turno = ++lectura
+        val comoOrdenar = orden
+        val conOcultos = Opciones.ocultos
         lector.execute {
-            val resultado = runCatching { leer(unidad, pedida) }
+            val resultado = runCatching { leer(unidad, pedida, comoOrdenar, conOcultos) }
             runOnUiThread {
                 if (isDestroyed || turno != lectura || pedida != carpeta) return@runOnUiThread
                 resultado.onSuccess {
                     carpeta = it.carpeta
-                    ruta.text = it.ruta.joinToString("  ›  ")
+                    mostrarRuta(it.ruta)
                     libres = it.libres
+                    vacia.visibility = if (it.hijos.isEmpty() && aviso.visibility != View.VISIBLE) View.VISIBLE else View.GONE
                     lista.mostrar(it.hijos)
-                    if (it.carpeta != pedida) rellenarNavegacion()
+                    if (it.carpeta != pedida) panel.rellenar(unidades, carpeta)
                 }.onFailure { avisar("No se puede abrir la carpeta: ${it.message}") }
             }
         }
     }
 
-    private fun leer(unidad: Unidad, pedida: Elemento): Lectura {
+    private fun mostrarRuta(ruta: List<Elemento>) {
+        tituloPestana.text = ruta.last().nombre
+        // Es el nombre de la ventana en la lista de aplicaciones recientes.
+        title = ruta.last().nombre
+        setTaskDescription(android.app.ActivityManager.TaskDescription.Builder().setLabel(ruta.last().nombre).build())
+        direccion.mostrar(ruta)
+    }
+
+    private fun leer(unidad: Unidad, pedida: Elemento, orden: Orden, conOcultos: Boolean): Lectura {
         // Si la han borrado mientras tanto, se vuelve a la raíz de su unidad.
         val actual = unidad.elemento(pedida.id)?.takeIf { it.esCarpeta } ?: unidad.raiz
         val hijos = try {
@@ -264,9 +591,8 @@ class MainActivity : Activity() {
             // Las carpetas protegidas de Android se muestran vacías.
             if (unidad is UnidadNube) throw e else emptyList()
         }
-        val visibles = hijos.filter { !it.nombre.startsWith(".") }
-            .sortedWith(compareBy<Elemento> { !it.esCarpeta }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.nombre })
-        return Lectura(actual, Unidades.ruta(unidad, actual), visibles, unidad.libre(actual))
+        val visibles = orden.aplicar(hijos.filter { conOcultos || !it.nombre.startsWith(".") })
+        return Lectura(actual, Unidades.cadena(unidad, actual), visibles, unidad.libre(actual))
     }
 
     /** Explica qué falta para ver la unidad. Devuelve si ya se puede leer. */
@@ -305,61 +631,23 @@ class MainActivity : Activity() {
                 libres = Mega.unidad.libre(carpeta)
                 mostrarEstado()
             }
-            else -> rellenarNavegacion()
+            else -> panel.rellenar(unidades, carpeta)
         }
     }
 
     private fun conectarMega() = DialogoMega.entrar(this) { ir(Mega.unidad.raiz) }
 
-    private fun rellenarNavegacion() {
-        navegacion.removeAllViews()
-        fun titulo(contenido: String) = navegacion.addView(
-            texto(contenido, tema.tamanoSecundario).apply {
-                setTextColor(tema.textoSecundario)
-                setPadding(dp(12), dp(8), dp(4), dp(4))
-            },
-        )
-        fun entrada(nombre: String, destino: Elemento, admiteArrastre: Boolean = true) = navegacion.addView(
-            texto(nombre, tema.tamanoTexto).apply {
-                maxLines = 2
-                setPadding(dp(12), dp(12), dp(4), dp(12))
-                setBackgroundColor(if (destino == carpeta) tema.seleccion else 0)
-                setOnClickListener { ir(destino) }
-                if (admiteArrastre) setOnDragListener { vista, evento ->
-                    recibir(evento, { destino }) { resaltado ->
-                        vista.setBackgroundColor(
-                            if (resaltado != null) tema.destino else if (destino == carpeta) tema.seleccion else 0,
-                        )
-                    }
-                }
-            },
-        )
-        val interno = Environment.getExternalStorageDirectory()
-        titulo("Acceso rápido")
-        fun rapida(nombre: String, carpeta: String) =
-            entrada(nombre, Elemento(File(interno, carpeta).path, carpeta, esCarpeta = true))
-        rapida("Descargas", Environment.DIRECTORY_DOWNLOADS)
-        rapida("Documentos", Environment.DIRECTORY_DOCUMENTS)
-        titulo("Esta tablet")
-        unidades.filter { it !is UnidadNube }.forEach { entrada(it.nombre, it.raiz) }
-        titulo("Nube")
-        entrada("MEGA", Mega.unidad.raiz, admiteArrastre = Mega.estado is Mega.Estado.Conectada)
-        if (Mega.estado !is Mega.Estado.Desconectada) {
-            navegacion.addView(
-                texto("Cuenta de MEGA…", tema.tamanoSecundario).apply {
-                    setTextColor(tema.acento)
-                    setPadding(dp(12), dp(12), dp(4), dp(12))
-                    setOnClickListener { DialogoMega.cuenta(this@MainActivity) }
-                },
-            )
-        }
-    }
-
     private fun mostrarEstado() {
-        val elegidos = lista.seleccion.size
-        estado.text = Operaciones.contar(lista.count) +
-            (if (elegidos > 0) "  ·  $elegidos seleccionados" else "") +
-            libres?.let { "  ·  ${Formatter.formatShortFileSize(this, it)} libres" }.orEmpty()
+        val elegidos = lista.seleccion.elementos
+        val tamano = elegidos.sumOf { it.tamano }
+        estado.text = if (elegidos.isEmpty()) {
+            Operaciones.contar(lista.count)
+        } else {
+            "${elegidos.size} de ${lista.count}" +
+                if (elegidos.none { it.esCarpeta }) " (${Formatter.formatShortFileSize(this, tamano)})" else ""
+        }
+        quitarSeleccion.visibility = if (elegidos.isEmpty()) View.GONE else View.VISIBLE
+        textoLibres.text = libres?.let { "${Formatter.formatShortFileSize(this, it)} libres" }.orEmpty()
     }
 
     private fun mostrarProgreso() {
@@ -371,39 +659,106 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun ordenarPor(nuevo: Orden) {
+        orden = nuevo
+        Opciones.orden = nuevo
+        rellenarCabecera()
+        refrescar()
+    }
+
+    private fun quitarSeleccion() {
+        lista.seleccion.vaciar()
+        lista.avisarSeleccion()
+    }
+
+    private fun seleccionarTodo() {
+        lista.seleccion.todo(lista.archivos)
+        lista.avisarSeleccion()
+    }
+
+    private fun alPortapapeles(cortar: Boolean) {
+        val elegidos = lista.seleccion.elementos
+        if (elegidos.isEmpty()) return
+        Portapapeles.poner(elegidos, cortar)
+        avisar("${if (cortar) "Cortado" else "Copiado"}: ${Operaciones.contar(elegidos.size)}. Ahora pega donde quieras")
+    }
+
+    private fun pegar(destino: Elemento) {
+        val archivos = Portapapeles.archivos
+        if (archivos.isEmpty()) return
+        val mover = Portapapeles.cortado
+        // Lo cortado solo se puede pegar una vez.
+        if (mover) Portapapeles.vaciar()
+        transferir(archivos, destino, mover)
+    }
+
     // ---- Navegación y ventanas ----
 
     private fun ir(destino: Elemento) {
+        if (estrecha) mostrarPanel(false)
         if (destino == carpeta) return
-        historial.addLast(carpeta)
+        historial.salirDe(carpeta)
         cambiarA(destino)
+    }
+
+    /** Va a la dirección escrita; si es un archivo, lo abre. */
+    private fun irA(escrito: String) {
+        val donde = unidades
+        lector.execute {
+            val busqueda = runCatching { Unidades.buscar(donde, escrito) }
+            val hallado = busqueda.getOrNull()
+            runOnUiThread {
+                // Sin el texto: el informe no lleva nombres.
+                Pruebas.anotar("dirección: ${busqueda.exceptionOrNull() ?: if (hallado != null) "encontrada" else "no encontrada"}")
+                when {
+                    isDestroyed -> Unit
+                    hallado == null -> avisar("No se encuentra «$escrito»")
+                    else -> abrir(hallado, aparte = false)
+                }
+            }
+        }
     }
 
     private fun cambiarA(destino: Elemento) {
         carpeta = destino
-        lista.seleccion.clear()
+        lista.seleccion.vaciar()
         refrescar()
         vistaLista.setSelection(0)
     }
 
-    private fun subir() {
+    private fun subir(siNoHay: () -> Unit = {}) {
         val actual = carpeta
-        val unidad = Unidades.de(unidades, actual.id) ?: return
+        val unidad = Unidades.de(unidades, actual.id) ?: return siNoHay()
         lector.execute {
-            val padre = runCatching { unidad.padre(actual) }.getOrNull() ?: return@execute
-            runOnUiThread { if (!isDestroyed && carpeta == actual) ir(padre) }
+            val padre = runCatching { unidad.padre(actual) }.getOrNull()
+            runOnUiThread {
+                if (!isDestroyed && carpeta == actual) {
+                    if (padre == null) siNoHay() else ir(padre)
+                }
+            }
         }
     }
 
-    private fun atras() {
-        val anterior = historial.removeLastOrNull()
-        if (anterior != null) cambiarA(anterior) else finishAndRemoveTask()
+    private fun atras(): Boolean = historial.retroceder(carpeta)?.also(::cambiarA) != null
+
+    private fun adelante(): Boolean = historial.avanzar(carpeta)?.also(::cambiarA) != null
+
+    /** El Atrás de Android cierra lo que esté encima o sube un nivel; en la raíz de la unidad, sale sin cerrar la ventana. */
+    private fun gestoAtras() {
+        when {
+            direccion.editando -> direccion.cerrar()
+            estrecha && panelAbierto -> mostrarPanel(false)
+            lista.seleccion.cantidad > 0 -> quitarSeleccion()
+            else -> subir(siNoHay = { moveTaskToBack(true) })
+        }
     }
 
-    private fun abrir(archivo: Elemento) {
+    private fun abrir(archivo: Elemento) = abrir(archivo, aparte = Teclas.ctrl)
+
+    private fun abrir(archivo: Elemento, aparte: Boolean) {
         when {
-            !archivo.esCarpeta -> avisar("El prototipo todavía no abre archivos")
-            Teclas.ctrl -> ventanaNueva(archivo, alLado = false)
+            !archivo.esCarpeta -> Unidades.de(unidades, archivo.id)?.let { apertura.abrir(archivo, it) }
+            aparte -> ventanaNueva(archivo, alLado = false)
             else -> ir(archivo)
         }
     }
@@ -431,10 +786,23 @@ class MainActivity : Activity() {
     }
 
     override fun onKeyDown(codigo: Int, evento: KeyEvent): Boolean {
+        val ctrl = evento.isCtrlPressed
+        val alt = evento.isAltPressed
         when {
-            evento.isCtrlPressed && codigo == KeyEvent.KEYCODE_N -> ventanaNueva(carpeta, alLado = false)
-            evento.isCtrlPressed && codigo == KeyEvent.KEYCODE_W -> finishAndRemoveTask()
-            evento.isAltPressed && codigo == KeyEvent.KEYCODE_DPAD_UP -> subir()
+            ctrl && evento.isShiftPressed && codigo == KeyEvent.KEYCODE_2 -> ponerVista(Vista.ICONOS)
+            ctrl && evento.isShiftPressed && codigo == KeyEvent.KEYCODE_5 -> ponerVista(Vista.LISTA)
+            ctrl && evento.isShiftPressed && codigo == KeyEvent.KEYCODE_6 -> ponerVista(Vista.DETALLES)
+            ctrl && codigo == KeyEvent.KEYCODE_N -> ventanaNueva(carpeta, alLado = false)
+            ctrl && codigo == KeyEvent.KEYCODE_W -> finishAndRemoveTask()
+            ctrl && codigo == KeyEvent.KEYCODE_A -> seleccionarTodo()
+            ctrl && codigo == KeyEvent.KEYCODE_C -> alPortapapeles(cortar = false)
+            ctrl && codigo == KeyEvent.KEYCODE_X -> alPortapapeles(cortar = true)
+            ctrl && codigo == KeyEvent.KEYCODE_V -> pegar(carpeta)
+            ctrl && codigo == KeyEvent.KEYCODE_L || alt && codigo == KeyEvent.KEYCODE_D -> direccion.editar()
+            alt && codigo == KeyEvent.KEYCODE_DPAD_UP -> subir()
+            alt && codigo == KeyEvent.KEYCODE_DPAD_LEFT -> atras()
+            alt && codigo == KeyEvent.KEYCODE_DPAD_RIGHT || codigo == KeyEvent.KEYCODE_FORWARD -> adelante()
+            codigo == KeyEvent.KEYCODE_ESCAPE && lista.seleccion.cantidad > 0 -> quitarSeleccion()
             codigo == KeyEvent.KEYCODE_F5 -> refrescar()
             else -> return super.onKeyDown(codigo, evento)
         }
@@ -444,7 +812,7 @@ class MainActivity : Activity() {
     // ---- Arrastre ----
 
     private fun empezarArrastre(vista: View, archivos: List<Elemento>, puntero: Puntero) {
-        val arrastre = Arrastre(archivos, puntero, numero, vista)
+        val arrastre = Arrastre(archivos, puntero, numero, carpeta, vista)
         arrastre.etiqueta = Operaciones.contar(archivos.size)
         val datos = ClipData("Explorador", arrayOf(Arrastre.MIME), ClipData.Item(arrastre.etiqueta))
         // En Android 15+ el arrastre solo es visible para las ventanas de esta misma app.
@@ -460,8 +828,8 @@ class MainActivity : Activity() {
     }
 
     private fun sombra(etiqueta: String): View.DragShadowBuilder {
-        val cartel = texto(etiqueta, tema.tamanoTexto).apply {
-            setBackgroundColor(tema.seleccion)
+        val cartel = piezas.texto(etiqueta).apply {
+            background = piezas.fondo(tema.seleccion, radio = 6, conBorde = true)
             setPadding(dp(14), dp(10), dp(14), dp(10))
             measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
             layout(0, 0, measuredWidth, measuredHeight)
@@ -489,7 +857,7 @@ class MainActivity : Activity() {
         return unidad != null && archivos.all { Unidades.de(unidades, it.id) == unidad }
     }
 
-    private fun recibir(evento: DragEvent, destinoDe: () -> Elemento, resaltar: (Elemento?) -> Unit): Boolean {
+    private fun recibir(evento: DragEvent, vista: View, destinoDe: () -> Elemento, resaltar: (Elemento?) -> Unit): Boolean {
         val arrastre = Arrastre.actual ?: return false
         when (evento.action) {
             DragEvent.ACTION_DRAG_STARTED -> return evento.clipDescription?.hasMimeType(Arrastre.MIME) == true
@@ -502,12 +870,15 @@ class MainActivity : Activity() {
             DragEvent.ACTION_DROP -> {
                 val destino = destinoDe()
                 resaltar(null)
-                soltar(arrastre, destino, evento)
+                soltar(arrastre, destino, vista, evento)
             }
             DragEvent.ACTION_DRAG_ENDED -> {
                 resaltar(null)
                 // Todas las vistas reciben el final; se libera cuando ya lo han hecho todas.
-                vistaLista.post { if (Arrastre.actual === arrastre) Arrastre.actual = null }
+                vistaLista.post {
+                    if (Arrastre.actual === arrastre) Arrastre.actual = null
+                    if (estrecha && panelAbierto) mostrarPanel(false)
+                }
             }
         }
         return true
@@ -531,8 +902,10 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun soltar(arrastre: Arrastre, destino: Elemento, evento: DragEvent) {
+    private fun soltar(arrastre: Arrastre, destino: Elemento, vista: View, evento: DragEvent) {
         val accion = accionPara(arrastre, destino)
+        // Con el dedo, soltar donde se empezó es solo haber mantenido pulsado para seleccionar.
+        if (accion == Accion.PREGUNTAR && destino == arrastre.carpetaOrigen) return
         val entreVentanas = arrastre.ventanaOrigen != numero
         Pruebas.anotar(
             "soltado con ${arrastre.puntero} en ventana $numero (origen ${arrastre.ventanaOrigen}); " +
@@ -552,8 +925,7 @@ class MainActivity : Activity() {
             transferir(arrastre.archivos, destino, mover = accion == Accion.MOVER)
             return
         }
-        anclaMenu.x = evento.x.coerceIn(0f, marcoLista.width.toFloat())
-        anclaMenu.y = evento.y.coerceIn(0f, marcoLista.height.toFloat())
+        if (vista === vistaLista) colocarAncla(evento.x, evento.y) else colocarAncla(marcoLista.width / 3f, marcoLista.height / 3f)
         PopupMenu(this, anclaMenu).apply {
             menu.add("Copiar aquí").setOnMenuItemClickListener {
                 transferir(arrastre.archivos, destino, mover = false)
@@ -614,22 +986,15 @@ class MainActivity : Activity() {
 
     private fun crearPruebas() {
         if (!Environment.isExternalStorageManager()) return pedirPermiso()
-        val base = File(Environment.getExternalStorageDirectory(), "${Environment.DIRECTORY_DOWNLOADS}/Prueba Explorador")
         avisar("Creando archivos de prueba…")
         lector.execute {
-            val error = runCatching {
-                File(base, "Destino").mkdirs()
-                (1..5).forEach { File(base, "Nota $it.txt").writeText("Archivo de prueba $it\n") }
-                val grande = File(base, "Archivo grande (200 MB).bin")
-                if (grande.length() != TAMANO_GRANDE) {
-                    val bloque = java.util.Random(1).let { azar -> ByteArray(1 shl 20).also(azar::nextBytes) }
-                    grande.outputStream().use { salida -> repeat((TAMANO_GRANDE shr 20).toInt()) { salida.write(bloque) } }
-                }
-            }.exceptionOrNull()
+            val resultado = runCatching(DialogosPrueba::crearArchivos)
             runOnUiThread {
-                if (error != null) avisar("No se han podido crear: ${error.message}")
-                if (isDestroyed) return@runOnUiThread
-                if (base.path == carpeta.id) refrescar() else ir(Elemento.de(base))
+                resultado.onFailure { avisar("No se han podido crear: ${it.message}") }
+                resultado.onSuccess { base ->
+                    if (isDestroyed) return@runOnUiThread
+                    if (base.path == carpeta.id) refrescar() else ir(Elemento.de(base))
+                }
             }
         }
     }
@@ -638,30 +1003,26 @@ class MainActivity : Activity() {
         startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
     }
 
-    private fun mostrarInforme() {
-        val informe = Pruebas.informe(this)
-        AlertDialog.Builder(this)
-            .setTitle("Informe de pruebas")
-            .setMessage(informe)
-            .setPositiveButton("Copiar") { _, _ ->
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Informe", informe))
-            }
-            .setNeutralButton("Empezar de cero") { _, _ -> Pruebas.reiniciar(this) }
-            .setNegativeButton("Cerrar", null)
-            .show()
-    }
-
     private fun avisar(mensaje: String) = Toast.makeText(this, mensaje, Toast.LENGTH_SHORT).show()
 
     companion object {
         private const val NUMERO = "numero"
         const val CARPETA = "carpeta"
-        private const val TAMANO_GRANDE = 200L shl 20
+        private const val VISTA = "vista"
+        private const val ATRAS = "atras"
+        private const val ADELANTE = "adelante"
+        private const val ANCHO_PANEL = 220
+
+        /** Ancho mínimo de la ventana, en dp, para dejar el panel siempre a la vista. */
+        private const val ANCHO_CON_PANEL = 600
         private var ultimoNumero = 0
 
         // Varios hilos: una lectura lenta de la nube no debe parar las demás ventanas.
         private val lector = Executors.newCachedThreadPool()
         private val interna get() = Elemento.de(Environment.getExternalStorageDirectory())
+
+        /** El nombre definitivo y los demás datos se completan al leer la carpeta. */
+        private fun porLeer(id: String) = Elemento(id, File(id).name, esCarpeta = true)
 
         /** Ventanas vivas y ventanas en pantalla; solo se usan desde el hilo principal. */
         val abiertas = mutableListOf<MainActivity>()

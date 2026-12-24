@@ -43,6 +43,7 @@ class Arrastre(
     val archivos: List<Elemento>,
     val puntero: Puntero,
     val ventanaOrigen: Int,
+    val carpetaOrigen: Elemento,
     vista: View,
 ) {
     val vistaOrigen = WeakReference(vista)
@@ -52,4 +53,19 @@ class Arrastre(
         const val MIME = "application/vnd.app.explorador.archivos"
         var actual: Arrastre? = null
     }
+}
+
+/** Lo cortado o copiado, común a todas las ventanas. */
+object Portapapeles {
+    var archivos: List<Elemento> = emptyList()
+        private set
+    var cortado = false
+        private set
+
+    fun poner(nuevos: List<Elemento>, cortar: Boolean) {
+        archivos = nuevos
+        cortado = cortar
+    }
+
+    fun vaciar() = poner(emptyList(), cortar = false)
 }

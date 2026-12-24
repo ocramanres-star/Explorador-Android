@@ -65,7 +65,7 @@ class ServicioTransferencias : Service() {
         )
         val porcentaje = if (estado != null && estado.total > 0) (estado.hecho * 100 / estado.total).toInt() else 0
         return Notification.Builder(this, CANAL)
-            .setSmallIcon(R.drawable.ic_archivo)
+            .setSmallIcon(R.drawable.ic_documentos)
             .setContentTitle(estado?.titulo ?: "Preparando…")
             .setProgress(100, porcentaje, estado == null || estado.total == 0L)
             .setOngoing(true)

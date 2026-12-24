@@ -1,0 +1,102 @@
+package app.explorador
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+
+fun Context.dp(valor: Int) = (valor * resources.displayMetrics.density).toInt()
+
+/** Controles con los colores y las fuentes del tema. */
+class Piezas(private val contexto: Context, val tema: Tema) {
+    fun dp(valor: Int) = contexto.dp(valor)
+
+    fun fila() = LinearLayout(contexto).apply { gravity = Gravity.CENTER_VERTICAL }
+
+    fun columna() = LinearLayout(contexto).apply { orientation = LinearLayout.VERTICAL }
+
+    fun texto(contenido: String = "", tamano: Float = tema.tamanoTexto, color: Int = tema.texto) =
+        TextView(contexto).apply {
+            text = contenido
+            textSize = tamano
+            typeface = tema.tipografia
+            setTextColor(color)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+
+    fun icono(recurso: Int, color: Int = tema.texto) = ImageView(contexto).apply { tenir(recurso, color) }
+
+    fun ImageView.tenir(recurso: Int, color: Int) {
+        setImageResource(recurso)
+        imageTintList = ColorStateList.valueOf(color)
+    }
+
+    fun botonIcono(recurso: Int, descripcion: String, accion: (View) -> Unit) = ImageButton(contexto).apply {
+        tenir(recurso, tema.texto)
+        imageTintList = ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(tema.borde, tema.texto),
+        )
+        contentDescription = descripcion
+        tooltipText = descripcion
+        background = pulsable()
+        minimumWidth = dp(44)
+        minimumHeight = dp(44)
+        isFocusable = false
+        setOnClickListener(accion)
+    }
+
+    fun boton(titulo: String, recurso: Int? = null, accion: (View) -> Unit) = Button(contexto).apply {
+        text = titulo
+        isAllCaps = false
+        textSize = tema.tamanoTexto
+        typeface = tema.tipografia
+        setTextColor(if (recurso == null) tema.acento else tema.texto)
+        background = pulsable()
+        stateListAnimator = null
+        minWidth = 0
+        minimumWidth = 0
+        minHeight = dp(44)
+        minimumHeight = dp(44)
+        maxLines = 1
+        setPadding(dp(10), 0, dp(10), 0)
+        if (recurso != null) {
+            val dibujo = contexto.getDrawable(recurso)!!.apply { setBounds(0, 0, dp(20), dp(20)) }
+            setCompoundDrawablesRelative(dibujo, null, null, null)
+            compoundDrawableTintList = ColorStateList.valueOf(tema.texto)
+            compoundDrawablePadding = dp(8)
+        }
+        // Que Intro no pulse un botón tras hacer clic con el ratón en la lista.
+        isFocusable = false
+        setOnClickListener(accion)
+    }
+
+    fun separadorVertical() = View(contexto).apply {
+        setBackgroundColor(tema.borde)
+        layoutParams = LinearLayout.LayoutParams(dp(1), dp(24)).apply { setMargins(dp(6), 0, dp(6), 0) }
+    }
+
+    fun linea() = View(contexto).apply { setBackgroundColor(tema.borde) }
+
+    fun fondo(color: Int, radio: Int = 4, conBorde: Boolean = false) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radio).toFloat()
+        if (conBorde) setStroke(dp(1), tema.borde)
+    }
+
+    fun pulsable() = RippleDrawable(
+        ColorStateList.valueOf(tema.seleccion), null, fondo(tema.texto),
+    )
+
+    val transparente get() = ColorDrawable(0)
+}

@@ -2,10 +2,11 @@ package app.explorador
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.SystemClock
+import android.text.TextUtils
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.view.Gravity
-import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -13,36 +14,52 @@ import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import kotlin.math.hypot
 
-/** Filas de la carpeta: selección y arrastre con ratón, dedo y S Pen. */
+/** Qué columnas caben en la vista de detalles. */
+enum class Columnas { SOLO_NOMBRE, SIN_TIPO, TODAS }
+
+/** Los elementos de la carpeta: su aspecto en cada vista y los gestos sobre cada uno. */
 class ListaArchivos(
     private val contexto: Context,
-    private val tema: Tema,
+    private val piezas: Piezas,
     private val alAbrir: (Elemento) -> Unit,
     private val alSeleccionar: () -> Unit,
     private val alArrastrar: (View, List<Elemento>, Puntero) -> Unit,
 ) : BaseAdapter() {
+    private val tema = piezas.tema
     var archivos: List<Elemento> = emptyList()
         private set
-    val seleccion = linkedSetOf<Elemento>()
+    val seleccion = Seleccion<Elemento>()
     var destino: Elemento? = null
-        set(valor) {
-            if (field != valor) {
-                field = valor
-                notifyDataSetChanged()
-            }
-        }
+        set(valor) = cambiar(field != valor) { field = valor }
+    var vista = Vista.DETALLES
+        set(valor) = cambiar(field != valor) { field = valor }
+    var columnas = Columnas.TODAS
+        set(valor) = cambiar(field != valor) { field = valor }
+    var extensiones = true
+        set(valor) = cambiar(field != valor) { field = valor }
 
-    private var ancla: Elemento? = null
     private var ultimoClic: Elemento? = null
     private var horaUltimoClic = 0L
     private var ultimoPuntero = Puntero.DEDO
 
+    /** Cuándo se levantó el dedo: si la app va lenta, el aviso del toque llega más tarde. */
+    private var horaUltimoToque = 0L
+
+    private inline fun cambiar(distinto: Boolean, accion: () -> Unit) {
+        if (!distinto) return
+        accion()
+        notifyDataSetChanged()
+    }
+
     fun mostrar(nuevos: List<Elemento>) {
         archivos = nuevos
-        seleccion.retainAll(nuevos.toSet())
+        seleccion.conservar(nuevos)
+        avisarSeleccion()
+    }
+
+    fun avisarSeleccion() {
         notifyDataSetChanged()
         alSeleccionar()
     }
@@ -52,99 +69,139 @@ class ListaArchivos(
     override fun getItemId(posicion: Int) = posicion.toLong()
 
     override fun getView(posicion: Int, reciclada: View?, padre: ViewGroup): View {
-        val fila = reciclada as? Fila ?: Fila()
-        fila.enlazar(archivos[posicion])
-        return fila
+        val casilla = (reciclada as? Casilla)?.takeIf { it.formato == vista to columnas } ?: Casilla(vista to columnas)
+        casilla.enlazar(archivos[posicion])
+        return casilla
     }
 
-    private fun seleccionar(archivo: Elemento, ctrl: Boolean, mayus: Boolean) {
-        val desde = archivos.indexOf(ancla)
-        val hasta = archivos.indexOf(archivo)
-        if (mayus && desde >= 0) {
-            if (!ctrl) seleccion.clear()
-            seleccion += archivos.subList(minOf(desde, hasta), maxOf(desde, hasta) + 1)
-        } else {
-            if (!ctrl) {
-                seleccion.clear()
-                seleccion += archivo
-            } else if (!seleccion.remove(archivo)) {
-                seleccion += archivo
+    /** Clic de ratón o toque: dos seguidos en el mismo elemento lo abren. */
+    private fun pulsar(archivo: Elemento, conRaton: Boolean, hora: Long) {
+        val doble = ultimoClic == archivo && hora - horaUltimoClic < ViewConfiguration.getDoubleTapTimeout()
+        ultimoClic = if (doble) null else archivo
+        horaUltimoClic = hora
+        when {
+            doble -> {
+                seleccion.solo(archivo)
+                avisarSeleccion()
+                alAbrir(archivo)
+                return
             }
-            ancla = archivo
+            conRaton -> seleccion.clic(archivo, archivos, Teclas.ctrl, Teclas.mayus)
+            else -> seleccion.toque(archivo)
         }
-        notifyDataSetChanged()
-        alSeleccionar()
-    }
-
-    private fun arrastrar(fila: Fila, puntero: Puntero) {
-        if (fila.archivo !in seleccion) seleccionar(fila.archivo, ctrl = false, mayus = false)
-        alArrastrar(fila, seleccion.toList(), puntero)
+        avisarSeleccion()
     }
 
     @SuppressLint("ViewConstructor")
-    private inner class Fila : LinearLayout(contexto) {
+    private inner class Casilla(val formato: Pair<Vista, Columnas>) : LinearLayout(contexto) {
         lateinit var archivo: Elemento
         private val icono = ImageView(contexto)
-        private val nombre = texto(tema.tamanoTexto, tema.texto)
-        private val fecha = texto(tema.tamanoSecundario, tema.textoSecundario)
-        private val tamano = texto(tema.tamanoSecundario, tema.textoSecundario)
+        private val nombre = piezas.texto()
+        private val segunda = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
+        private val fecha = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
+        private val tipo = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
+        private val tamano = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
+        private val ladoIcono = piezas.dp(if (formato.first == Vista.ICONOS) 72 else 28)
         private var x0 = 0f
         private var y0 = 0f
         private var pulsado = false
 
         init {
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = contexto.dp(48)
-            setPadding(contexto.dp(12), 0, contexto.dp(12), 0)
-            addView(icono, LayoutParams(contexto.dp(26), contexto.dp(26)))
-            addView(nombre, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = contexto.dp(12) })
-            addView(fecha, LayoutParams(contexto.dp(96), LayoutParams.WRAP_CONTENT))
-            addView(tamano, LayoutParams(contexto.dp(72), LayoutParams.WRAP_CONTENT))
-            tamano.gravity = Gravity.END
-
-            // Dedo y S Pen: toque para abrir o marcar; pulsación larga para arrastrar.
+            nombre.ellipsize = TextUtils.TruncateAt.MIDDLE
+            if (formato.first == Vista.ICONOS) ponerIcono() else ponerFila()
             setOnClickListener {
-                if (archivo.esCarpeta) alAbrir(archivo) else seleccionar(archivo, ctrl = true, mayus = false)
+                // Sin toque previo, el clic viene de una herramienta de accesibilidad.
+                val tocado = horaUltimoToque.takeIf { it > 0 } ?: SystemClock.uptimeMillis()
+                horaUltimoToque = 0
+                pulsar(archivo, conRaton = false, hora = tocado)
             }
             setOnLongClickListener {
-                arrastrar(this, ultimoPuntero)
+                val arrastrar = seleccion.pulsacionLarga(archivo, archivos)
+                avisarSeleccion()
+                if (arrastrar) alArrastrar(this, seleccion.elementos, ultimoPuntero)
                 true
             }
         }
 
-        private fun texto(tamano: Float, color: Int) = TextView(contexto).apply {
-            textSize = tamano
-            setTextColor(color)
-            typeface = tema.fuente
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        private fun ponerIcono() {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(piezas.dp(4), piezas.dp(8), piezas.dp(4), piezas.dp(4))
+            addView(icono, ladoIcono, ladoIcono)
+            nombre.maxLines = 2
+            nombre.setLines(2)
+            // Con varias líneas, Android solo permite recortar por el final.
+            nombre.ellipsize = TextUtils.TruncateAt.END
+            nombre.textSize = tema.tamanoSecundario
+            nombre.gravity = Gravity.CENTER_HORIZONTAL
+            addView(nombre, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = piezas.dp(6) })
+        }
+
+        private fun ponerFila() {
+            val compacta = formato.first == Vista.DETALLES && formato.second == Columnas.SOLO_NOMBRE
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = piezas.dp(if (compacta) 60 else 44)
+            setPadding(piezas.dp(12), 0, piezas.dp(12), 0)
+            addView(icono, ladoIcono, ladoIcono)
+            val textos = piezas.columna().apply {
+                addView(nombre)
+                if (compacta) addView(segunda)
+            }
+            addView(textos, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = piezas.dp(12) })
+            if (formato.first == Vista.LISTA || compacta) return
+            addView(fecha, piezas.dp(ANCHO_FECHA), LayoutParams.WRAP_CONTENT)
+            if (formato.second == Columnas.TODAS) addView(tipo, piezas.dp(ANCHO_TIPO), LayoutParams.WRAP_CONTENT)
+            tamano.gravity = Gravity.END
+            addView(tamano, piezas.dp(ANCHO_TAMANO), LayoutParams.WRAP_CONTENT)
         }
 
         fun enlazar(nuevo: Elemento) {
             archivo = nuevo
             contentDescription = nuevo.nombre
-            icono.setImageResource(if (nuevo.esCarpeta) R.drawable.ic_carpeta else R.drawable.ic_archivo)
-            nombre.text = nuevo.nombre
-            fecha.text = DateUtils.formatDateTime(
-                contexto, nuevo.modificado, DateUtils.FORMAT_NUMERIC_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_DATE,
+            nombre.text = Tipos.nombreVisible(nuevo, extensiones)
+            val cuando = if (nuevo.modificado == 0L) "" else DateUtils.formatDateTime(
+                contexto, nuevo.modificado,
+                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_NUMERIC_DATE or DateUtils.FORMAT_SHOW_TIME,
             )
-            tamano.text = if (nuevo.esCarpeta) "" else Formatter.formatShortFileSize(contexto, nuevo.tamano)
-            setBackgroundColor(
-                when (nuevo) {
-                    destino -> tema.destino
-                    in seleccion -> tema.seleccion
-                    else -> tema.fondoLista
-                },
-            )
+            val cuanto = if (nuevo.esCarpeta) "" else Formatter.formatShortFileSize(contexto, nuevo.tamano)
+            fecha.text = cuando
+            tamano.text = cuanto
+            tipo.text = Tipos.descripcion(nuevo)
+            segunda.text = listOf(cuando, cuanto).filter { it.isNotEmpty() }.joinToString("  ·  ")
+            ponerDibujo(nuevo)
+            pintarFondo()
+        }
+
+        private fun ponerDibujo(nuevo: Elemento) {
+            icono.scaleType = ImageView.ScaleType.FIT_CENTER
+            if (nuevo.esCarpeta) {
+                icono.setImageResource(R.drawable.ic_carpeta)
+                return
+            }
+            val miniatura = Miniaturas.pedir(nuevo, ladoIcono, { archivo == nuevo }) { icono.setImageBitmap(it) }
+            if (miniatura != null) icono.setImageBitmap(miniatura) else icono.setImageDrawable(IconoArchivo(nuevo.nombre, tema))
+        }
+
+        private fun pintarFondo() {
+            isActivated = archivo in seleccion
+            background = when {
+                archivo == destino -> piezas.fondo(tema.destino)
+                isActivated -> piezas.fondo(tema.seleccion)
+                isHovered -> piezas.fondo(tema.sobre)
+                else -> null
+            }
+        }
+
+        override fun onHoverChanged(encima: Boolean) {
+            super.onHoverChanged(encima)
+            pintarFondo()
         }
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(evento: MotionEvent): Boolean {
-            Teclas.registrar(evento)
-            if (!evento.isFromSource(InputDevice.SOURCE_MOUSE) ||
-                evento.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE
-            ) {
+            if (evento.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE) {
                 ultimoPuntero = if (evento.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) Puntero.S_PEN else Puntero.DEDO
+                if (evento.actionMasked == MotionEvent.ACTION_UP) horaUltimoToque = evento.eventTime
                 return super.onTouchEvent(evento)
             }
             when (evento.actionMasked) {
@@ -158,24 +215,23 @@ class ListaArchivos(
                 MotionEvent.ACTION_MOVE ->
                     if (pulsado && hypot(evento.x - x0, evento.y - y0) > ViewConfiguration.get(contexto).scaledTouchSlop) {
                         pulsado = false
-                        arrastrar(this, Puntero.RATON)
+                        if (archivo !in seleccion) seleccion.solo(archivo)
+                        avisarSeleccion()
+                        alArrastrar(this, seleccion.elementos, Puntero.RATON)
                     }
                 MotionEvent.ACTION_UP -> if (pulsado) {
                     pulsado = false
-                    clic(evento.eventTime)
+                    pulsar(archivo, conRaton = true, hora = evento.eventTime)
                 }
                 MotionEvent.ACTION_CANCEL -> pulsado = false
             }
             return true
         }
+    }
 
-        private fun clic(hora: Long) {
-            val doble = ultimoClic == archivo && hora - horaUltimoClic < ViewConfiguration.getDoubleTapTimeout()
-            ultimoClic = if (doble) null else archivo
-            horaUltimoClic = hora
-            if (doble) alAbrir(archivo) else seleccionar(archivo, Teclas.ctrl, Teclas.mayus)
-        }
+    companion object {
+        const val ANCHO_FECHA = 136
+        const val ANCHO_TIPO = 150
+        const val ANCHO_TAMANO = 84
     }
 }
-
-fun Context.dp(valor: Int) = (valor * resources.displayMetrics.density).toInt()
