@@ -162,6 +162,8 @@ enum class AccionTecla(val titulo: String, vararg val normales: Atajo) {
     VISTA_PREVIA("Mostrar u ocultar la vista previa", Atajo(KeyEvent.KEYCODE_P, alt = true)),
     RECIENTES("Mostrar u ocultar el historial de recientes", Atajo(KeyEvent.KEYCODE_H, ctrl = true)),
     PANEL("Mostrar u ocultar el panel de navegación"),
+    VER_OCULTOS("Mostrar o no los archivos ocultos", Atajo(KeyEvent.KEYCODE_H, ctrl = true, mayus = true)),
+    OCULTAR("Ocultar o dejar de ocultar lo elegido"),
     VER_ICONOS("Ver iconos", Atajo(KeyEvent.KEYCODE_2, ctrl = true, mayus = true)),
     VER_LISTA("Ver lista", Atajo(KeyEvent.KEYCODE_5, ctrl = true, mayus = true)),
     VER_DETALLES("Ver detalles", Atajo(KeyEvent.KEYCODE_6, ctrl = true, mayus = true)),

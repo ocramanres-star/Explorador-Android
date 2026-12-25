@@ -422,6 +422,7 @@ open class MainActivity : Activity() {
             Comando("Deshacer", R.drawable.ic_deshacer, 3, disponible = { Registro.ultimo != null }) { deshacer() },
             Comando("Rehacer", R.drawable.ic_rehacer, 3, disponible = { Registro.ultimoDeshecho != null }) { deshacer(rehacer = true) },
             Comando("Ver", R.drawable.ic_ver, 4, conTexto = true, disponible = { !zona.enInicio }, accion = ::menuVer),
+            Comando(Partes.OCULTOS, R.drawable.ic_ocultos, 4, disponible = { !zona.enInicio }, marcado = { Opciones.ocultos }) { alternarOcultos() },
             Comando("Ordenar", R.drawable.ic_ordenar, 4, conTexto = true, disponible = { !zona.enInicio }, accion = ::menuOrdenar),
             Comando("Vista previa", R.drawable.ic_previa, 5) { alternarPanel(Barra.PREVIA) },
             Comando("Historial de recientes", R.drawable.ic_recientes, 5) { alternarPanel(Barra.RECIENTES) },
@@ -919,10 +920,7 @@ open class MainActivity : Activity() {
             Opciones.extensiones = it
             abiertas.forEach { ventana -> ventana.zonas.values.flatMap(Zona::todas).forEach { zona -> zona.lista.extensiones = it } }
         }
-        marca(this, "Elementos ocultos", Opciones.ocultos) {
-            Opciones.ocultos = it
-            abiertas.forEach { ventana -> ventana.refrescar() }
-        }
+        marca(this, Partes.OCULTOS, Opciones.ocultos) { alternarOcultos() }
     }
 
     private fun menuOrdenar(boton: View) = menu(boton) {
@@ -954,6 +952,8 @@ open class MainActivity : Activity() {
                     AccionMenu.DESHACER -> "Deshacer: ${Registro.ultimo?.titulo}"
                     AccionMenu.REHACER -> "Rehacer: ${Registro.ultimoDeshecho?.titulo}"
                     AccionMenu.FAVORITO -> if (enFavoritos(elegidos)) "Quitar de favoritos" else accion.titulo
+                    AccionMenu.OCULTAR -> if (estanOcultos(elegidos)) "Dejar de ocultar" else "Ocultar"
+                    AccionMenu.VER_OCULTOS -> if (Opciones.ocultos) "No mostrar los archivos ocultos" else "Mostrar los archivos ocultos"
                     else -> accion.titulo
                 }
                 orden(this, titulo, hacer)
@@ -990,6 +990,7 @@ open class MainActivity : Activity() {
             AccionMenu.FAVORITO -> ({ alternarFavoritos(elegidos.ifEmpty { listOf(aqui!!) }) })
             AccionMenu.CARPETA_NUEVA -> ::nuevaCarpeta
             AccionMenu.RENOMBRAR -> ::renombrar
+            AccionMenu.OCULTAR -> ({ ocultar(elegidos) })
             AccionMenu.ELIMINAR -> ({ eliminar(elegidos) })
             AccionMenu.BORRAR -> ({ borrarParaSiempre(elegidos) })
             AccionMenu.DESHACER -> ({ deshacer() })
@@ -998,6 +999,7 @@ open class MainActivity : Activity() {
             // Después de que se cierre este menú.
             AccionMenu.VER -> ({ ancla.post { menuVer(ancla) } })
             AccionMenu.ORDENAR -> ({ ancla.post { menuOrdenar(ancla) } })
+            AccionMenu.VER_OCULTOS -> ({ alternarOcultos() })
             AccionMenu.PESTANA_NUEVA -> ({ nuevaPestana() })
             AccionMenu.VENTANA_NUEVA -> ({ ventanaNueva() })
             AccionMenu.VISTA_DOBLE -> ::alternarVistaDoble
@@ -1017,9 +1019,10 @@ open class MainActivity : Activity() {
             AccionMenu.COPIAR_RUTA -> (unico ?: aqui) != null
             AccionMenu.FAVORITO -> elegidos.ifEmpty { listOfNotNull(aqui) }.let { todos -> todos.isNotEmpty() && todos.all { it.esCarpeta } }
             AccionMenu.CARPETA_NUEVA -> !sinCambios
+            AccionMenu.OCULTAR -> elegidos.isNotEmpty() && !sinCambios
             AccionMenu.DESHACER -> Registro.ultimo != null
             AccionMenu.REHACER -> Registro.ultimoDeshecho != null
-            AccionMenu.TODO, AccionMenu.VER, AccionMenu.ORDENAR -> !zona.enInicio
+            AccionMenu.TODO, AccionMenu.VER, AccionMenu.ORDENAR, AccionMenu.VER_OCULTOS -> !zona.enInicio
             AccionMenu.PROPIEDADES -> elegidos.isNotEmpty() || aqui != null
             else -> true
         }
@@ -1435,6 +1438,8 @@ open class MainActivity : Activity() {
             AccionTecla.VENTANA_NUEVA -> ventanaNueva()
             AccionTecla.CERRAR_VENTANAS -> cerrarTodas()
             AccionTecla.PANEL -> alternarPanel()
+            AccionTecla.VER_OCULTOS -> alternarOcultos()
+            AccionTecla.OCULTAR -> if (elegidos.isEmpty() || sinCambios) return false else ocultar(elegidos)
             AccionTecla.VISTA_PREVIA -> alternarPanel(Barra.PREVIA)
             AccionTecla.RECIENTES -> alternarPanel(Barra.RECIENTES)
             AccionTecla.VER_ICONOS -> ponerVista(Vista.ICONOS)
@@ -1786,6 +1791,28 @@ open class MainActivity : Activity() {
         }
     }
 
+    // ---- Archivos ocultos ----
+
+    private fun estanOcultos(elegidos: List<Elemento>) = elegidos.all { estaOculto(it.nombre) }
+
+    private fun alternarOcultos() {
+        mostrarOcultos(!Opciones.ocultos)
+        avisar(if (Opciones.ocultos) "Se muestran los archivos ocultos" else "Ya no se muestran los archivos ocultos")
+    }
+
+    /** Si ya estaba oculto todo, deja de estarlo. */
+    private fun ocultar(elegidos: List<Elemento>) {
+        val ocultar = !estanOcultos(elegidos)
+        val cambian = elegidos.filter { estaOculto(it.nombre) != ocultar }
+        val titulo = if (ocultar) "Ocultar" else "Dejar de ocultar"
+        enseguida(titulo, { edicion -> edicion.renombrar(cambian, cambian.map { nombreOculto(it.nombre, ocultar) }) }) { resultado ->
+            anotar("$titulo ${Operaciones.contar(resultado.hechos)}", resultado)
+            // Lo que se acaba de ocultar no se puede dejar elegido si no se ve.
+            if (Opciones.ocultos || !ocultar) verDespues(resultado)
+            contarResultado(if (ocultar) "Oculto" else "Ya no está oculto", resultado, "Algunos elementos no se han podido cambiar")
+        }
+    }
+
     private fun ocupado(nombre: String, menos: List<Elemento> = emptyList()) =
         lista.archivos.any { it.nombre.equals(nombre, ignoreCase = true) && it !in menos }
 
@@ -1963,6 +1990,15 @@ open class MainActivity : Activity() {
                 it.panel.rellenar(it.unidades, it.principal.carpeta)
                 it.zonas.values.forEach(Zona::refrescarInicio)
                 it.opciones?.alCambiarFuera()
+            }
+        }
+
+        fun mostrarOcultos(mostrar: Boolean) {
+            Opciones.ocultos = mostrar
+            abiertas.forEach {
+                it.refrescar()
+                it.actualizarComandos()
+                ProveedorDocumentos.haCambiado(it)
             }
         }
 

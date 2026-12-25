@@ -45,6 +45,7 @@ para publicar la aplicación.
 - `Encargo.kt` y `BarraEncargo.kt`: al revés, la ventana que otra aplicación abre para adjuntar o para guardar lo que comparte.
 - `ProveedorDocumentos.kt`: PiExplorer dentro del selector de archivos de Android.
 - `MainActivity.kt`: una ventana. `ListaArchivos.kt` y `Cuadricula.kt`: las vistas y sus gestos.
+- `Nombres.kt`: qué nombres sirven, y qué está oculto.
 - `Seleccion.kt`, `Orden.kt`, `Historial.kt`, `Tipos.kt`: reglas sin dependencias de Android.
 - `Tema.kt`: todos los colores. `Fuentes.kt`: los estilos de letra de Android y las fuentes instaladas en el sistema.
 - `Unidades.kt`: qué es una unidad, sea de la tablet o de la nube. Añadir otro servicio consiste en

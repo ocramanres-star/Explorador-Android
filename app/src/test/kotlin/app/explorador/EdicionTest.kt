@@ -248,6 +248,15 @@ class EdicionTest {
         assertTrue(a.exists())
     }
 
+    @Test fun ocultarYDejarDeOcultarSonCambiosDeNombre() {
+        assertEquals(".foto.jpg", nombreOculto("foto.jpg", ocultar = true))
+        assertEquals(".foto.jpg", nombreOculto(".foto.jpg", ocultar = true))
+        assertEquals("foto.jpg", nombreOculto(".foto.jpg", ocultar = false))
+        assertEquals("foto.jpg", nombreOculto("..foto.jpg", ocultar = false))
+        assertTrue(estaOculto(".nomedia"))
+        assertTrue(!estaOculto("a.txt"))
+    }
+
     @Test fun nombresQueSirvenYQueNo() {
         listOf("", "  ", "a/b", "a:b", "a?", "..", "punto.", "a".repeat(256)).forEach { assertTrue("«$it»", problemaDelNombre(it) != null) }
         listOf("a.txt", ".nomedia", "Año nuevo (2)", "ñ".repeat(127)).forEach { assertNull("«$it»", problemaDelNombre(it)) }

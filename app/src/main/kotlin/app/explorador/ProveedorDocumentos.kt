@@ -84,7 +84,7 @@ class ProveedorDocumentos : DocumentsProvider() {
         preparar()
         val hijos = if (id == TODO) sitios() else {
             val carpeta = buscar(id)
-            unidad(id).listar(carpeta).filter { Opciones.ocultos || !it.nombre.startsWith(".") }
+            unidad(id).listar(carpeta).filter { Opciones.ocultos || !estaOculto(it.nombre) }
         }
         return MatrixCursor(columnas ?: DOCUMENTO).apply {
             hijos.forEach { anadir(it) }

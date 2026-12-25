@@ -119,8 +119,9 @@ class Piezas(private val contexto: Context, val tema: Tema) {
         if (conBorde) setStroke(dp(1), tema.borde)
     }
 
-    fun pulsable() = RippleDrawable(
-        ColorStateList.valueOf(tema.seleccion), null, fondo(tema.texto),
+    /** Un botón [marcado] tiene activado lo que hace. */
+    fun pulsable(marcado: Boolean = false) = RippleDrawable(
+        ColorStateList.valueOf(tema.seleccion), if (marcado) fondo(tema.seleccion) else null, fondo(tema.texto),
     )
 
     val transparente get() = ColorDrawable(0)

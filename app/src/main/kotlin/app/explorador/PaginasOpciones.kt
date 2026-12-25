@@ -9,6 +9,7 @@ import app.explorador.mega.Mega
 class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
     override fun rellenar() {
         enlace(PaginaInterfaz.TITULO, "Barras, paneles, letra y página de inicio") { PaginaInterfaz(panel) }
+        enlace(PaginaOcultos.TITULO, PaginaOcultos.comoEstan(Opciones.ocultos)) { PaginaOcultos(panel) }
         enlace("Menú contextual", "Qué lleva y en qué orden") { PaginaMenus(panel) }
         enlace("Controles", "Teclado, ratón, dedos y lápiz") { PaginaControles(panel) }
         enlace("Al abrir la aplicación", Opciones.arranque.titulo) { PaginaArranque(panel) }
@@ -298,6 +299,23 @@ class PaginaCuentas(panel: PanelOpciones) : Pagina(panel, "Cuentas y servicios")
             }
             .setNegativeButton("Cancelar", null)
             .show()
+    }
+}
+
+class PaginaOcultos(panel: PanelOpciones) : Pagina(panel, TITULO) {
+    override fun rellenar() {
+        elegir(listOf(true, false), Opciones.ocultos, 1, ::comoEstan) { MainActivity.mostrarOcultos(it) }
+        explicacion("También se cambia con el botón del ojo de la barra de herramientas, en el menú «Ver» y con ${atajo(AccionTecla.VER_OCULTOS)}.")
+        titulo("Ocultar un archivo o una carpeta")
+        explicacion(
+            "Elígelo y usa «Ocultar» en su menú contextual. En Android, ocultar es poner un punto delante del nombre: " +
+                "deja de verse en la galería y en otras aplicaciones, pero no lo protege. Para recuperarlo, muestra los archivos ocultos y usa «Dejar de ocultar».",
+        )
+    }
+
+    companion object {
+        const val TITULO = "Archivos ocultos"
+        fun comoEstan(seVen: Boolean) = if (seVen) "Se muestran" else "No se muestran"
     }
 }
 

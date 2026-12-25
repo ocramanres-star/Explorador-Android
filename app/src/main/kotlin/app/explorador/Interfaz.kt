@@ -43,8 +43,8 @@ enum class Barra(
         "Barra de herramientas", Lado.ARRIBA, 36..88, 46, 44..320, 56, 56, 22,
         Grupito(
             "Elementos", "Nueva carpeta", "Cortar", "Copiar", "Pegar", "Cambiar nombre", "Eliminar", "Restaurar",
-            "Vaciar papelera", "Quitar del historial", "Limpiar historial", "Deshacer", "Rehacer", "Ver", "Ordenar", "Vista previa",
-            "Historial de recientes", "Vista doble", "Ventana nueva", "Cerrar todas las ventanas",
+            "Vaciar papelera", "Quitar del historial", "Limpiar historial", "Deshacer", "Rehacer", "Ver", Partes.OCULTOS, "Ordenar",
+            "Vista previa", "Historial de recientes", "Vista doble", "Ventana nueva", "Cerrar todas las ventanas",
         ),
     ),
     ESTADO(
@@ -98,6 +98,7 @@ object Partes {
     const val DISPOSITIVO = "Este dispositivo"
     const val EXTERNO = "Almacenamiento externo"
 
+    const val OCULTOS = "Archivos ocultos"
     const val UNIDAD = "Unidad abierta"
     const val MUESTRA = "Vista previa"
     const val NOMBRE_ARCHIVO = "Nombre del archivo"

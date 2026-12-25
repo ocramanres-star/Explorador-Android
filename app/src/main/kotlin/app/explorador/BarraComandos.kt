@@ -13,7 +13,7 @@ import android.widget.ScrollView
 
 /**
  * Algo que se puede hacer desde la barra de comandos. [disponible] se consulta cada vez que cambia la
- * selección; si [visible] es falso, el botón no ocupa sitio.
+ * selección; si [visible] es falso, el botón no ocupa sitio. [marcado] es para los que activan y desactivan algo.
  */
 class Comando(
     val titulo: String,
@@ -23,13 +23,16 @@ class Comando(
     val conTexto: Boolean = false,
     val visible: () -> Boolean = { true },
     val disponible: () -> Boolean = { true },
+    val marcado: () -> Boolean = { false },
     val accion: (View) -> Unit,
 )
 
 /** La barra de comandos, en horizontal o en vertical. No sabe qué hace cada botón ni dónde está puesta. */
 @SuppressLint("ViewConstructor")
 class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: List<Comando>) : Horizontal(contexto) {
-    private class Puesto(val comando: Comando, val boton: View, val linea: View)
+    private class Puesto(val comando: Comando, val boton: View, val linea: View) {
+        var marcado = false
+    }
 
     private val porTitulo = comandos.associateBy { it.titulo }
     private var puestos = emptyList<Puesto>()
@@ -99,6 +102,12 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
             val visible = it.comando.visible()
             it.boton.visibility = if (visible) View.VISIBLE else View.GONE
             it.boton.isEnabled = it.comando.disponible()
+            val marcado = it.comando.marcado()
+            if (marcado != it.marcado) {
+                it.marcado = marcado
+                it.boton.background = piezas.pulsable(marcado)
+                it.boton.stateDescription = if (marcado) "Activado" else null
+            }
             it.linea.visibility = if (visible && anterior != null && anterior != it.comando.grupo) View.VISIBLE else View.GONE
             if (visible) anterior = it.comando.grupo
         }

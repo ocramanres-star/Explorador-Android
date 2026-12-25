@@ -40,6 +40,15 @@ class OpcionesTest {
         assertEquals(emptyList<AccionMenu>(), TipoMenu.ARCHIVOS.leer(""))
     }
 
+    @Test fun unMenuYaCambiadoRecibeLoNuevoEnSuSitio() {
+        val nuevas = setOf(AccionMenu.OCULTAR, AccionMenu.VER_OCULTOS)
+        val suyo = listOf(AccionMenu.PROPIEDADES, AccionMenu.RENOMBRAR, AccionMenu.COPIAR)
+        assertEquals(suyo + AccionMenu.OCULTAR, TipoMenu.ARCHIVOS.conNuevas(suyo, nuevas))
+        val otro = listOf(AccionMenu.RENOMBRAR, AccionMenu.ELIMINAR)
+        assertEquals(listOf(AccionMenu.RENOMBRAR, AccionMenu.OCULTAR, AccionMenu.ELIMINAR), TipoMenu.ARCHIVOS.conNuevas(otro, nuevas))
+        TipoMenu.entries.forEach { assertEquals(it.normales, it.conNuevas(it.normales, nuevas)) }
+    }
+
     @Test fun enLosSitiosVirtualesNoSePuedeEscribir() {
         val inicio = UnidadInicio.raiz
         assertEquals(inicio, Unidades.de(listOf(UnidadInicio, UnidadPapelera(emptyList())), inicio.id)?.raiz)

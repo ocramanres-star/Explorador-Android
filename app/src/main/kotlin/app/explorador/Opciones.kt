@@ -172,10 +172,15 @@ object Opciones {
         (0 until guardados.length()).map(guardados::getJSONArray).map { Favorito(it.getString(0), it.getString(1)) }
     }.getOrNull()
 
-    fun menu(tipo: TipoMenu) = tipo.leer(datos.getString("menu${tipo.name}", null))
+    fun menu(tipo: TipoMenu): List<AccionMenu> {
+        val guardado = tipo.leer(datos.getString("menu${tipo.name}", null))
+        // Hasta la 0.13.0 no se podía ocultar: quien ya había cambiado su menú también tiene que encontrarlo.
+        if (datos.getBoolean("menu${tipo.name}ConOcultos", false)) return guardado
+        return tipo.conNuevas(guardado, setOf(AccionMenu.OCULTAR, AccionMenu.VER_OCULTOS))
+    }
 
     fun ponerMenu(tipo: TipoMenu, acciones: List<AccionMenu>) =
-        datos.edit().putString("menu${tipo.name}", tipo.escribir(acciones)).apply()
+        datos.edit().putString("menu${tipo.name}", tipo.escribir(acciones)).putBoolean("menu${tipo.name}ConOcultos", true).apply()
 
     /** Las carpetas en las que se eligió y se guardó por última vez desde otra aplicación. */
     var ultimaAlElegir: Favorito?

@@ -527,7 +527,7 @@ class Zona(
             // Las carpetas protegidas de Android se muestran vacías.
             if (unidad is UnidadNube) throw e else emptyList()
         }
-        val visibles = orden.aplicar(hijos.filter { (conOcultos || !it.nombre.startsWith(".")) && (pedido?.admite(it) != false) })
+        val visibles = orden.aplicar(hijos.filter { (conOcultos || !estaOculto(it.nombre)) && (pedido?.admite(it) != false) })
         return Lectura(actual, Unidades.cadena(unidad, actual), visibles, unidad.libre(actual))
     }
 

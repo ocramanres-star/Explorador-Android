@@ -40,6 +40,7 @@ abstract class PruebaConVentanas {
             Opciones.iniciar(contexto)
             Opciones.vista = Vista.DETALLES
             Opciones.orden = Orden()
+            Opciones.ocultos = false
             Opciones.sesion = null
             Opciones.arranque = Arranque.RECUPERAR
             Opciones.todasLasPestanas = true

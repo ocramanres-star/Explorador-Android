@@ -48,7 +48,7 @@ object Recientes {
         (listOf(nuevo) + lista.filter { it.id != nuevo.id }).take(maximo)
 
     /** Si alguna de las carpetas en las que está, desde la unidad hasta el archivo, es oculta. */
-    fun enOculta(cadena: List<Elemento>) = cadena.dropLast(1).any { it.nombre.startsWith(".") }
+    fun enOculta(cadena: List<Elemento>) = cadena.dropLast(1).any { estaOculto(it.nombre) }
 
     /** Sin lo abierto desde ese momento. */
     fun sinDesde(lista: List<Reciente>, momento: Long) = lista.filter { it.hora < momento }

@@ -9,6 +9,16 @@ fun nombreValido(nombre: String): String {
     return limpio.ifEmpty { "_" }
 }
 
+/** En Android, y en Linux, está oculto lo que tiene un nombre que empieza por un punto. */
+fun estaOculto(nombre: String) = nombre.startsWith(".")
+
+/** El nombre que tendría [nombre] oculto, o sin ocultar. */
+fun nombreOculto(nombre: String, ocultar: Boolean) = when {
+    !ocultar -> nombre.trimStart('.')
+    estaOculto(nombre) -> nombre
+    else -> ".$nombre"
+}
+
 /** Por qué no sirve un nombre escrito a mano, o null si sirve. */
 fun problemaDelNombre(nombre: String): String? = when {
     nombre.isBlank() -> "Escribe un nombre"

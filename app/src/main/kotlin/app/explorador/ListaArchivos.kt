@@ -281,6 +281,8 @@ class ListaArchivos(
             tipo.text = Tipos.descripcion(nuevo)
             segunda.text = listOf(cuando, cuanto).filter { it.isNotEmpty() }.joinToString("  ·  ")
             ponerDibujo(nuevo)
+            // Como en Windows, lo oculto se distingue cuando se ve.
+            icono.alpha = if (estaOculto(nuevo.nombre)) 0.5f else 1f
             pintarFondo()
         }
 

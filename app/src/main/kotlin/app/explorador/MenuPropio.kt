@@ -14,6 +14,7 @@ enum class AccionMenu(val titulo: String) {
     FAVORITO("Añadir a favoritos"),
     CARPETA_NUEVA("Nueva carpeta"),
     RENOMBRAR("Cambiar nombre"),
+    OCULTAR("Ocultar o dejar de ocultar"),
     ELIMINAR("Eliminar"),
     BORRAR("Borrar para siempre"),
     DESHACER("Deshacer"),
@@ -21,6 +22,7 @@ enum class AccionMenu(val titulo: String) {
     TODO("Seleccionar todo"),
     VER("Ver"),
     ORDENAR("Ordenar"),
+    VER_OCULTOS("Mostrar o no los archivos ocultos"),
     PESTANA_NUEVA("Pestaña nueva"),
     VENTANA_NUEVA("Ventana nueva"),
     VISTA_DOBLE("Vista doble"),
@@ -39,14 +41,14 @@ enum class TipoMenu(val titulo: String, val normales: List<AccionMenu>, val otra
         listOf(
             AccionMenu.ABRIR, AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA,
             AccionMenu.CORTAR, AccionMenu.COPIAR, AccionMenu.COMPARTIR, AccionMenu.PEGAR, AccionMenu.FAVORITO,
-            AccionMenu.RENOMBRAR, AccionMenu.ELIMINAR, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.PROPIEDADES,
+            AccionMenu.RENOMBRAR, AccionMenu.OCULTAR, AccionMenu.ELIMINAR, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.PROPIEDADES,
         ),
         listOf(AccionMenu.COPIAR_RUTA, AccionMenu.BORRAR, AccionMenu.REHACER, AccionMenu.CARPETA_NUEVA, AccionMenu.ACTUALIZAR, AccionMenu.VISTA_PREVIA, AccionMenu.OPCIONES),
     ),
     HUECO(
         "En un hueco de la carpeta",
         listOf(
-            AccionMenu.PEGAR, AccionMenu.CARPETA_NUEVA, AccionMenu.OPCIONES, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.ACTUALIZAR,
+            AccionMenu.PEGAR, AccionMenu.CARPETA_NUEVA, AccionMenu.VER_OCULTOS, AccionMenu.OPCIONES, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.ACTUALIZAR,
         ),
         listOf(
             AccionMenu.VER, AccionMenu.ORDENAR, AccionMenu.FAVORITO, AccionMenu.COPIAR_RUTA, AccionMenu.REHACER,
@@ -60,6 +62,12 @@ enum class TipoMenu(val titulo: String, val normales: List<AccionMenu>, val otra
 
     /** Con el panel y las barras ocultas, sería la única forma de volver a las opciones. */
     fun sePuedeQuitar(accion: AccionMenu) = this != HUECO || accion != AccionMenu.OPCIONES
+
+    /** Añade a un menú ya cambiado lo que aún no existía al guardarlo, detrás de lo que lo precede normalmente. */
+    fun conNuevas(puestas: List<AccionMenu>, nuevas: Set<AccionMenu>) = normales.filter { it in nuevas && it !in puestas }.fold(puestas) { menu, nueva ->
+        val anteriores = normales.takeWhile { it != nueva }
+        menu.toMutableList().apply { add(indexOfLast { it in anteriores } + 1, nueva) }
+    }
 
     fun escribir(acciones: List<AccionMenu>) = acciones.joinToString(",") { it.name }
 

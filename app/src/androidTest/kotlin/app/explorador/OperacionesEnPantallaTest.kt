@@ -1,7 +1,9 @@
 package app.explorador
 
 import android.os.Environment
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.EditText
 import android.widget.GridView
@@ -41,6 +43,27 @@ class OperacionesEnPantallaTest : PruebaConVentanas() {
         capturar("aviso-deshacer")
         repeat(2) { deshacer(v) }
         esperar("todo deshecho") { origen.list()!!.toList() == listOf("a.txt") }
+    }
+
+    @Test fun ocultaUnArchivoLoMuestraYLoDejaDeOcultar() {
+        val v = ventanaEn(origen, 1)
+        elegir(v, "a.txt")
+        menuDe(v, "a.txt")
+        pulsarTexto("Ocultar")
+        esperar("a.txt oculto") { File(origen, ".a.txt").exists() && !File(origen, "a.txt").exists() }
+        esperar("ya no se ve") { cuantos(v) == 0 }
+        pulsar(v, Partes.OCULTOS)
+        esperar("se vuelve a ver") { enPrincipal { lista(v).archivos.map { it.nombre } } == listOf(".a.txt") }
+        capturar("archivos-ocultos")
+        menuDe(v, ".a.txt")
+        pulsarTexto("Dejar de ocultar")
+        esperar("a.txt sin ocultar") { File(origen, "a.txt").exists() && !File(origen, ".a.txt").exists() }
+        esperar("se puede deshacer") { enPrincipal { Registro.ultimo } != null }
+        deshacer(v)
+        esperar("otra vez oculto") { File(origen, ".a.txt").exists() }
+        pulsar(v, Partes.OCULTOS)
+        esperar("sin verlo") { cuantos(v) == 0 }
+        assertFalse(enPrincipal { Opciones.ocultos })
     }
 
     @Test fun eliminarVaALaPapeleraYSeRestaura() {
@@ -178,6 +201,16 @@ class OperacionesEnPantallaTest : PruebaConVentanas() {
         android.os.SystemClock.sleep(500)
         teclaDe(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
         teclaDe(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
+    }
+
+    /** El menú contextual, como si se hubiera pulsado con el botón derecho encima. */
+    private fun menuDe(v: MainActivity, nombre: String) {
+        SystemClock.sleep(500)
+        val fila = enPrincipal { v.window.decorView.buscar { it.contentDescription == nombre && it.width > 0 }!! }
+        val (x, y) = centro(fila)
+        val inicio = SystemClock.uptimeMillis()
+        puntero(MotionEvent.ACTION_DOWN, x to y, inicio, raton = true, botones = MotionEvent.BUTTON_SECONDARY)
+        puntero(MotionEvent.ACTION_UP, x to y, inicio, raton = true, botones = 0)
     }
 
     private fun hayTexto(texto: String) = nodo { it.text?.toString() == texto } != null
