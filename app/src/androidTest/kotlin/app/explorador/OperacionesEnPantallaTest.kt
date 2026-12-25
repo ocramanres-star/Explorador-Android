@@ -50,7 +50,7 @@ class OperacionesEnPantallaTest : PruebaConVentanas() {
         teclaDe(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_FORWARD_DEL)
         esperar("a.txt fuera de su carpeta") { !File(origen, "a.txt").exists() }
         ir(v, UnidadPapelera.RAIZ)
-        esperar("a.txt en la papelera") { cuantos(v) == 1 }
+        esperar("a.txt en la papelera") { enPapelera(v) == listOf("a.txt") }
         elegir(v, "a.txt")
         capturar("papelera")
         pulsar(v, "Restaurar")
@@ -65,7 +65,7 @@ class OperacionesEnPantallaTest : PruebaConVentanas() {
         pulsar(v, "Eliminar")
         esperar("a.txt fuera de su carpeta") { !File(origen, "a.txt").exists() }
         ir(v, UnidadPapelera.RAIZ)
-        esperar("a.txt en la papelera") { cuantos(v) == 1 }
+        esperar("a.txt en la papelera") { enPapelera(v) == listOf("a.txt") }
         pulsar(v, "Vaciar papelera")
         esperar("la pregunta") { hayTexto("¿Borrar para siempre?") }
         assertEquals("No borra sin confirmar", 1, cuantos(v))
@@ -135,6 +135,11 @@ class OperacionesEnPantallaTest : PruebaConVentanas() {
         (v.window.decorView.buscar { it.contentDescription == "Lista de archivos" } as GridView).adapter as ListaArchivos
 
     private fun cuantos(v: MainActivity) = enPrincipal { lista(v).count }
+
+    /** Hasta que se lee la papelera, la lista sigue enseñando la carpeta de antes. */
+    private fun enPapelera(v: MainActivity) = enPrincipal {
+        lista(v).archivos.filter { it.id.startsWith(UnidadPapelera.RAIZ.id) }.map { it.nombre }
+    }
 
     private fun marcados(v: MainActivity) = enPrincipal { lista(v).seleccion.elementos.map { it.nombre }.toSet() }
 
