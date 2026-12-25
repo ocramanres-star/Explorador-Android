@@ -211,7 +211,7 @@ object Opciones {
 
     /** En la barra de herramientas se ven todos los botones puestos, también los que no sirven donde se está. */
     var herramientasFijas: Boolean
-        get() = datos.getBoolean("herramientasFijas", true)
+        get() = datos.getBoolean("herramientasFijas", false)
         set(valor) = datos.edit().putBoolean("herramientasFijas", valor).apply()
 
     /** Las carpetas en las que se eligió y se guardó por última vez desde otra aplicación. */

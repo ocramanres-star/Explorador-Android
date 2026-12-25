@@ -22,6 +22,8 @@ class Comando(
     val grupo: Int,
     val conTexto: Boolean = false,
     val visible: () -> Boolean = { true },
+    /** Si se ve donde no es su sitio, ahí también se puede usar. */
+    val enTodas: Boolean = false,
     val disponible: () -> Boolean = { true },
     val marcado: () -> Boolean = { false },
     val accion: (View) -> Unit,
@@ -36,9 +38,10 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
 
     private val porTitulo = comandos.associateBy { it.titulo }
     private var puestos = emptyList<Puesto>()
+    private var desplazable: ViewGroup? = null
 
     init {
-        require(porTitulo.keys == Barra.COMANDOS.grupos.single().partes.toSet()) { "Los comandos no son los de la configuración" }
+        require(porTitulo.keys == Barra.COMANDOS.grupos.flatMap { it.partes.toList() }.toSet()) { "Los comandos no son los de la configuración" }
         setBackgroundColor(piezas.tema.fondoPanel)
         contentDescription = "Barra de herramientas"
     }
@@ -86,23 +89,26 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
             fila.addView(boton, medidas(boton))
             Puesto(comando, boton, linea)
         }
-        val desplazable: ViewGroup = if (lateral) ScrollView(context).apply { isVerticalScrollBarEnabled = false } else {
+        val desplazable = if (lateral) ScrollView(context).apply { isVerticalScrollBarEnabled = false } else {
             HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
                 isHorizontalFadingEdgeEnabled = true
             }
         }
         if (lateral) desplazable.addView(fila, MATCH_PARENT, WRAP_CONTENT) else desplazable.addView(fila, WRAP_CONTENT, MATCH_PARENT)
+        this.desplazable = desplazable
         addView(desplazable, if (lateral) LayoutParams(MATCH_PARENT, 0, 1f) else LayoutParams(0, MATCH_PARENT, 1f))
     }
 
     fun actualizar() {
         var anterior: Int? = null
+        var hayNuevas = false
         puestos.forEach {
             val sirve = it.comando.visible()
             val visible = sirve || Opciones.herramientasFijas
+            if (visible && it.comando.titulo in Partes.DE_SU_SITIO && it.boton.visibility != View.VISIBLE) hayNuevas = true
             it.boton.visibility = if (visible) View.VISIBLE else View.GONE
-            it.boton.isEnabled = sirve && it.comando.disponible()
+            it.boton.isEnabled = (sirve || it.comando.enTodas) && it.comando.disponible()
             val marcado = it.comando.marcado()
             if (marcado != it.marcado) {
                 it.marcado = marcado
@@ -112,5 +118,7 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
             it.linea.visibility = if (visible && anterior != null && anterior != it.comando.grupo) View.VISIBLE else View.GONE
             if (visible) anterior = it.comando.grupo
         }
+        // Al entrar en la papelera o en Recientes, que las suyas no queden fuera de la vista.
+        if (hayNuevas) desplazable?.scrollTo(0, 0)
     }
 }

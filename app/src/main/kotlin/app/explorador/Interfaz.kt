@@ -41,9 +41,9 @@ enum class Barra(
     ),
     COMANDOS(
         "Barra de herramientas", Lado.ARRIBA, 36..88, 46, 44..320, 56, 56, 22,
+        Grupito("En la papelera y en Recientes, siempre a la izquierda", *Partes.DE_SU_SITIO.toTypedArray()),
         Grupito(
-            "Elementos", "Nueva carpeta", "Cortar", "Copiar", "Pegar", "Cambiar nombre", "Eliminar", "Restaurar",
-            "Vaciar papelera", "Quitar del historial", "Limpiar historial", "Deshacer", "Rehacer", "Ver", Partes.OCULTOS, "Ordenar",
+            "En las carpetas", "Nueva carpeta", "Cortar", "Copiar", "Pegar", "Cambiar nombre", "Eliminar", "Deshacer", "Rehacer", "Ver", Partes.OCULTOS, "Ordenar",
             "Vista previa", "Historial de recientes", "Vista doble", "Ventana nueva", "Cerrar todas las ventanas",
         ),
     ),
@@ -105,8 +105,11 @@ object Partes {
     const val DATOS = "Datos"
     const val ABRIR = "Botón de abrir"
 
-    /** Sin ellos la barra no serviría para nada. */
-    val FIJAS = setOf(PESTANAS, NOMBRE, DIRECCION)
+    /** Las herramientas que solo tienen sentido en la papelera o en Recientes. */
+    val DE_SU_SITIO = setOf("Restaurar", "Vaciar papelera", "Quitar del historial", "Limpiar historial")
+
+    /** No se pueden quitar: sin ellos la barra, o la papelera y Recientes, no servirían para nada. */
+    val FIJAS = setOf(PESTANAS, NOMBRE, DIRECCION) + DE_SU_SITIO
 
     /** Solo están si se añaden. */
     val APARTE = setOf(UNIDAD)

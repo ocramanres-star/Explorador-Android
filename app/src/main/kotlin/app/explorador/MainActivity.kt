@@ -403,22 +403,22 @@ open class MainActivity : Activity() {
         val deVerdad = { !enPapelera && !zona.enRecientes }
         val conSeleccion = { lista.seleccion.cantidad > 0 }
         val comandos = listOf(
+            Comando("Restaurar", R.drawable.ic_restaurar, 0, conTexto = true, visible = { enPapelera }, disponible = conSeleccion) { restaurar() },
+            Comando(
+                "Vaciar papelera", R.drawable.ic_papelera, 0, conTexto = true, visible = { enPapelera }, disponible = { lista.count > 0 },
+            ) { vaciarPapelera() },
+            Comando("Quitar del historial", R.drawable.ic_cerrar, 0, conTexto = true, visible = enHistorial, disponible = conSeleccion) {
+                quitarRecientes(lista.seleccion.elementos)
+            },
+            Comando("Limpiar historial", R.drawable.ic_papelera, 0, conTexto = true, visible = enHistorial, enTodas = true, disponible = { Recientes.lista.isNotEmpty() }) {
+                limpiarRecientes()
+            },
             Comando("Nueva carpeta", R.drawable.ic_carpeta_nueva, 1, conTexto = true, visible = deVerdad, disponible = enCarpeta) { nuevaCarpeta() },
             Comando("Cortar", R.drawable.ic_cortar, 2, visible = deVerdad, disponible = conSeleccion) { alPortapapeles(cortar = true) },
             Comando("Copiar", R.drawable.ic_copiar, 2, visible = fuera, disponible = conSeleccion) { alPortapapeles(cortar = false) },
             Comando("Pegar", R.drawable.ic_pegar, 2, visible = deVerdad, disponible = { Portapapeles.archivos.isNotEmpty() && !sinCambios }) { pegar(carpeta) },
             Comando("Cambiar nombre", R.drawable.ic_renombrar, 2, visible = deVerdad, disponible = conSeleccion) { renombrar() },
             Comando("Eliminar", R.drawable.ic_papelera, 2, visible = deVerdad, disponible = conSeleccion) { eliminar(lista.seleccion.elementos) },
-            Comando("Restaurar", R.drawable.ic_restaurar, 2, conTexto = true, visible = { enPapelera }, disponible = conSeleccion) { restaurar() },
-            Comando(
-                "Vaciar papelera", R.drawable.ic_papelera, 2, conTexto = true, visible = { enPapelera }, disponible = { lista.count > 0 },
-            ) { vaciarPapelera() },
-            Comando("Quitar del historial", R.drawable.ic_cerrar, 2, conTexto = true, visible = enHistorial, disponible = conSeleccion) {
-                quitarRecientes(lista.seleccion.elementos)
-            },
-            Comando("Limpiar historial", R.drawable.ic_papelera, 2, conTexto = true, disponible = { Recientes.lista.isNotEmpty() }) {
-                limpiarRecientes()
-            },
             Comando("Deshacer", R.drawable.ic_deshacer, 3, disponible = { Registro.ultimo != null }) { deshacer() },
             Comando("Rehacer", R.drawable.ic_rehacer, 3, disponible = { Registro.ultimoDeshecho != null }) { deshacer(rehacer = true) },
             Comando("Ver", R.drawable.ic_ver, 4, conTexto = true, disponible = { !zona.enInicio }, accion = ::menuVer),

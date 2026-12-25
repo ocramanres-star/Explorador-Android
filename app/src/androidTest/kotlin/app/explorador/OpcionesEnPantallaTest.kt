@@ -147,17 +147,29 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
                 barra.buscar { (it.contentDescription == nombre || (it as? TextView)?.text == nombre) && it.visibility == View.VISIBLE } != null
             }
         }
-        assertEquals(Ajuste(Barra.COMANDOS).visibles, seVen())
-        capturar("herramientas-todas")
+        val todas = Ajuste(Barra.COMANDOS).visibles
+        assertEquals("En una carpeta no estorban", todas - Partes.DE_SU_SITIO, seVen())
+        irA(v, UnidadPapelera.RAIZ)
+        esperar("las de la papelera, las primeras") { seVen().take(2) == listOf("Restaurar", "Vaciar papelera") }
+        capturar("herramientas-papelera")
+        enPrincipal { MainActivity.ponerRecientes(listOf(Reciente(File(origen, "a.txt").path, "a.txt", 4, 0, System.currentTimeMillis()))) }
+        irA(v, UnidadRecientes.raiz)
+        esperar("las del historial, las primeras") { seVen().take(2) == listOf("Quitar del historial", "Limpiar historial") }
+        capturar("herramientas-recientes")
+        irA(v, Elemento.de(origen))
         enPrincipal {
-            assertTrue("Sin historial no hay nada que limpiar", !boton(v, "Limpiar historial").isEnabled)
-            MainActivity.ponerRecientes(listOf(Reciente(File(origen, "a.txt").path, "a.txt", 4, 0, System.currentTimeMillis())))
-            assertTrue("Se puede limpiar desde cualquier carpeta", boton(v, "Limpiar historial").isEnabled)
-            assertTrue(!boton(v, "Vaciar papelera").isEnabled)
-            Opciones.herramientasFijas = false
+            Opciones.herramientasFijas = true
             MainActivity.ajustar(Ajuste(Barra.COMANDOS))
         }
-        assertEquals(Ajuste(Barra.COMANDOS).visibles - setOf("Restaurar", "Vaciar papelera", "Quitar del historial"), seVen())
+        esperar("todas") { seVen() == todas }
+        enPrincipal {
+            assertTrue("Se puede limpiar desde cualquier carpeta", boton(v, "Limpiar historial").isEnabled)
+            assertFalse(boton(v, "Vaciar papelera").isEnabled)
+        }
+    }
+
+    private fun irA(v: MainActivity, sitio: Elemento) = enPrincipal {
+        MainActivity::class.java.getDeclaredMethod("ir", Elemento::class.java).apply { isAccessible = true }.invoke(v, sitio)
     }
 
     @Test fun losBotonesLlevanSoloIconoOTambienTexto() {

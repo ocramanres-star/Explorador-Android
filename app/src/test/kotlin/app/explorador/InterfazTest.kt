@@ -5,6 +5,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InterfazTest {
+    @Test fun lasHerramientasDeLaPapeleraYDeRecientesVanDelanteYNoSeQuitan() {
+        // Como se guardaba hasta la 0.14.0: por en medio, y con una quitada.
+        val deAntes = Ajuste(Barra.COMANDOS).copy(
+            orden = listOf("Ver", "Cortar", "Limpiar historial", "Restaurar", "Copiar"), quitadas = setOf("Limpiar historial", "Cortar"),
+        ).escribir()
+        val leida = Ajuste.leer(Barra.COMANDOS, deAntes)
+        assertEquals(Partes.DE_SU_SITIO, leida.visibles.take(4).toSet())
+        assertEquals(setOf("Cortar"), leida.quitadas)
+        assertEquals(leida, leida.quitar("Restaurar"))
+    }
+
     @Test fun loGuardadoVuelveIgual() {
         for (barra in Barra.entries) for (lado in barra.lados) {
             val ajuste = Ajuste(barra, lado, visibilidad = Visibilidad.AL_PASAR).conGrosor(Ajuste(barra, lado).grosores.last)
@@ -29,10 +40,10 @@ class InterfazTest {
     @Test fun loQuitadoConservaSuSitioYLaLetraSeGuarda() {
         val barra = Ajuste(Barra.COMANDOS).quitar("Cortar").quitar("Copiar").copy(fuente = Fuente.REMATES, letra = 20)
         assertEquals(barra, Ajuste.leer(Barra.COMANDOS, barra.escribir()))
-        assertEquals(listOf("Nueva carpeta", "Pegar"), barra.visibles.take(2))
+        assertEquals(listOf("Nueva carpeta", "Pegar"), (barra.visibles - Partes.DE_SU_SITIO).take(2))
         assertEquals(Ajuste(Barra.COMANDOS).orden, barra.poner("Cortar").poner("Copiar").visibles)
         // Entre lo que se ve, «Pegar» pasa a ser lo primero; lo quitado no cuenta.
-        assertEquals(listOf("Pegar", "Nueva carpeta", "Cambiar nombre"), barra.moverVisible("Pegar", 0).visibles.take(3))
+        assertEquals(listOf("Pegar", "Nueva carpeta", "Cambiar nombre"), (barra.moverVisible("Pegar", 0).visibles - Partes.DE_SU_SITIO).take(3))
         assertEquals("Pegar", barra.moverVisible("Pegar", 99).visibles.last())
         assertTrue("La letra grande cabe", barra.copy(letra = 28).grosor() >= 60)
         assertEquals("Sin pestañas no hay barra", Ajuste(Barra.PESTANAS), Ajuste(Barra.PESTANAS).quitar(Partes.PESTANAS))

@@ -34,7 +34,7 @@ class PaginaInterfaz(panel: PanelOpciones) : Pagina(panel, TITULO) {
 class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel, barra.titulo) {
     private val ajuste get() = Opciones.ajuste(barra)
     override val restablecer = {
-        if (barra == Barra.COMANDOS) Opciones.herramientasFijas = true
+        if (barra == Barra.COMANDOS) Opciones.herramientasFijas = false
         cambiar(Ajuste(barra))
     }
 
@@ -58,11 +58,11 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
             titulo("Los botones llevan")
             elegir(Rotulos.entries, ajuste.rotulos, 1, { it.titulo }) { cambiar(ajuste.copy(rotulos = it)) }
             titulo("Los botones que no sirven donde estás")
-            elegir(listOf(true, false), Opciones.herramientasFijas, 1, { if (it) "Se ven atenuados" else "No se ven" }) {
+            elegir(listOf(false, true), Opciones.herramientasFijas, 1, { if (it) "Se ven atenuados" else "No se ven" }) {
                 Opciones.herramientasFijas = it
                 cambiar(ajuste)
             }
-            explicacion("Por ejemplo, «Vaciar papelera» solo sirve dentro de la papelera, y «Quitar del historial», dentro de Recientes.")
+            explicacion("Las herramientas de la papelera y de Recientes salen siempre allí. Aquí se elige si se ven también en el resto de carpetas.")
         }
         if (barra.iconos != null) {
             medida("Tamaño de los iconos", Ajuste.MENOR_ICONO..Ajuste.MAYOR_ICONO, ajuste.iconos, alSoltar = !colocable) {
