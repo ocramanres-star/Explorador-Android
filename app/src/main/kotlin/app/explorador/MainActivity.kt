@@ -1269,14 +1269,15 @@ class MainActivity : Activity() {
 
     private fun ir(destino: Elemento) = principal.ir(destino)
 
-    /** El Atrás de Android cierra lo que esté encima o sube un nivel; en la raíz de la unidad, sale sin cerrar la ventana. */
+    /** El Atrás de Android cierra lo que esté encima o sube un nivel. De la raíz va a la página de inicio y, desde allí, sale sin cerrar la ventana. */
     private fun gestoAtras() {
         val escribiendo = zonas.values.flatMap(Zona::todas).firstOrNull { it.direccion.editando }
         when {
             escribiendo != null -> escribiendo.direccion.cerrar()
             asomoPanel.abierto && !panelAbierto -> asomoPanel.cerrar()
             lista.seleccion.cantidad > 0 -> quitarSeleccion()
-            else -> zona.subir(siNoHay = { moveTaskToBack(true) })
+            principal.enInicio -> moveTaskToBack(true)
+            else -> zona.subir(siNoHay = { ir(UnidadInicio.raiz) })
         }
     }
 

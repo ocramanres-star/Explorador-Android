@@ -68,7 +68,7 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         abrirEn(dentro)
         ventanaEstable()
         // La ventana es nueva: no hay historial, así que solo puede estar subiendo.
-        for (esperada in listOf("dos", "uno", "ci-origen", "Download", "Interno")) {
+        for (esperada in listOf("dos", "uno", "ci-origen", "Download", "Interno", "Inicio")) {
             esperar("estar en $esperada") { enPrincipal { MainActivity.visibles.singleOrNull()?.let(::rutaDe) } == esperada }
             SystemClock.sleep(500)
             teclaDe(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
