@@ -1,0 +1,40 @@
+# Mide en un móvil simulado cuánto tarda en abrirse la aplicación cuando no está en memoria.
+name: Arranque
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/arranque.yml, .github/medir-arranque.sh]
+
+permissions:
+  contents: read
+
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/cache/restore@v6
+        with:
+          path: mega/sdk/x86_64
+          key: mega-sdk-x86_64-${{ hashFiles('mega/compilar-sdk.sh') }}
+          fail-on-cache-miss: true
+      - name: Activar la aceleración del emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: ./gradlew :app:assembleDebug :app:assembleRelease
+      - uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: bash .github/medir-arranque.sh

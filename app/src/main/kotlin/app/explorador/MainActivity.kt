@@ -128,6 +128,7 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(guardado: Bundle?) {
+        Cronometro.marcar("onCreate")
         super.onCreate(guardado)
         Opciones.iniciar(this)
         if (guardado == null && bastaConLaAbierta()) return
@@ -136,8 +137,10 @@ class MainActivity : Activity() {
         ultimoNumero = maxOf(ultimoNumero, numero)
         reparto = guardado?.getFloat(REPARTO, 0.5f) ?: 0.5f
         cerrandoTodas = false
+        Cronometro.marcar("ajustes")
         Mega.iniciar(this)
         leerUnidades()
+        Cronometro.marcar("unidades")
         distribucion = inicial(guardado)
         if (guardado == null) {
             val desdeIcono = intent.hasCategory(Intent.CATEGORY_LAUNCHER)
@@ -160,6 +163,7 @@ class MainActivity : Activity() {
         piezas = Piezas(this, tema)
         dialogos = Dialogos(this, piezas)
         panelAbierto = panelInicial()
+        Cronometro.marcar("pestañas y tema")
         montar()
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::gestoAtras)
         avisoInicial?.let(mensaje::mostrarAlAbrir)
@@ -200,9 +204,14 @@ class MainActivity : Activity() {
 
     private fun montar() {
         setContentView(construir())
+        Cronometro.marcar("barras y paneles")
         sincronizar()
+        Cronometro.marcar("vistas")
         mostrarTareas()
     }
+
+    /** Ya se ve lo que hay en la carpeta. */
+    fun contenidoListo() = Cronometro.terminar(this)
 
     /** Vuelve a hacer toda la interfaz, sin perder las pestañas ni lo elegido: ha cambiado la letra. */
     private fun rehacer() {

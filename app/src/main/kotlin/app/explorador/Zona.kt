@@ -480,6 +480,7 @@ class Zona(
             if (enInicio) porRecuperar = false
             vacia.visibility = View.GONE
             lista.mostrar(emptyList())
+            contenidoListo()
             return
         }
         val comoOrdenar = orden
@@ -495,6 +496,7 @@ class Zona(
                     vacia.text = if (enPapelera) "La papelera está vacía" else if (enRecientes) PanelRecientes.SIN_NADA else "Esta carpeta está vacía"
                     vacia.visibility = if (it.hijos.isEmpty() && aviso.visibility != View.VISIBLE) View.VISIBLE else View.GONE
                     lista.mostrar(it.hijos)
+                    contenidoListo()
                     if (porRecuperar) recuperar(leida)
                     seleccionarPorVer()
                     if (it.carpeta != pedida) ventana.alCambiarCarpeta(this)
@@ -502,6 +504,9 @@ class Zona(
             }
         }
     }
+
+    /** En cuanto se dibuje. */
+    private fun contenidoListo() = marcoLista.postOnAnimation { marcoLista.post(ventana::contenidoListo) }
 
     private fun leer(unidad: Unidad, pedida: Elemento, orden: Orden, conOcultos: Boolean): Lectura {
         // Si la han borrado mientras tanto, se vuelve a la raíz de su unidad.

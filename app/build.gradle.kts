@@ -27,6 +27,15 @@ android {
         }
     }
 
+    buildTypes {
+        // La que se entrega: Android ejecuta mucho más despacio las compilaciones de depuración. Lleva la misma
+        // clave, así que se instala encima. Sin reducir el código: el SDK de MEGA lo llama por su nombre.
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
