@@ -30,13 +30,13 @@ class Mensaje(contexto: Context, piezas: Piezas) : LinearLayout(contexto) {
         isClickable = true
     }
 
-    fun mostrar(contenido: String, alDeshacer: (() -> Unit)?) {
+    fun mostrar(contenido: String, alDeshacer: (() -> Unit)?, milisegundos: Long = if (alDeshacer == null) 3000 else 7000) {
         texto.text = contenido
         accion = alDeshacer ?: {}
         boton.visibility = if (alDeshacer == null) View.GONE else View.VISIBLE
         visibility = View.VISIBLE
         removeCallbacks(quitar)
-        postDelayed(quitar, if (alDeshacer == null) 3000 else 7000)
+        postDelayed(quitar, milisegundos)
     }
 
     fun ocultar() {
