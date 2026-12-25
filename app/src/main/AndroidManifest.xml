@@ -28,7 +28,8 @@
             android:name="android.window.PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI"
             android:value="true" />
 
-        <!-- documentLaunchMode="always": cada apertura desde el icono crea una ventana nueva. -->
+        <!-- documentLaunchMode="always": cada apertura desde el icono crea una ventana nueva.
+             Si en las opciones se ha elegido ir a la abierta, lo hace MainActivity al empezar. -->
         <activity
             android:name=".MainActivity"
             android:autoRemoveFromRecents="true"

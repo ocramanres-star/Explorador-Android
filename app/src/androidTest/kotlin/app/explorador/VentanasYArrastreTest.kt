@@ -23,6 +23,33 @@ class VentanasYArrastreTest : PruebaConVentanas() {
         capturar("icono")
     }
 
+    @Test fun elIconoPuedeIrALaVentanaAbierta() {
+        enPrincipal { Opciones.alPulsarIcono = AlPulsarIcono.ACTIVAR }
+        abrirEn(origen)
+        esperar("la primera") { ventana(origen)?.hasWindowFocus() == true }
+        val tarea = ventana(origen)!!.taskId
+        fun volver(pestanas: Int) {
+            automatizacion.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+            esperar("en segundo plano") { enPrincipal { MainActivity.visibles.isEmpty() } }
+            SystemClock.sleep(1500)
+            abrirDesdeIcono()
+            esperar("la misma ventana con $pestanas pestañas") {
+                enPrincipal {
+                    val v = MainActivity.visibles.singleOrNull()
+                    v?.taskId == tarea && v.hasWindowFocus() && MainActivity.abiertas.size == 1 && cuantas(v) == pestanas
+                }
+            }
+            SystemClock.sleep(1000)
+            assertEquals(tarea, enPrincipal { MainActivity.visibles.single().taskId })
+        }
+        volver(1)
+        enPrincipal { Opciones.alPulsarIcono = AlPulsarIcono.PESTANA }
+        volver(2)
+    }
+
+    private fun cuantas(v: MainActivity) =
+        (MainActivity::class.java.getDeclaredField("distribucion").apply { isAccessible = true }.get(v) as Distribucion).grupos.sumOf { it.pestanas.size }
+
     @Test fun ratonConCtrlCopiaEntreVentanas() {
         val (a, b) = dosVentanas()
         arrastrar(a, b, raton = true, tecla = KeyEvent.KEYCODE_CTRL_LEFT)

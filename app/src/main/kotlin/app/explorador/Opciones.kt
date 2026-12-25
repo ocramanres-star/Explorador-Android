@@ -83,11 +83,32 @@ object Opciones {
         datos.edit().putString("barra${nuevo.barra.name}", nuevo.escribir()).apply()
     }
 
+    /** Si se dejó abierto el panel de navegación; nulo si nunca se ha abierto ni cerrado a mano. */
+    fun panelAbierto(estrecha: Boolean): Boolean? = clavePanel(estrecha).let { if (datos.contains(it)) datos.getBoolean(it, true) else null }
+
+    fun ponerPanelAbierto(estrecha: Boolean, valor: Boolean) = datos.edit().putBoolean(clavePanel(estrecha), valor).apply()
+
+    fun olvidarPanel() = datos.edit().remove(clavePanel(true)).remove(clavePanel(false)).apply()
+
+    private fun clavePanel(estrecha: Boolean) = if (estrecha) "panelEstrecha" else "panelAncha"
+
     /** La vista doble, con una vista encima de la otra. Se recuerda aparte para las ventanas estrechas. */
     fun enPila(estrecha: Boolean) = datos.getBoolean(if (estrecha) "pilaEstrecha" else "pilaAncha", estrecha)
 
     fun ponerEnPila(estrecha: Boolean, valor: Boolean) =
         datos.edit().putBoolean(if (estrecha) "pilaEstrecha" else "pilaAncha", valor).apply()
+
+    var alPulsarIcono: AlPulsarIcono
+        get() = leer("alPulsarIcono", AlPulsarIcono.VENTANA)
+        set(valor) = guardar("alPulsarIcono", valor)
+
+    var pestanaNueva: AlAbrirNueva
+        get() = leer("pestanaNueva", AlAbrirNueva.ARRANQUE)
+        set(valor) = guardar("pestanaNueva", valor)
+
+    var ventanaNueva: AlAbrirNueva
+        get() = leer("ventanaNueva", AlAbrirNueva.MISMA)
+        set(valor) = guardar("ventanaNueva", valor)
 
     var aparte: Aparte
         get() = leer("aparte", Aparte.PESTANA)

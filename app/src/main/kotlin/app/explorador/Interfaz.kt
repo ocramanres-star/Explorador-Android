@@ -47,7 +47,7 @@ enum class Barra(
         Grupito("Elementos", Partes.CUENTA, Partes.QUITAR, Partes.LIBRE),
     ),
     PANEL(
-        "Panel de navegación", Lado.IZQUIERDA, 0..0, 0, 140..400, 220, 220, 20,
+        "Panel de navegación", Lado.IZQUIERDA, 100..500, 220, 140..400, 220, 220, 20,
         Grupito("Apartados", Partes.INICIO, Partes.RECIENTES, Partes.FAVORITOS, Partes.DISPOSITIVO, Partes.EXTERNO),
     ),
     PREVIA(
@@ -64,9 +64,8 @@ enum class Barra(
     /** Los paneles que se abren cuando hacen falta empiezan ocultos. */
     val visibilidad get() = if (this == PREVIA || this == RECIENTES) Visibilidad.OCULTA else Visibilidad.FIJA
 
-    /** Dónde se puede poner. El panel es una lista larga: solo cabe a los lados. */
+    /** Dónde se puede poner. */
     val lados get() = when (this) {
-        PANEL -> listOf(Lado.IZQUIERDA, Lado.DERECHA)
         LISTA, INICIO -> emptyList()
         else -> Lado.entries
     }

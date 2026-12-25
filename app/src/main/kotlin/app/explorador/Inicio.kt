@@ -26,6 +26,16 @@ abstract class UnidadVirtual(final override val raiz: Elemento) : Unidad {
 /** La página de inicio. Su contenido lo pone [PaginaInicio]. */
 object UnidadInicio : UnidadVirtual(Elemento("inicio:", "Inicio", esCarpeta = true))
 
+/** Qué hace el icono de la aplicación cuando ya hay alguna ventana. */
+enum class AlPulsarIcono(val titulo: String) {
+    VENTANA("Abrir otra ventana"), ACTIVAR("Ir a la ventana que ya está abierta"), PESTANA("Ir a la ventana abierta y añadirle una pestaña")
+}
+
+/** Qué se ve en una pestaña o en una ventana nueva. */
+enum class AlAbrirNueva(val titulo: String) {
+    ARRANQUE("Lo mismo que al abrir la aplicación"), INICIO("La página de inicio"), MISMA("La carpeta en la que estés")
+}
+
 /** Qué se ve al abrir la aplicación. */
 enum class Arranque(val titulo: String) {
     RECUPERAR("Lo último que tenías abierto"), INICIO("La página de inicio"), ALMACENAMIENTO("Un almacenamiento")

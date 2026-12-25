@@ -56,6 +56,10 @@ abstract class PruebaConVentanas {
             Opciones.ponerEnPila(estrecha = false, valor = false)
             Opciones.ponerEnPila(estrecha = true, valor = true)
             Opciones.aparte = Aparte.PESTANA
+            Opciones.alPulsarIcono = AlPulsarIcono.VENTANA
+            Opciones.pestanaNueva = AlAbrirNueva.ARRANQUE
+            Opciones.ventanaNueva = AlAbrirNueva.MISMA
+            Opciones.olvidarPanel()
             Puntero.entries.forEach { Opciones.ponerGestos(it, Gestos.normal(it)) }
             Opciones.atajos = Atajos()
             Opciones.preguntar = Preguntar.DEDO

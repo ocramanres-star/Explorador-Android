@@ -2,9 +2,12 @@ package app.explorador
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
@@ -17,24 +20,64 @@ class PanelNavegacion(
     alAbrirOpciones: () -> Unit,
 ) : LinearLayout(contexto) {
     private val tema = piezas.tema
-    private val columna = piezas.columna().apply { setPadding(piezas.dp(6), piezas.dp(4), piezas.dp(6), piezas.dp(12)) }
+    private val contenido = LinearLayout(contexto)
+    private val opciones = piezas.boton("Opciones", R.drawable.ic_opciones) { alAbrirOpciones() }.apply {
+        piezas.medir(this, 20, 48)
+        setPadding(piezas.dp(16), 0, piezas.dp(10), 0)
+    }
+
+    /** Nulo hasta que se monta. */
+    private var lateral: Boolean? = null
+
+    /** Donde se va poniendo cada cosa: a un lado siempre es la misma; arriba o abajo, una por apartado. */
+    private lateinit var columna: LinearLayout
 
     init {
         setBackgroundColor(tema.fondoPanel)
         contentDescription = "Panel de navegación"
-        orientation = VERTICAL
-        addView(ScrollView(contexto).apply { addView(columna, MATCH_PARENT, WRAP_CONTENT) }, LayoutParams(MATCH_PARENT, 0, 1f))
-        // Fuera de lo que se desplaza: siempre a la vista.
-        addView(piezas.linea(), MATCH_PARENT, piezas.dp(1))
-        val opciones = piezas.boton("Opciones", R.drawable.ic_opciones) { alAbrirOpciones() }
-        piezas.medir(opciones, 20, 48)
-        opciones.setPadding(piezas.dp(16), 0, piezas.dp(10), 0)
-        addView(opciones, MATCH_PARENT, piezas.dp(48))
+    }
+
+    private fun montar(alLado: Boolean) {
+        lateral = alLado
+        removeAllViews()
+        (contenido.parent as? ViewGroup)?.removeView(contenido)
+        val desplazable = ScrollView(context)
+        if (alLado) {
+            orientation = VERTICAL
+            desplazable.addView(contenido, MATCH_PARENT, WRAP_CONTENT)
+            addView(desplazable, LayoutParams(MATCH_PARENT, 0, 1f))
+            // Fuera de lo que se desplaza: siempre a la vista.
+            addView(piezas.linea(), MATCH_PARENT, piezas.dp(1))
+            addView(opciones, LayoutParams(MATCH_PARENT, piezas.dp(48)))
+        } else {
+            orientation = HORIZONTAL
+            // Los apartados van uno al lado del otro y se reparten el ancho, si caben.
+            val aLoAncho = HorizontalScrollView(context).apply {
+                isFillViewport = true
+                addView(contenido, MATCH_PARENT, WRAP_CONTENT)
+            }
+            desplazable.addView(aLoAncho, MATCH_PARENT, WRAP_CONTENT)
+            addView(desplazable, LayoutParams(0, MATCH_PARENT, 1f))
+            addView(opciones, LayoutParams(WRAP_CONTENT, piezas.dp(48)).apply { gravity = Gravity.BOTTOM })
+        }
+    }
+
+    private fun nuevaColumna() {
+        columna = piezas.columna().apply { setPadding(piezas.dp(6), piezas.dp(4), piezas.dp(6), piezas.dp(12)) }
+        val medidas = if (lateral == true) LayoutParams(0, WRAP_CONTENT, 1f) else LayoutParams(piezas.dp((190 * tema.escala).toInt()), WRAP_CONTENT, 1f)
+        contenido.addView(columna, medidas)
     }
 
     fun rellenar(unidades: List<Unidad>, actual: Elemento) {
-        columna.removeAllViews()
-        Opciones.ajuste(Barra.PANEL).visibles.forEach { apartado ->
+        val ajuste = Opciones.ajuste(Barra.PANEL)
+        if (lateral != ajuste.lateral) montar(ajuste.lateral)
+        contenido.removeAllViews()
+        var sueltas = false
+        ajuste.visibles.forEachIndexed { i, apartado ->
+            // Los que no llevan título comparten columna.
+            val suelta = apartado == Partes.INICIO || apartado == Partes.RECIENTES
+            if (i == 0 || !ajuste.lateral && !(suelta && sueltas)) nuevaColumna()
+            sueltas = suelta
             when (apartado) {
                 Partes.INICIO -> poner(Entrada.inicio, actual)
                 Partes.RECIENTES -> poner(Entrada.recientes, actual)
@@ -60,7 +103,7 @@ class PanelNavegacion(
 
     private fun titulo(contenido: String): View = piezas.texto(contenido, tema.tamanoSecundario, tema.textoSecundario).apply {
         minHeight = piezas.dp(36)
-        gravity = android.view.Gravity.BOTTOM
+        gravity = Gravity.BOTTOM
         setPadding(piezas.dp(10), piezas.dp(8), piezas.dp(4), piezas.dp(4))
         columna.addView(this, MATCH_PARENT, WRAP_CONTENT)
     }

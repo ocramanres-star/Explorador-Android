@@ -12,6 +12,7 @@ class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
         enlace("Menú contextual", "Qué lleva y en qué orden") { PaginaMenus(panel) }
         enlace("Controles", "Teclado, ratón, dedos y lápiz") { PaginaControles(panel) }
         enlace("Al abrir la aplicación", Opciones.arranque.titulo) { PaginaArranque(panel) }
+        enlace(PaginaVentanas.TITULO, "Qué hace el icono de la aplicación y qué abre cada una") { PaginaVentanas(panel) }
         enlace("Cuentas y servicios", "MEGA") { PaginaCuentas(panel) }
         enlace("Tema", Opciones.tema.titulo) { PaginaTema(panel) }
         enlace("Pruebas") { PaginaPruebas(panel) }
@@ -70,7 +71,7 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
 
     private fun unidadesAbiertas() {
         titulo("Unidades abiertas en la página")
-        explicacion("Cada una se explora ahí mismo, sin salir de la página de inicio.")
+        explicacion("Se ve lo que contiene cada una. Al entrar en una carpeta, se abre en lugar de la página de inicio.")
         val puestas = Opciones.unidadesInicio
         val otras = ventana.almacenamientos().map { Favorito(it.raiz.id, it.nombre) }.filter { unidad -> puestas.none { it.id == unidad.id } }
         fun poner(nuevas: List<Favorito>) {
@@ -106,7 +107,7 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
     private fun comoVolver() = when (barra) {
         Barra.PREVIA -> "Se muestra y se oculta con el botón «Vista previa» de la barra de herramientas o con ${atajo(AccionTecla.VISTA_PREVIA)}."
         Barra.RECIENTES -> "Este panel se muestra y se oculta con el botón «Historial de recientes» de la barra de herramientas o con ${atajo(AccionTecla.RECIENTES)}."
-        Barra.PANEL -> "Se abre con el botón ☰ de la barra de direcciones. Las opciones están también en el menú de un hueco de la carpeta: botón derecho o dos dedos."
+        Barra.PANEL -> "Se abre con el botón ☰ de la barra de direcciones y se queda abierto hasta que lo vuelvas a pulsar. Las opciones están también en el menú de un hueco de la carpeta: botón derecho o dos dedos."
         else -> "Para volver a verla, cambia aquí esta opción."
     }
 }
@@ -205,7 +206,6 @@ class PaginaArranque(panel: PanelOpciones) : Pagina(panel, "Al abrir la aplicaci
                 explicacion("Si la carpeta ya no está disponible, por ejemplo al sacar la tarjeta, se abre la página de inicio.")
             }
             Arranque.INICIO -> {
-                explicacion("También es lo que se abre en cada pestaña nueva.")
                 enlace(Barra.INICIO.titulo, "Qué lleva, en qué orden y con qué letra") { PaginaBarra(panel, Barra.INICIO) }
             }
             Arranque.ALMACENAMIENTO -> {
@@ -213,9 +213,41 @@ class PaginaArranque(panel: PanelOpciones) : Pagina(panel, "Al abrir la aplicaci
                 val unidades = ventana.almacenamientos()
                 val elegido = Opciones.almacen ?: MainActivity.interna.id
                 elegir(unidades, unidades.firstOrNull { it.raiz.id == elegido }, 1, { it?.nombre.orEmpty() }) { Opciones.almacen = it?.raiz?.id }
-                explicacion("También es lo que se abre en cada pestaña nueva. Si no está disponible, se abre la página de inicio.")
+                explicacion("Si no está disponible, se abre la página de inicio.")
             }
         }
+    }
+}
+
+/** Cuándo se abre otra ventana u otra pestaña, y qué se ve en ella. */
+class PaginaVentanas(panel: PanelOpciones) : Pagina(panel, TITULO) {
+    override val restablecer = {
+        Opciones.alPulsarIcono = AlPulsarIcono.VENTANA
+        Opciones.pestanaNueva = AlAbrirNueva.ARRANQUE
+        Opciones.ventanaNueva = AlAbrirNueva.MISMA
+        Opciones.aparte = Aparte.PESTANA
+    }
+
+    override fun rellenar() {
+        titulo("Al pulsar el icono de la aplicación, si ya está abierta")
+        elegir(AlPulsarIcono.entries, Opciones.alPulsarIcono, 1, { it.titulo }) { Opciones.alPulsarIcono = it }
+        if (Opciones.alPulsarIcono != AlPulsarIcono.VENTANA) {
+            explicacion("Con varias ventanas, va a la última que hayas usado. Para abrir otra, usa «Ventana nueva» en la barra de herramientas o mantén pulsado el icono.")
+        }
+        enlace("Al abrir la aplicación", Opciones.arranque.titulo) { PaginaArranque(panel) }
+        titulo("Una pestaña nueva abre")
+        elegir(AlAbrirNueva.entries, Opciones.pestanaNueva, 1, { it.titulo }) { Opciones.pestanaNueva = it }
+        titulo("«Ventana nueva» abre")
+        elegir(AlAbrirNueva.entries, Opciones.ventanaNueva, 1, { it.titulo }) { Opciones.ventanaNueva = it }
+        if (Opciones.arranque == Arranque.RECUPERAR && AlAbrirNueva.ARRANQUE in listOf(Opciones.pestanaNueva, Opciones.ventanaNueva)) {
+            explicacion("Al abrir la aplicación vuelve lo último que tenías. En una pestaña o ventana nueva, en su lugar, se abre el almacenamiento interno.")
+        }
+        titulo("Ctrl + doble clic en una carpeta abre")
+        elegir(Aparte.entries, Opciones.aparte, 1, { it.titulo }) { Opciones.aparte = it }
+    }
+
+    companion object {
+        const val TITULO = "Ventanas y pestañas"
     }
 }
 

@@ -18,7 +18,7 @@ class InterfazTest {
         val normal = Ajuste(Barra.PANEL)
         assertEquals(normal, Ajuste.leer(Barra.PANEL, null))
         assertEquals(normal, Ajuste.leer(Barra.PANEL, "cualquier cosa"))
-        assertEquals("El panel no va arriba", normal, Ajuste.leer(Barra.PANEL, "ARRIBA;;;x;NADA;"))
+        assertEquals("La lista no se cambia de sitio", Ajuste(Barra.LISTA), Ajuste.leer(Barra.LISTA, "ABAJO;;;x;NADA;"))
     }
 
     @Test fun losElementosQueFaltanVanDetrasDelQueLosPrecede() {

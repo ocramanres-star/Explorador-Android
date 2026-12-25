@@ -34,7 +34,7 @@ class Marco(contexto: Context, private val alTocar: (MotionEvent) -> Unit) : Lin
  * Son tres piezas ([cabeza], [cuerpo] y [pie]) para que la ventana las coloque donde corresponda.
  *
  * Una unidad abierta en la página de inicio es otra zona, dentro de su [madre]: solo tiene [cuerpo], con la
- * barra de direcciones y la lista, y es la propia [raiz] a la que vuelve si su carpeta desaparece.
+ * lista de su [raiz]. Al entrar en una carpeta, es la madre la que va a ella.
  */
 class Zona(
     private val ventana: MainActivity,
@@ -145,7 +145,7 @@ class Zona(
     val botonPanel = piezasNavegacion.botonIcono(R.drawable.ic_menu, "Panel de navegación") { ventana.alternarPanel() }.apply {
         // Con el panel oculto, llevar aquí lo arrastrado lo abre para soltarlo en otra carpeta.
         setOnDragListener { _, evento ->
-            if (evento.action == DragEvent.ACTION_DRAG_ENTERED) ventana.mostrarPanel(true)
+            if (evento.action == DragEvent.ACTION_DRAG_ENTERED) ventana.asomarPanel()
             Arrastre.actual != null && evento.action != DragEvent.ACTION_DROP
         }
     }
@@ -204,7 +204,10 @@ class Zona(
     /** Pone cada barra en el borde elegido en las opciones. */
     fun colocarBarras() {
         interiores.values.forEach(Zona::colocarBarras)
-        if (madre != null) return colocarInterior()
+        if (madre != null) {
+            if (contenido.parent == null) cuerpo.addView(contenido, MATCH_PARENT, MATCH_PARENT)
+            return
+        }
         (cajones.values + lineaFoco + contenido).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         fun en(lado: Lado) = cajones.values.filter { Opciones.ajuste(it.barra).lado == lado }
         fun poner(donde: LinearLayout, cajon: Cajon) {
@@ -224,15 +227,6 @@ class Zona(
         medirBarras()
     }
 
-    private fun colocarInterior() {
-        if (contenido.parent == null) {
-            cuerpo.orientation = LinearLayout.VERTICAL
-            cuerpo.addView(navegacion, MATCH_PARENT, WRAP_CONTENT)
-            cuerpo.addView(contenido, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            botonPanel.visibility = View.GONE
-        }
-        medirBarras()
-    }
 
     /** En dp. Entre todas las de los lados siempre dejan sitio para los archivos. */
     private fun grosor(ajuste: Ajuste): Int {
@@ -243,13 +237,7 @@ class Zona(
 
     /** Da a cada barra su tamaño, y la vuelve a montar si ha cambiado. */
     fun medirBarras() {
-        if (madre != null) {
-            // Aquí la barra de direcciones va siempre arriba y a la vista.
-            val ajuste = Opciones.ajuste(Barra.DIRECCIONES).copy(lado = Lado.ARRIBA)
-            val grosor = grosor(ajuste)
-            if (montadas.put(ajuste.barra, ajuste to grosor) != ajuste to grosor) montarNavegacion(ajuste, grosor)
-            return
-        }
+        if (madre != null) return
         cajones.forEach { (barra, cajon) ->
             val ajuste = Opciones.ajuste(barra)
             val grosor = grosor(ajuste)
@@ -312,7 +300,7 @@ class Zona(
     }
 
     private fun ajustarBotones() {
-        val cabe = madre == null && Opciones.ajuste(Barra.DIRECCIONES).lateral || navegacion.width >= dp(460)
+        val cabe = Opciones.ajuste(Barra.DIRECCIONES).lateral || navegacion.width >= dp(460)
         botonActualizar.visibility = if (cabe) View.VISIBLE else View.GONE
     }
 
@@ -349,6 +337,7 @@ class Zona(
     }
 
     fun editarDireccion() {
+        if (madre != null) return madre.editarDireccion()
         cajones[Barra.DIRECCIONES]?.asomar()
         direccion.editar()
     }
@@ -642,7 +631,7 @@ class Zona(
     /** Esta zona y las que tiene dentro. */
     val todas get() = listOf(this) + interiores.values
 
-    /** La de esa unidad, por donde se quedó la última vez que se vio en esta pestaña. */
+    /** La de esa unidad, tal como quedó la última vez que se vio en esta pestaña. */
     private fun interior(unidad: Unidad): Zona = interiores.getOrPut(unidad.raiz.id) {
         val suyo = pestana.interiores.getOrPut(unidad.raiz.id) {
             Grupo(listOf(Pestana(unidad.raiz, vista = Opciones.vista, orden = Opciones.orden)))
@@ -675,9 +664,8 @@ class Zona(
     // ---- Navegación ----
 
     fun ir(destino: Elemento) {
-        // Lo que no es una carpeta no cabe dentro de la página de inicio.
-        if (madre != null && Unidades.de(ventana.unidades, destino.id) is UnidadVirtual) return madre.ir(destino)
-        ventana.alNavegar()
+        // Al entrar en una carpeta se deja la página de inicio.
+        if (madre != null) return madre.ir(destino)
         if (destino == carpeta) return
         pestana.historial.salirDe(carpeta)
         cambiarA(destino)
@@ -716,6 +704,7 @@ class Zona(
     }
 
     fun subir(siNoHay: () -> Unit = {}) {
+        if (madre != null) return madre.subir(siNoHay)
         val actual = carpeta
         val unidad = Unidades.de(ventana.unidades, actual.id) ?: return siNoHay()
         MainActivity.lector.execute {
@@ -729,10 +718,12 @@ class Zona(
     }
 
     fun atras() {
+        if (madre != null) return madre.atras()
         pestana.historial.retroceder(carpeta)?.let(::cambiarA)
     }
 
     fun adelante() {
+        if (madre != null) return madre.adelante()
         pestana.historial.avanzar(carpeta)?.let(::cambiarA)
     }
 

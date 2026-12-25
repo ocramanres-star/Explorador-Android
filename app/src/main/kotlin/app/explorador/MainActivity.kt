@@ -70,7 +70,6 @@ class MainActivity : Activity() {
     private lateinit var mensaje: Mensaje
     private lateinit var dialogos: Dialogos
     private lateinit var panel: PanelNavegacion
-    private lateinit var velo: View
     private lateinit var tiradorPanel: Tirador
     private lateinit var asomoPanel: Asomo
 
@@ -106,7 +105,7 @@ class MainActivity : Activity() {
     /** La carpeta en la que se está, si es una de verdad. */
     val carpetaVisible get() = carpeta.takeIf { !sinCambios }
 
-    /** En ventanas estrechas el panel se superpone y solo se ve al pedirlo. */
+    /** En ventanas estrechas el panel solo se ve al pedirlo. */
     private var estrecha = false
     private var panelAbierto = true
 
@@ -131,6 +130,7 @@ class MainActivity : Activity() {
     override fun onCreate(guardado: Bundle?) {
         super.onCreate(guardado)
         Opciones.iniciar(this)
+        if (guardado == null && bastaConLaAbierta()) return
         Recientes.iniciar(this)
         numero = guardado?.getInt(NUMERO) ?: (ultimoNumero + 1)
         ultimoNumero = maxOf(ultimoNumero, numero)
@@ -159,11 +159,43 @@ class MainActivity : Activity() {
         tema = Tema.actual(this)
         piezas = Piezas(this, tema)
         dialogos = Dialogos(this, piezas)
+        panelAbierto = panelInicial()
         montar()
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::gestoAtras)
         avisoInicial?.let(mensaje::mostrarAlAbrir)
+        if (pestanaPendiente) {
+            pestanaPendiente = false
+            nuevaPestana()
+        }
         // Al elegir un tema la ventana se vuelve a crear, y las opciones siguen donde estaban.
         guardado?.getStringArrayList(OPCIONES)?.let { ruta -> raiz.post { if (!isFinishing) abrirOpciones(*ruta.toTypedArray()) } }
+    }
+
+    /**
+     * Android crea una ventana cada vez que se pulsa el icono. Si se ha elegido ir a la que ya está abierta,
+     * se trae esa y esta desaparece antes de llegar a verse.
+     */
+    private fun bastaConLaAbierta(): Boolean {
+        val porIcono = intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+        // Al volver a una ventana desde las aplicaciones recientes no se ha pulsado el icono.
+        val devuelta = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 || taskId == traida
+        // Lo que Android abre a propósito junto a otra ventana sí es una ventana más.
+        val alLado = intent.flags and Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT != 0
+        traida = null
+        if (Opciones.alPulsarIcono == AlPulsarIcono.VENTANA || !porIcono || devuelta || alLado) return false
+        val otras = getSystemService(ActivityManager::class.java).appTasks.filter {
+            it.taskInfo.taskId != taskId && it.taskInfo.baseIntent.component?.className == MainActivity::class.java.name
+        }
+        val viva = abiertas.firstOrNull { it.numero == ultimaActiva } ?: abiertas.lastOrNull()
+        val tarea = otras.firstOrNull { it.taskInfo.taskId == viva?.taskId } ?: otras.firstOrNull() ?: return false
+        if (Opciones.alPulsarIcono == AlPulsarIcono.PESTANA) {
+            // Si Android la había cerrado para ahorrar memoria, se añade cuando vuelva.
+            if (viva != null) viva.nuevaPestana() else pestanaPendiente = true
+        }
+        traida = tarea.taskInfo.taskId
+        tarea.moveToFront()
+        finishAndRemoveTask()
+        return true
     }
 
     private fun montar() {
@@ -224,6 +256,12 @@ class MainActivity : Activity() {
             if (elegido != null && unidad == null) avisoInicial = "El almacenamiento elegido no está disponible"
             if (elegido == null) interna else unidad?.raiz ?: UnidadInicio.raiz
         }
+    }
+
+    private fun nueva(como: AlAbrirNueva) = when (como) {
+        AlAbrirNueva.ARRANQUE -> primera()
+        AlAbrirNueva.INICIO -> UnidadInicio.raiz
+        AlAbrirNueva.MISMA -> carpeta
     }
 
     private fun pestanaEn(destino: Elemento) = Pestana(destino, vista = Opciones.vista, orden = Opciones.orden)
@@ -312,7 +350,6 @@ class MainActivity : Activity() {
         raiz.addOnLayoutChangeListener { vista, i, arriba, d, abajo, antesI, antesArriba, antesD, antesAbajo ->
             if (d - i != antesD - antesI || abajo - arriba != antesAbajo - antesArriba) vista.post(::medirAcoplados)
         }
-        panelAbierto = !panelEncima
         return raiz
     }
 
@@ -346,7 +383,7 @@ class MainActivity : Activity() {
             Comando("Vista previa", R.drawable.ic_previa, 5) { alternarPanel(Barra.PREVIA) },
             Comando("Historial de recientes", R.drawable.ic_recientes, 5) { alternarPanel(Barra.RECIENTES) },
             Comando("Vista doble", R.drawable.ic_vista_doble, 5, conTexto = true) { alternarVistaDoble() },
-            Comando("Ventana nueva", R.drawable.ic_ventana, 5, conTexto = true) { ventanaNueva(carpeta) },
+            Comando("Ventana nueva", R.drawable.ic_ventana, 5, conTexto = true) { ventanaNueva() },
             Comando("Cerrar todas las ventanas", R.drawable.ic_cerrar_todas, 5) { cerrarTodas() },
         )
         barraComandos = BarraComandos(this, piezas.para(Barra.COMANDOS), comandos)
@@ -383,7 +420,7 @@ class MainActivity : Activity() {
             Barra.COMANDOS -> colocarComandos()
             Barra.PANEL -> {
                 panel.rellenar(unidades, principal.carpeta)
-                prepararPanel()
+                colocarPanel()
             }
             Barra.PREVIA, Barra.RECIENTES -> {
                 colocarAcoplados()
@@ -403,26 +440,21 @@ class MainActivity : Activity() {
             reparto = parte
             repartir()
         }
-        velo = View(this).apply {
-            setBackgroundColor(0x66000000)
-            setOnClickListener { cerrarPanel() }
-        }
         panel = PanelNavegacion(this, piezas.para(Barra.PANEL), entradas) { abrirOpciones() }
         mensaje = Mensaje(this, piezas)
         tiradorPanel = Tirador(this, piezas, Barra.PANEL.titulo) { asomoPanel.abrir(it) }
         asomoPanel = Asomo(
-            panel, { if (panelAbierto) panel else tiradorPanel },
-            { hayMenu || Arrastre.actual != null || ArrastrePestana.actual != null }, ::mostrarPanel,
+            panel, { if (panel.isShown) panel else tiradorPanel },
+            { hayMenu || Arrastre.actual != null || ArrastrePestana.actual != null }, { colocarPanel() },
         )
         centro = FrameLayout(this).apply {
             addView(cuerpos, MATCH_PARENT, MATCH_PARENT)
-            addView(velo, MATCH_PARENT, MATCH_PARENT)
             addView(tiradorPanel, dp(Tirador.GROSOR), MATCH_PARENT)
             addView(panel, dp(Barra.PANEL.ancho), MATCH_PARENT)
             val abajo = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
             addView(mensaje, abajo.apply { setMargins(dp(12), 0, dp(12), dp(12)) })
-            addOnLayoutChangeListener { vista, izquierda, _, derecha, _, antesI, _, antesD, _ ->
-                if (derecha != antesD || izquierda != antesI) vista.post { ajustarAncho(derecha - izquierda) }
+            addOnLayoutChangeListener { vista, izquierda, arriba, derecha, abajo, antesI, antesArriba, antesD, antesAbajo ->
+                if (derecha - izquierda != antesD - antesI || abajo - arriba != antesAbajo - antesArriba) vista.post { ajustarAncho(derecha - izquierda) }
             }
         }
     }
@@ -574,15 +606,17 @@ class MainActivity : Activity() {
     private fun ajustarAncho(ancho: Int) {
         opciones?.medir()
         val ahora = ancho < dp(ANCHO_CON_PANEL)
-        if (ahora != estrecha) panelAbierto = !ahora && Opciones.ajuste(Barra.PANEL).visibilidad == Visibilidad.FIJA
-        estrecha = ahora
+        if (ahora != estrecha) {
+            estrecha = ahora
+            panelAbierto = panelInicial()
+        }
         justa = ancho < dp(ANCHO_DOBLE)
         val pila = Opciones.enPila(justa)
         if (pila != apiladas) {
             apiladas = pila
             if (distribucion.doble) colocar()
         }
-        mostrarPanel(panelAbierto)
+        colocarPanel()
     }
 
     /** Lo que ofrece el botón del divisor. */
@@ -613,26 +647,26 @@ class MainActivity : Activity() {
         colocar()
     }
 
-    /** El panel ocupa su sitio o, si no lo tiene siempre, se pone por encima de los archivos. */
-    private val panelEncima get() = estrecha || Opciones.ajuste(Barra.PANEL).visibilidad != Visibilidad.FIJA
+    /** Lo que se dejó en una ventana de este ancho o, si no, lo que digan las opciones. */
+    private fun panelInicial() =
+        Opciones.panelAbierto(estrecha) ?: (!estrecha && Opciones.ajuste(Barra.PANEL).visibilidad == Visibilidad.FIJA)
 
-    /** Aplica al panel lo que digan las opciones, y lo deja como se ve normalmente. */
-    private fun prepararPanel() {
-        asomoPanel.cerrar()
-        mostrarPanel(!panelEncima)
+    /** Se queda como se deje, al lado de los archivos, hasta que se vuelva a pulsar. */
+    fun alternarPanel() {
+        panelAbierto = !panelAbierto
+        Opciones.ponerPanelAbierto(estrecha, panelAbierto)
+        if (!panelAbierto) asomoPanel.cerrar()
+        colocarPanel()
     }
 
-    fun alternarPanel() = if (panelAbierto) cerrarPanel() else mostrarPanel(true)
-
-    private fun cerrarPanel() {
-        asomoPanel.cerrar()
-        mostrarPanel(false)
+    /** Mientras se arrastra algo, para poder soltarlo en otra carpeta; luego se esconde solo. */
+    fun asomarPanel() {
+        if (!panelAbierto) asomoPanel.abrir()
     }
 
     /** Las opciones, abiertas por el apartado de [ruta]. */
     fun abrirOpciones(vararg ruta: String) {
         opciones?.dismiss()
-        if (panelEncima && panelAbierto) cerrarPanel()
         opciones = PanelOpciones(this, piezas).apply {
             setOnDismissListener { if (opciones === this) opciones = null }
             abrir(ruta.toList())
@@ -653,28 +687,34 @@ class MainActivity : Activity() {
             .show()
     }
 
-    fun mostrarPanel(abierto: Boolean) {
-        panelAbierto = abierto
+    /** Abierto ocupa su propio sitio, junto a los archivos; si solo se asoma, se pone encima. */
+    private fun colocarPanel() {
         val ajuste = Opciones.ajuste(Barra.PANEL)
-        val derecha = ajuste.lado == Lado.DERECHA
-        val ancho = dp(ajuste.grosor()).coerceAtMost(maxOf(dp(ajuste.barra.anchos.first), centro.width * 4 / 5))
-        val conTirador = ajuste.visibilidad == Visibilidad.AL_PASAR
-        asomoPanel.alPasar = conTirador
-        panel.visibility = if (abierto) View.VISIBLE else View.GONE
+        val alPasar = ajuste.visibilidad == Visibilidad.AL_PASAR
+        val conTirador = alPasar && !panelAbierto
+        val grosor = dp(ajuste.grosor()).coerceAtMost(maxOf(dp(ajuste.grosores.first), (if (ajuste.lateral) centro.width else centro.height) / 2))
+        asomoPanel.alPasar = alPasar
+        panel.visibility = if (panelAbierto || asomoPanel.abierto) View.VISIBLE else View.GONE
+        panel.elevation = if (panelAbierto) 0f else dp(8).toFloat()
         tiradorPanel.visibility = if (conTirador) View.VISIBLE else View.GONE
-        // Si se ha asomado con el cursor, no hace falta oscurecer lo demás.
-        velo.visibility = if (abierto && panelEncima && !asomoPanel.abierto) View.VISIBLE else View.GONE
-        panel.elevation = if (panelEncima) dp(8).toFloat() else 0f
-        val borde = if (derecha) Gravity.RIGHT else Gravity.LEFT
-        panel.layoutParams = FrameLayout.LayoutParams(ancho, MATCH_PARENT, borde)
-        tiradorPanel.layoutParams = FrameLayout.LayoutParams(dp(Tirador.GROSOR), MATCH_PARENT, borde)
-        val margen = if (abierto && !panelEncima) ancho else if (conTirador) dp(Tirador.GROSOR) else 0
-        (cuerpos.layoutParams as FrameLayout.LayoutParams).setMargins(if (derecha) 0 else margen, 0, if (derecha) margen else 0, 0)
+        val borde = when (ajuste.lado) {
+            Lado.ARRIBA -> Gravity.TOP
+            Lado.ABAJO -> Gravity.BOTTOM
+            Lado.IZQUIERDA -> Gravity.LEFT
+            Lado.DERECHA -> Gravity.RIGHT
+        }
+        fun medidas(grueso: Int) =
+            if (ajuste.lateral) FrameLayout.LayoutParams(grueso, MATCH_PARENT, borde) else FrameLayout.LayoutParams(MATCH_PARENT, grueso, borde)
+        panel.layoutParams = medidas(grosor)
+        tiradorPanel.layoutParams = medidas(dp(Tirador.GROSOR))
+        val margen = if (panelAbierto) grosor else if (conTirador) dp(Tirador.GROSOR) else 0
+        fun en(lado: Lado) = if (ajuste.lado == lado) margen else 0
+        (cuerpos.layoutParams as FrameLayout.LayoutParams).setMargins(en(Lado.IZQUIERDA), en(Lado.ARRIBA), en(Lado.DERECHA), en(Lado.ABAJO))
         cuerpos.requestLayout()
         repartir()
     }
 
-    private fun nuevaPestana(destino: Elemento = primera(), enLaOtra: Boolean = false) =
+    private fun nuevaPestana(destino: Elemento = nueva(Opciones.pestanaNueva), enLaOtra: Boolean = false) =
         cambiar { abrir(pestanaEn(destino), enLaOtra) }
 
     private fun cerrarPestana(pestana: Pestana) {
@@ -801,10 +841,6 @@ class MainActivity : Activity() {
         if (enFoco(zona)) panel.rellenar(unidades, principal.carpeta)
     }
 
-    fun alNavegar() {
-        if (panelEncima && panelAbierto) cerrarPanel()
-    }
-
     /** Es el nombre de la ventana en la lista de aplicaciones recientes. */
     fun mostrarTitulo() {
         val nombre = principal.carpeta.nombre
@@ -915,7 +951,7 @@ class MainActivity : Activity() {
             AccionMenu.VER -> ({ ancla.post { menuVer(ancla) } })
             AccionMenu.ORDENAR -> ({ ancla.post { menuOrdenar(ancla) } })
             AccionMenu.PESTANA_NUEVA -> ({ nuevaPestana() })
-            AccionMenu.VENTANA_NUEVA -> ({ ventanaNueva(carpeta) })
+            AccionMenu.VENTANA_NUEVA -> ({ ventanaNueva() })
             AccionMenu.VISTA_DOBLE -> ::alternarVistaDoble
             AccionMenu.PANEL -> ({ alternarPanel() })
             AccionMenu.VISTA_PREVIA -> ({ alternarPanel(Barra.PREVIA) })
@@ -1238,7 +1274,7 @@ class MainActivity : Activity() {
         val escribiendo = zonas.values.flatMap(Zona::todas).firstOrNull { it.direccion.editando }
         when {
             escribiendo != null -> escribiendo.direccion.cerrar()
-            panelEncima && panelAbierto -> cerrarPanel()
+            asomoPanel.abierto && !panelAbierto -> asomoPanel.cerrar()
             lista.seleccion.cantidad > 0 -> quitarSeleccion()
             else -> zona.subir(siNoHay = { moveTaskToBack(true) })
         }
@@ -1267,7 +1303,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun ventanaNueva(destino: Elemento) = abrirVentana { putExtra(CARPETA, destino.id) }
+    private fun ventanaNueva(destino: Elemento = nueva(Opciones.ventanaNueva)) = abrirVentana { putExtra(CARPETA, destino.id) }
 
     /** También las que solo quedan en la lista de aplicaciones recientes. Las copias siguen en segundo plano. */
     private fun cerrarTodas() {
@@ -1341,7 +1377,7 @@ class MainActivity : Activity() {
             AccionTecla.PESTANA_ANTERIOR -> cambiar { actual.siguiente(-1) }
             AccionTecla.VISTA_DOBLE -> alternarVistaDoble()
             AccionTecla.OTRA_VISTA -> distribucion.otra?.let { enfocar(zonas.getValue(it)) } ?: return false
-            AccionTecla.VENTANA_NUEVA -> ventanaNueva(carpeta)
+            AccionTecla.VENTANA_NUEVA -> ventanaNueva()
             AccionTecla.CERRAR_VENTANAS -> cerrarTodas()
             AccionTecla.PANEL -> alternarPanel()
             AccionTecla.VISTA_PREVIA -> alternarPanel(Barra.PREVIA)
@@ -1449,7 +1485,6 @@ class MainActivity : Activity() {
                 // Todas las vistas reciben el final; se libera cuando ya lo han hecho todas.
                 panel.post {
                     if (Arrastre.actual === arrastre) Arrastre.actual = null
-                    if (panelEncima && panelAbierto) cerrarPanel()
                 }
             }
         }
@@ -1771,6 +1806,10 @@ class MainActivity : Activity() {
 
         /** El número de la última ventana en la que se ha estado. */
         private var ultimaActiva = 0
+
+        /** La tarea que se ha traído al frente al pulsar el icono. */
+        private var traida: Int? = null
+        private var pestanaPendiente = false
         private var cerrandoTodas = false
 
         // Varios hilos: una lectura lenta de la nube no debe parar las demás ventanas.
@@ -1785,6 +1824,10 @@ class MainActivity : Activity() {
         fun ajustar(nuevo: Ajuste) {
             val antes = Opciones.ajuste(nuevo.barra)
             Opciones.ajustar(nuevo)
+            if (nuevo.barra == Barra.PANEL && antes.visibilidad != nuevo.visibilidad) {
+                Opciones.olvidarPanel()
+                abiertas.forEach { it.panelAbierto = it.panelInicial() }
+            }
             val otraLetra = antes.letra != nuevo.letra || antes.fuente != nuevo.fuente
             abiertas.forEach { if (otraLetra) it.rehacer() else it.aplicarInterfaz(nuevo.barra) }
         }

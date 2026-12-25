@@ -1,8 +1,6 @@
 package app.explorador
 
-import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.GridView
@@ -22,7 +20,7 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         val v = abrir()
         val interfaz = PaginaInterfaz.TITULO
         val rutas = listOf(
-            emptyList(), listOf(interfaz), listOf("Menú contextual"), listOf("Al abrir la aplicación"), listOf("Cuentas y servicios"),
+            emptyList(), listOf(interfaz), listOf("Menú contextual"), listOf("Al abrir la aplicación"), listOf("Cuentas y servicios"), listOf(PaginaVentanas.TITULO),
             listOf("Tema"), listOf("Pruebas"), listOf("Controles"), listOf("Controles", "Atajos de teclado"),
             listOf(interfaz, Barra.PANEL.titulo, Partes.FAVORITOS), listOf(interfaz, Barra.LISTA.titulo, "Fuente"),
         ) + Barra.entries.map { listOf(interfaz, it.titulo) } + TipoMenu.entries.map { listOf("Menú contextual", it.titulo) }
@@ -112,7 +110,7 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         esperar("sin la página") { enPrincipal { !pagina(v).isShown && lista(v).isShown } }
     }
 
-    @Test fun unaUnidadSeExploraDentroDeLaPaginaDeInicio() {
+    @Test fun alEntrarEnUnaCarpetaDeLaUnidadSeDejaLaPaginaDeInicio() {
         enPrincipal {
             Opciones.arranque = Arranque.INICIO
             Opciones.altoUnidades = 560
@@ -121,39 +119,59 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         }
         abrirDesdeIcono()
         val v = ventanaEn("Inicio")
-        fun unidad() = pagina(v).buscar { it.contentDescription == "Unidad abierta: Interno" }!!
-        fun archivos() = unidad().buscar { it.contentDescription == "Lista de archivos" } as GridView
-        fun hay(nombre: String) = esperar("$nombre en la unidad") {
-            enPrincipal { archivos().buscar { it.contentDescription == nombre && it.width > 0 } } != null
-        }
-        fun punto(nombre: String) = centro(enPrincipal { archivos().buscar { it.contentDescription == nombre }!! })
-        fun entrar(nombre: String) {
-            hay(nombre)
-            SystemClock.sleep(600)
-            val sitio = punto(nombre)
-            repeat(2) { clic(sitio, MotionEvent.BUTTON_PRIMARY) }
-        }
-        entrar("Download")
-        entrar("ci-origen")
-        hay("a.txt")
-        capturar("inicio-unidad")
-        enPrincipal {
-            assertEquals("Sigue en la página de inicio", "Inicio", v.title.toString())
-            assertTrue(pagina(v).isShown)
-        }
-        // Al rehacer la ventana, sigue donde estaba.
-        enPrincipal { MainActivity.ajustar(Opciones.ajuste(Barra.LISTA).copy(letra = 18)) }
-        SystemClock.sleep(1500)
-        hay("a.txt")
-        // Las órdenes actúan sobre lo elegido dentro de la unidad.
-        clic(punto("a.txt"), MotionEvent.BUTTON_PRIMARY)
+        fun archivos() = pagina(v).buscar { it.contentDescription == "Unidad abierta: Interno" }!!
+            .buscar { it.contentDescription == "Lista de archivos" } as GridView
+        fun descargas() = enPrincipal { archivos().buscar { it.contentDescription == "Download" && it.width > 0 } }
+        esperar("Download en la unidad") { descargas() != null }
         SystemClock.sleep(600)
-        listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { teclaDe(it, KeyEvent.KEYCODE_FORWARD_DEL) }
-        esperar("a.txt en la papelera") { !File(origen, "a.txt").exists() }
+        capturar("inicio-unidad")
+        // Las órdenes actúan sobre lo elegido dentro de la unidad.
+        clic(centro(descargas()!!), MotionEvent.BUTTON_PRIMARY)
+        esperar("Download elegida") { enPrincipal { (archivos().adapter as ListaArchivos).seleccion.elementos.map { it.nombre } } == listOf("Download") }
+        assertTrue("La barra de estado lo dice", seLee("1 de "))
         SystemClock.sleep(1000)
-        automatizacion.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-        hay("ci-destino")
-        enPrincipal { assertEquals("Inicio", v.title.toString()) }
+        val sitio = centro(descargas()!!)
+        repeat(2) { clic(sitio, MotionEvent.BUTTON_PRIMARY) }
+        esperar("la carpeta en lugar de la página") { enPrincipal { v.title.toString() == "Download" && !pagina(v).isShown && listaPrincipal(v).count > 0 } }
+        SystemClock.sleep(800)
+        // «Atrás» vuelve a la página de inicio.
+        clic(centro(enPrincipal { v.window.decorView.buscar { it.contentDescription == "Atrás" && it.isShown }!! }), MotionEvent.BUTTON_PRIMARY)
+        esperar("de nuevo la página") { enPrincipal { v.title.toString() == "Inicio" && pagina(v).isShown } && descargas() != null }
+    }
+
+    @Test fun elPanelSeQuedaAbiertoEnElLadoElegido() {
+        val v = abrir()
+        for (lado in Lado.entries) {
+            enPrincipal { MainActivity.ajustar(Ajuste(Barra.PANEL, lado)) }
+            SystemClock.sleep(900)
+            capturar("panel-${lado.name.lowercase()}")
+            enPrincipal {
+                val (x, y) = IntArray(2).also(panel(v)::getLocationInWindow).let { it[0] to it[1] }
+                val (listaX, listaY) = IntArray(2).also(lista(v)::getLocationInWindow).let { it[0] to it[1] }
+                val bien = when (lado) {
+                    Lado.ARRIBA -> y + panel(v).height <= listaY
+                    Lado.ABAJO -> y >= listaY + lista(v).height
+                    Lado.IZQUIERDA -> x + panel(v).width <= listaX
+                    Lado.DERECHA -> x >= listaX + lista(v).width
+                }
+                assertTrue("$lado: panel en $x,$y; lista en $listaX,$listaY", bien && panel(v).isShown && lista(v).height > 100)
+                comprobarTextos(panel(v), "panel $lado")
+            }
+        }
+        // Oculto de fábrica, se abre con el botón y sigue abierto al navegar por él.
+        enPrincipal { MainActivity.ajustar(Ajuste(Barra.PANEL, Lado.ARRIBA, visibilidad = Visibilidad.OCULTA)) }
+        SystemClock.sleep(900)
+        assertFalse(enPrincipal { panel(v).isShown })
+        val boton = centro(enPrincipal { v.window.decorView.buscar { it is android.widget.ImageButton && it.contentDescription == "Panel de navegación" }!! })
+        clic(boton, MotionEvent.BUTTON_PRIMARY)
+        esperar("abierto") { enPrincipal { panel(v).isShown } }
+        SystemClock.sleep(600)
+        clic(centro(entrada(v, "Descargas")), MotionEvent.BUTTON_PRIMARY)
+        esperar("en Descargas") { enPrincipal { v.title.toString() } != "ci-origen" }
+        SystemClock.sleep(1500)
+        assertTrue("Sigue abierto", enPrincipal { panel(v).isShown })
+        clic(boton, MotionEvent.BUTTON_PRIMARY)
+        esperar("cerrado") { enPrincipal { !panel(v).isShown } }
     }
 
     @Test fun seEligeUnaFuenteDelSistema() {
@@ -221,6 +239,7 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
     }
 
     private fun lista(v: MainActivity) = v.window.decorView.buscar { it.contentDescription == "Lista de archivos" } as GridView
+    private fun listaPrincipal(v: MainActivity) = v.window.decorView.buscar { it.contentDescription == "Lista de archivos" && it.isShown } as GridView
     private fun panel(v: MainActivity) = v.window.decorView.buscar { it.contentDescription == "Panel de navegación" && it is PanelNavegacion }!!
     private fun pagina(v: MainActivity) = v.window.decorView.buscar { it is PaginaInicio }!!
     private fun entrada(v: MainActivity, nombre: String) = enPrincipal { panel(v).buscar { it.contentDescription == nombre }!! }
