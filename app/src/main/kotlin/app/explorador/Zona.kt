@@ -488,6 +488,7 @@ class Zona(
         MainActivity.lector.execute {
             val resultado = runCatching { leer(unidad, pedida, comoOrdenar, conOcultos) }
             ventana.runOnUiThread {
+                Cronometro.marcar("archivos leídos")
                 if (ventana.isDestroyed || turno != lectura || leida !== pestana || pedida != leida.carpeta) return@runOnUiThread
                 resultado.onSuccess {
                     leida.carpeta = it.carpeta

@@ -22,7 +22,7 @@ medir() {
   contenido=$(sed -n 's/.*: \([0-9]*\) ms: contenido.*/\1/p' /tmp/marcas.txt | tail -n +2 | mediana)
   echo "== $nombre: primer fotograma $fotograma ms, archivos a la vista $contenido ms"
   echo "::notice title=$nombre::primer fotograma $fotograma ms, archivos a la vista $contenido ms"
-  sed -n 's/.*: \([0-9]* ms: .*\)/\1/p' /tmp/marcas.txt | tail -8
+  sed -n 's/.*: \([0-9]* ms: .*\)/\1/p' /tmp/marcas.txt | tail -11
   grep AndroidRuntime /tmp/marcas.txt | head -20
 }
 

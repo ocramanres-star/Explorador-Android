@@ -208,6 +208,7 @@ class MainActivity : Activity() {
         Cronometro.marcar("barras y paneles")
         sincronizar()
         Cronometro.marcar("vistas")
+        Cronometro.marcarAlDibujar(raiz)
         mostrarTareas()
     }
 
@@ -297,6 +298,7 @@ class MainActivity : Activity() {
         // Al crear la ventana ya se ha empezado a leer todo.
         if (recienCreada) zonas.values.forEach(Zona::vigilar) else refrescar()
         recienCreada = false
+        Cronometro.marcar("onResume")
     }
 
     override fun onStop() {
