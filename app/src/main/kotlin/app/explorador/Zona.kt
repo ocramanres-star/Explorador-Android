@@ -2,6 +2,7 @@ package app.explorador
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Rect
 import android.os.Environment
 import android.text.format.Formatter
 import android.view.DragEvent
@@ -21,9 +22,9 @@ import java.io.IOException
 
 /** Una parte de la ventana que avisa en cuanto se toca, antes de que el toque haga nada. */
 @SuppressLint("ViewConstructor")
-class Marco(contexto: Context, private val alTocar: () -> Unit) : LinearLayout(contexto) {
+class Marco(contexto: Context, private val alTocar: (MotionEvent) -> Unit) : LinearLayout(contexto) {
     override fun dispatchTouchEvent(evento: MotionEvent): Boolean {
-        if (evento.actionMasked == MotionEvent.ACTION_DOWN) alTocar()
+        if (evento.actionMasked == MotionEvent.ACTION_DOWN) alTocar(evento)
         return super.dispatchTouchEvent(evento)
     }
 }
@@ -31,8 +32,17 @@ class Marco(contexto: Context, private val alTocar: () -> Unit) : LinearLayout(c
 /**
  * Una de las vistas de la ventana: sus pestañas, su barra de direcciones, su lista y su barra de estado.
  * Son tres piezas ([cabeza], [cuerpo] y [pie]) para que la ventana las coloque donde corresponda.
+ *
+ * Una unidad abierta en la página de inicio es otra zona, dentro de su [madre]: solo tiene [cuerpo], con la
+ * barra de direcciones y la lista, y es la propia [raiz] a la que vuelve si su carpeta desaparece.
  */
-class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: Piezas) {
+class Zona(
+    private val ventana: MainActivity,
+    val grupo: Grupo,
+    private val piezasNormales: Piezas,
+    val madre: Zona? = null,
+    private val raiz: Elemento = MainActivity.interna,
+) {
     // Cada elemento lleva su letra.
     private val piezas = piezasNormales.para(Barra.LISTA)
     private val piezasNavegacion = piezas.para(Barra.DIRECCIONES)
@@ -40,9 +50,16 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
     private val tema = piezas.tema
     private val dp = piezas::dp
 
-    val cabeza = Marco(ventana) { ventana.enfocar(this) }.apply { orientation = LinearLayout.VERTICAL }
-    val cuerpo = Marco(ventana) { ventana.enfocar(this) }
-    val pie = Marco(ventana) { ventana.enfocar(this) }.apply { orientation = LinearLayout.VERTICAL }
+    /** Las unidades abiertas en la página de inicio, por su raíz. */
+    private val interiores = LinkedHashMap<String, Zona>()
+    private var enfocada: Zona? = null
+
+    /** Aquella sobre la que actúan las órdenes: esta o, en la página de inicio, la unidad que se haya tocado. */
+    val activa: Zona get() = enfocada?.takeIf { enInicio && it.cuerpo.isAttachedToWindow } ?: this
+
+    val cabeza = Marco(ventana) { ventana.enfocar(activa) }.apply { orientation = LinearLayout.VERTICAL }
+    val cuerpo: Marco = Marco(ventana) { ventana.enfocar(tocada(it)) }
+    val pie = Marco(ventana) { ventana.enfocar(activa) }.apply { orientation = LinearLayout.VERTICAL }
 
     /** Lo que hay en pantalla; puede no ser todavía la pestaña activa. */
     private var mostrada: Pestana? = null
@@ -84,7 +101,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
         contentDescription = "Lista de archivos"
         setOnDragListener { vista, evento ->
             if (ArrastrePestana.actual != null) {
-                ventana.recibirPestana(evento, this@Zona) { alpha = if (it) 0.6f else 1f }
+                ventana.recibirPestana(evento, madre ?: this@Zona) { alpha = if (it) 0.6f else 1f }
             } else {
                 ventana.recibir(evento, this@Zona, vista, { destinoEn(evento) }) { destino ->
                     lista.destino = destino.takeIf { it != carpeta }
@@ -97,7 +114,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
         setPadding(dp(16), dp(48), dp(16), 0)
         visibility = View.GONE
     }
-    private val inicio = PaginaInicio(ventana, piezas.para(Barra.INICIO), ventana.entradas, ventana.gestosRecientes, MainActivity.lector) {
+    private val inicio = PaginaInicio(ventana, piezas.para(Barra.INICIO), ventana.entradas, ventana.gestosRecientes, MainActivity.lector, ::interior) {
         ventana.abrirOpciones(PaginaInterfaz.TITULO, Barra.INICIO.titulo)
     }.apply { visibility = View.GONE }
     private val marcoLista = FrameLayout(ventana).apply {
@@ -154,7 +171,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
     }
     private val estado = piezasEstado.texto(tamano = piezasEstado.tema.tamanoSecundario)
     private val textoLibres = piezasEstado.texto(tamano = piezasEstado.tema.tamanoSecundario, color = tema.textoSecundario)
-    private val quitar = piezasEstado.boton("Quitar selección") { quitarSeleccion() }.apply { textSize = piezasEstado.tema.tamanoSecundario }
+    private val quitar = piezasEstado.boton("Quitar selección") { activa.quitarSeleccion() }.apply { textSize = piezasEstado.tema.tamanoSecundario }
     private val barraEstado = LinearLayout(ventana).apply {
         setBackgroundColor(tema.fondoPanel)
         contentDescription = "Barra de estado"
@@ -166,8 +183,10 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
     }
 
     /** Las barras de esta vista, de fuera hacia dentro. */
-    val cajones = linkedMapOf(
-        Barra.PESTANAS to barraPestanas, Barra.DIRECCIONES to navegacion, Barra.ESTADO to barraEstado,
+    val cajones = (
+        if (madre != null) emptyMap() else linkedMapOf(
+            Barra.PESTANAS to barraPestanas, Barra.DIRECCIONES to navegacion, Barra.ESTADO to barraEstado,
+        )
     ).mapValues { (barra, vista) -> Cajon(ventana, piezas, barra, vista) }
 
     /** Las medidas con las que está montada cada barra. */
@@ -184,6 +203,8 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
 
     /** Pone cada barra en el borde elegido en las opciones. */
     fun colocarBarras() {
+        interiores.values.forEach(Zona::colocarBarras)
+        if (madre != null) return colocarInterior()
         (cajones.values + lineaFoco + contenido).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         fun en(lado: Lado) = cajones.values.filter { Opciones.ajuste(it.barra).lado == lado }
         fun poner(donde: LinearLayout, cajon: Cajon) {
@@ -203,6 +224,16 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
         medirBarras()
     }
 
+    private fun colocarInterior() {
+        if (contenido.parent == null) {
+            cuerpo.orientation = LinearLayout.VERTICAL
+            cuerpo.addView(navegacion, MATCH_PARENT, WRAP_CONTENT)
+            cuerpo.addView(contenido, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            botonPanel.visibility = View.GONE
+        }
+        medirBarras()
+    }
+
     /** En dp. Entre todas las de los lados siempre dejan sitio para los archivos. */
     private fun grosor(ajuste: Ajuste): Int {
         val ancho = (cuerpo.width / ventana.resources.displayMetrics.density).toInt()
@@ -212,6 +243,13 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
 
     /** Da a cada barra su tamaño, y la vuelve a montar si ha cambiado. */
     fun medirBarras() {
+        if (madre != null) {
+            // Aquí la barra de direcciones va siempre arriba y a la vista.
+            val ajuste = Opciones.ajuste(Barra.DIRECCIONES).copy(lado = Lado.ARRIBA)
+            val grosor = grosor(ajuste)
+            if (montadas.put(ajuste.barra, ajuste to grosor) != ajuste to grosor) montarNavegacion(ajuste, grosor)
+            return
+        }
         cajones.forEach { (barra, cajon) ->
             val ajuste = Opciones.ajuste(barra)
             val grosor = grosor(ajuste)
@@ -274,7 +312,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
     }
 
     private fun ajustarBotones() {
-        val cabe = Opciones.ajuste(Barra.DIRECCIONES).lateral || navegacion.width >= dp(460)
+        val cabe = madre == null && Opciones.ajuste(Barra.DIRECCIONES).lateral || navegacion.width >= dp(460)
         botonActualizar.visibility = if (cabe) View.VISIBLE else View.GONE
     }
 
@@ -301,6 +339,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
     }
 
     fun mostrarPestanas() {
+        if (madre != null) return
         val ajuste = Opciones.ajuste(Barra.PESTANAS)
         val icono = ajuste.iconos
         // Como en Windows, se estrechan cuando son muchas, hasta un mínimo que todavía se lee.
@@ -310,7 +349,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
     }
 
     fun editarDireccion() {
-        cajones.getValue(Barra.DIRECCIONES).asomar()
+        cajones[Barra.DIRECCIONES]?.asomar()
         direccion.editar()
     }
 
@@ -320,6 +359,10 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
     fun mostrarActiva() {
         if (mostrada !== grupo.activa) {
             guardar()
+            interiores.values.forEach(Zona::dejarDeVigilar)
+            interiores.clear()
+            enfocada = null
+            inicio.olvidarUnidades()
             mostrada = grupo.activa
             porVer = emptySet()
             porRecuperar = true
@@ -336,6 +379,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
 
     /** Apunta lo elegido y por dónde va la lista, para cuando se vuelva a esta pestaña. */
     fun guardar() {
+        interiores.values.forEach(Zona::guardar)
         val actual = mostrada ?: return
         if (porRecuperar) return
         actual.elegidos = lista.seleccion.elementos.map { it.id }.toSet()
@@ -430,7 +474,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
     fun refrescar() {
         val leida = pestana
         val unidades = ventana.unidades
-        if (Unidades.de(unidades, leida.carpeta.id) == null) leida.carpeta = MainActivity.interna
+        if (Unidades.de(unidades, leida.carpeta.id) == null) leida.carpeta = raiz
         botonAtras.isEnabled = leida.historial.atras.isNotEmpty()
         botonAdelante.isEnabled = leida.historial.adelante.isNotEmpty()
         val pedida = leida.carpeta
@@ -439,6 +483,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
         val turno = ++lectura
         val sePuede = mostrarAviso(unidad)
         ponerContenido()
+        interiores.values.forEach { if (enInicio) it.refrescar() else it.dejarDeVigilar() }
         if (!sePuede || enInicio) {
             if (enInicio) inicio.mostrar(unidades)
             mostrarRuta(listOf(unidad.raiz))
@@ -547,6 +592,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
 
     fun megaHaCambiado(archivos: Boolean) {
         refrescarInicio()
+        if (enInicio) interiores.values.forEach { it.megaHaCambiado(archivos) }
         if (!Mega.unidad.contiene(carpeta.id)) return
         if (archivos || Mega.estado !is Mega.Estado.Conectada) return refrescar()
         libres = Mega.unidad.libre(carpeta)
@@ -554,9 +600,11 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
     }
 
     private fun mostrarEstado() {
+        if (madre != null) return madre.mostrarEstado()
+        val (lista, libres) = activa.lista to activa.libres
         val elegidos = lista.seleccion.elementos
         val tamano = elegidos.sumOf { it.tamano }
-        estado.text = if (enInicio) "" else if (elegidos.isEmpty()) {
+        estado.text = if (activa.enInicio) "" else if (elegidos.isEmpty()) {
             Operaciones.contar(lista.count)
         } else {
             "${elegidos.size} de ${lista.count}" +
@@ -584,11 +632,51 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
 
     fun recientesHanCambiado() = if (enRecientes) refrescar() else refrescarInicio()
 
-    fun dejarDeVigilar() = vigilante.vigilar(null)
+    fun dejarDeVigilar() {
+        vigilante.vigilar(null)
+        interiores.values.forEach(Zona::dejarDeVigilar)
+    }
+
+    // ---- Unidades abiertas en la página de inicio ----
+
+    /** Esta zona y las que tiene dentro. */
+    val todas get() = listOf(this) + interiores.values
+
+    /** La de esa unidad, por donde se quedó la última vez que se vio en esta pestaña. */
+    private fun interior(unidad: Unidad): Zona = interiores.getOrPut(unidad.raiz.id) {
+        val suyo = pestana.interiores.getOrPut(unidad.raiz.id) {
+            Grupo(listOf(Pestana(unidad.raiz, vista = Opciones.vista, orden = Opciones.orden)))
+        }
+        Zona(ventana, suyo, piezasNormales, this, unidad.raiz).apply {
+            vistaLista.isNestedScrollingEnabled = true
+            mostrarActiva()
+        }
+    }
+
+    /** Lleva las órdenes a esta zona o a una de las que tiene dentro. */
+    fun activar(zona: Zona) {
+        if (activa === zona) return
+        enfocada = zona.takeIf { it !== this }
+        mostrarEstado()
+    }
+
+    /** Fuera de la página de inicio, como en las barras, se sigue con la que estuviera activa. */
+    private fun tocada(evento: MotionEvent): Zona {
+        fun dentro(vista: View): Boolean {
+            if (!vista.isShown) return false
+            val sitio = Rect(0, 0, vista.width, vista.height)
+            cuerpo.offsetDescendantRectToMyCoords(vista, sitio)
+            return sitio.contains(evento.x.toInt(), evento.y.toInt())
+        }
+        if (!enInicio || !dentro(inicio)) return activa
+        return interiores.values.firstOrNull { it.cuerpo.isAttachedToWindow && dentro(it.cuerpo) } ?: this
+    }
 
     // ---- Navegación ----
 
     fun ir(destino: Elemento) {
+        // Lo que no es una carpeta no cabe dentro de la página de inicio.
+        if (madre != null && Unidades.de(ventana.unidades, destino.id) is UnidadVirtual) return madre.ir(destino)
         ventana.alNavegar()
         if (destino == carpeta) return
         pestana.historial.salirDe(carpeta)
@@ -616,6 +704,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
 
     private fun cambiarA(destino: Elemento) {
         pestana.carpeta = destino
+        enfocada = null
         lista.seleccion.vaciar()
         porVer = emptySet()
         porRecuperar = false

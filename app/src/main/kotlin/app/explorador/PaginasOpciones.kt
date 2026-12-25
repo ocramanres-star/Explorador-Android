@@ -54,8 +54,8 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
             }
         }
         medida("Tamaño de la letra", Ajuste.LETRAS, ajuste.letra, alSoltar = true) { cambiar(ajuste.copy(letra = it)) }
-        titulo("Fuente")
-        elegir(Fuente.entries, ajuste.fuente, 2, { it.titulo }, { tema.copy(fuente = it.familia).tipografia }) { cambiar(ajuste.copy(fuente = it)) }
+        enlace("Fuente", ajuste.fuente.nombre) { PaginaFuente(panel, barra) }
+        if (barra == Barra.INICIO && Partes.UNIDAD in ajuste.visibles) unidadesAbiertas()
         if (barra == Barra.RECIENTES) historial()
         barra.grupos.forEach { grupo ->
             titulo(if (barra.grupos.size == 1) "Elementos y su orden" else grupo.titulo)
@@ -65,6 +65,25 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
                 mover = { parte, i -> cambiar(ajuste.moverVisible(parte, i)) },
                 quitar = { cambiar(ajuste.quitar(it)) }, poner = { cambiar(ajuste.poner(it)) },
             )
+        }
+    }
+
+    private fun unidadesAbiertas() {
+        titulo("Unidades abiertas en la página")
+        explicacion("Cada una se explora ahí mismo, sin salir de la página de inicio.")
+        val puestas = Opciones.unidadesInicio
+        val otras = ventana.almacenamientos().map { Favorito(it.raiz.id, it.nombre) }.filter { unidad -> puestas.none { it.id == unidad.id } }
+        fun poner(nuevas: List<Favorito>) {
+            Opciones.unidadesInicio = nuevas
+            MainActivity.refrescarInicio()
+        }
+        conjunto(
+            puestas, otras, { it.nombre }, { true },
+            mover = { unidad, i -> poner(puestas.conEn(unidad, i)) }, quitar = { poner(puestas - it) }, poner = { poner(puestas + it) },
+        )
+        medida("Alto de cada una", 200..1000, Opciones.altoUnidades, alSoltar = true) {
+            Opciones.altoUnidades = it
+            MainActivity.refrescarInicio()
         }
     }
 
@@ -89,6 +108,29 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
         Barra.RECIENTES -> "Este panel se muestra y se oculta con el botón «Historial de recientes» de la barra de herramientas o con ${atajo(AccionTecla.RECIENTES)}."
         Barra.PANEL -> "Se abre con el botón ☰ de la barra de direcciones. Las opciones están también en el menú de un hueco de la carpeta: botón derecho o dos dedos."
         else -> "Para volver a verla, cambia aquí esta opción."
+    }
+}
+
+/** Las fuentes de Android y las que tenga instaladas la tablet, cada una escrita con su letra. */
+class PaginaFuente(panel: PanelOpciones, private val barra: Barra) : Pagina(panel, "Fuente") {
+    override val restablecer = { elegida(Fuente.NORMAL) }
+
+    private fun elegida(fuente: Fuente) = MainActivity.ajustar(Opciones.ajuste(barra).copy(fuente = fuente))
+
+    override fun rellenar() {
+        val actual = Opciones.ajuste(barra).fuente
+        titulo("Estilos de Android")
+        elegir(Fuente.DE_ANDROID, actual, 2, { it.nombre }, Fuentes::tipografia, ::elegida)
+        titulo("Instaladas en el sistema")
+        val sistema = Fuentes.sistema
+        if (sistema == null) {
+            explicacion("Buscando…")
+            Fuentes.buscar { volverARellenar() }
+            return
+        }
+        elegir(sistema, actual, 1, { it.nombre }, Fuentes::tipografia, ::elegida)
+        if (sistema.isEmpty()) explicacion("El sistema no deja ver ninguna más.")
+        explicacion("Android solo enseña a las aplicaciones las fuentes del sistema. Las descargadas de una tienda, como la de Samsung, pueden no aparecer aquí.")
     }
 }
 
@@ -168,7 +210,7 @@ class PaginaArranque(panel: PanelOpciones) : Pagina(panel, "Al abrir la aplicaci
             }
             Arranque.ALMACENAMIENTO -> {
                 titulo("Almacenamiento")
-                val unidades = ventana.unidades.filter { it is UnidadLocal || it is UnidadNube && Mega.estado !is Mega.Estado.Desconectada }
+                val unidades = ventana.almacenamientos()
                 val elegido = Opciones.almacen ?: MainActivity.interna.id
                 elegir(unidades, unidades.firstOrNull { it.raiz.id == elegido }, 1, { it?.nombre.orEmpty() }) { Opciones.almacen = it?.raiz?.id }
                 explicacion("También es lo que se abre en cada pestaña nueva. Si no está disponible, se abre la página de inicio.")

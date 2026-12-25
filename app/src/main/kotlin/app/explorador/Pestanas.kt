@@ -19,6 +19,9 @@ class Pestana(
     var elegidos: Set<String> = emptySet()
     var primera = 0
 
+    /** Las unidades abiertas en la página de inicio, por su raíz: cada una con su carpeta y su historial. */
+    val interiores = HashMap<String, Grupo>()
+
     /** El historial tiene su propio orden: lo último abierto, primero. */
     var ordenRecientes = Orden(Criterio.FECHA, descendente = true)
 

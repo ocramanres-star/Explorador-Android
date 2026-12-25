@@ -85,7 +85,12 @@ class MainActivity : Activity() {
         private set
     private lateinit var distribucion: Distribucion
     private val zonas = LinkedHashMap<Grupo, Zona>()
-    private val zona get() = zonas.getValue(distribucion.actual)
+
+    /** La vista en la que se está trabajando. */
+    private val principal get() = zonas.getValue(distribucion.actual)
+
+    /** Donde actúan las órdenes: la vista o, en la página de inicio, la unidad abierta que se haya tocado. */
+    private val zona get() = principal.activa
 
     /** Parte del ancho, o del alto, que ocupa la primera vista. */
     private var reparto = 0.5f
@@ -377,7 +382,7 @@ class MainActivity : Activity() {
         when (barra) {
             Barra.COMANDOS -> colocarComandos()
             Barra.PANEL -> {
-                panel.rellenar(unidades, carpeta)
+                panel.rellenar(unidades, principal.carpeta)
                 prepararPanel()
             }
             Barra.PREVIA, Barra.RECIENTES -> {
@@ -486,14 +491,17 @@ class MainActivity : Activity() {
 
     /** La vista que se toca pasa a ser la activa. No se vuelve a montar nada: el toque sigue en marcha. */
     fun enfocar(zona: Zona) {
-        if (enFoco(zona) || zonas[zona.grupo] !== zona) return
-        distribucion.enfocar(zona.grupo)
+        val vista = zona.madre ?: zona
+        if (zonas[vista.grupo] !== vista) return
+        vista.activar(zona)
+        if (enFoco(vista)) return
+        distribucion.enfocar(vista.grupo)
         alCambiarFoco()
     }
 
     private fun alCambiarFoco() {
         zonas.values.forEach(Zona::mostrarPestanas)
-        panel.rellenar(unidades, carpeta)
+        panel.rellenar(unidades, principal.carpeta)
         actualizarComandos()
         mostrarTitulo()
     }
@@ -769,6 +777,9 @@ class MainActivity : Activity() {
 
     // ---- Avisos de las vistas ----
 
+    /** Los que se pueden explorar ahora. MEGA, solo si está añadido. */
+    fun almacenamientos() = unidades.filter { it is UnidadLocal || it is UnidadNube && Mega.estado !is Mega.Estado.Desconectada }
+
     private fun leerUnidades() {
         val locales = Unidades.locales(this)
         unidades = locales + UnidadInicio + UnidadRecientes + UnidadPapelera(locales) + Mega.unidad
@@ -776,18 +787,18 @@ class MainActivity : Activity() {
 
     private fun refrescar() {
         leerUnidades()
-        panel.rellenar(unidades, carpeta)
+        panel.rellenar(unidades, principal.carpeta)
         zonas.values.forEach(Zona::refrescar)
     }
 
     private fun megaHaCambiado(archivos: Boolean) {
-        panel.rellenar(unidades, carpeta)
+        panel.rellenar(unidades, principal.carpeta)
         zonas.values.forEach { it.megaHaCambiado(archivos) }
         if (!archivos) opciones?.alCambiarFuera()
     }
 
     fun alCambiarCarpeta(zona: Zona) {
-        if (enFoco(zona)) panel.rellenar(unidades, carpeta)
+        if (enFoco(zona)) panel.rellenar(unidades, principal.carpeta)
     }
 
     fun alNavegar() {
@@ -796,7 +807,7 @@ class MainActivity : Activity() {
 
     /** Es el nombre de la ventana en la lista de aplicaciones recientes. */
     fun mostrarTitulo() {
-        val nombre = carpeta.nombre
+        val nombre = principal.carpeta.nombre
         if (title == nombre) return
         title = nombre
         setTaskDescription(ActivityManager.TaskDescription.Builder().setLabel(nombre).build())
@@ -822,7 +833,7 @@ class MainActivity : Activity() {
         }
         marca(this, "Extensiones de los archivos", Opciones.extensiones) {
             Opciones.extensiones = it
-            abiertas.forEach { ventana -> ventana.zonas.values.forEach { zona -> zona.lista.extensiones = it } }
+            abiertas.forEach { ventana -> ventana.zonas.values.flatMap(Zona::todas).forEach { zona -> zona.lista.extensiones = it } }
         }
         marca(this, "Elementos ocultos", Opciones.ocultos) {
             Opciones.ocultos = it
@@ -1009,8 +1020,8 @@ class MainActivity : Activity() {
             val padre = runCatching { unidad.padre(real) }.getOrNull()
             runOnUiThread {
                 if (isDestroyed || padre == null) return@runOnUiThread
-                zona.ir(padre)
-                zona.verDespues(setOf(real.id))
+                principal.ir(padre)
+                principal.verDespues(setOf(real.id))
             }
         }
     }
@@ -1220,11 +1231,11 @@ class MainActivity : Activity() {
 
     // ---- Navegación y ventanas ----
 
-    private fun ir(destino: Elemento) = zona.ir(destino)
+    private fun ir(destino: Elemento) = principal.ir(destino)
 
     /** El Atrás de Android cierra lo que esté encima o sube un nivel; en la raíz de la unidad, sale sin cerrar la ventana. */
     private fun gestoAtras() {
-        val escribiendo = zonas.values.firstOrNull { it.direccion.editando }
+        val escribiendo = zonas.values.flatMap(Zona::todas).firstOrNull { it.direccion.editando }
         when {
             escribiendo != null -> escribiendo.direccion.cerrar()
             panelEncima && panelAbierto -> cerrarPanel()
@@ -1252,7 +1263,7 @@ class MainActivity : Activity() {
             zona.enRecientes && !archivo.esCarpeta -> abrirReciente(archivo)
             esPapelera(archivo) && archivo != UnidadPapelera.RAIZ -> avisar("Restáuralo para poder abrirlo")
             !archivo.esCarpeta -> Unidades.de(unidades, archivo.id)?.let { apertura.abrir(archivo, it) }
-            else -> ir(archivo)
+            else -> zona.ir(archivo)
         }
     }
 
@@ -1285,7 +1296,7 @@ class MainActivity : Activity() {
             Pruebas.anotar("tecla durante el arrastre: $Teclas (ventana $numero)")
         }
         // Mientras se escribe la dirección, Supr, Ctrl+Z y demás son del texto.
-        if (evento.action == KeyEvent.ACTION_DOWN && zonas.values.none { it.direccion.editando }) {
+        if (evento.action == KeyEvent.ACTION_DOWN && zonas.values.flatMap(Zona::todas).none { it.direccion.editando }) {
             val atajo = Atajo(evento.keyCode, evento.isCtrlPressed, evento.isAltPressed, evento.isShiftPressed)
             if (Opciones.atajos.accion(atajo)?.let(::ejecutar) == true) return true
         }
@@ -1325,7 +1336,7 @@ class MainActivity : Activity() {
             AccionTecla.TODO -> seleccionarTodo()
             AccionTecla.QUITAR_SELECCION -> if (elegidos.isEmpty()) return false else quitarSeleccion()
             AccionTecla.PESTANA_NUEVA -> nuevaPestana()
-            AccionTecla.CERRAR_PESTANA -> cerrarPestana(zona.grupo.activa)
+            AccionTecla.CERRAR_PESTANA -> cerrarPestana(principal.grupo.activa)
             AccionTecla.PESTANA_SIGUIENTE -> cambiar { actual.siguiente(1) }
             AccionTecla.PESTANA_ANTERIOR -> cambiar { actual.siguiente(-1) }
             AccionTecla.VISTA_DOBLE -> alternarVistaDoble()
@@ -1786,11 +1797,13 @@ class MainActivity : Activity() {
         fun ponerFavoritos(nuevos: List<Favorito>) {
             Opciones.favoritos = nuevos
             abiertas.forEach {
-                it.panel.rellenar(it.unidades, it.carpeta)
+                it.panel.rellenar(it.unidades, it.principal.carpeta)
                 it.zonas.values.forEach(Zona::refrescarInicio)
                 it.opciones?.alCambiarFuera()
             }
         }
+
+        fun refrescarInicio() = abiertas.forEach { it.zonas.values.forEach(Zona::refrescarInicio) }
 
         /** Cada pregunta pendiente se hace en una ventana que se vea; mejor, en la que empezó la operación. */
         private fun repartirPreguntas() = Operaciones.tareas.forEach { tarea ->

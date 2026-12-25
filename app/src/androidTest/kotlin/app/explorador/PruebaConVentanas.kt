@@ -47,6 +47,8 @@ abstract class PruebaConVentanas {
             Opciones.favoritos = Favoritos.normales
             Opciones.maximoRecientes = Recientes.MAXIMO
             Opciones.recientesEnInicio = 6
+            Opciones.unidadesInicio = listOf(Favorito(MainActivity.interna.id, "Interno"))
+            Opciones.altoUnidades = 420
             Recientes.iniciar(contexto)
             Recientes.poner(emptyList())
             TipoMenu.entries.forEach { Opciones.ponerMenu(it, it.normales) }

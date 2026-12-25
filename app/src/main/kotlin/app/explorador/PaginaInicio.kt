@@ -3,8 +3,10 @@ package app.explorador
 import android.annotation.SuppressLint
 import android.content.Context
 import android.text.format.Formatter
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -20,12 +22,19 @@ class PaginaInicio(
     private val oyenteRecientes: PanelRecientes.Oyente,
     /** Para lo que puede tardar. */
     private val hilo: Executor,
+    private val abrirUnidad: (Unidad) -> Zona,
     private val alPersonalizar: () -> Unit,
 ) : ScrollView(contexto) {
     private val tema = piezas.tema
     private val columna = piezas.columna().apply { setPadding(piezas.dp(16), piezas.dp(4), piezas.dp(16), piezas.dp(16)) }
     private var unidades = emptyList<Unidad>()
     private var porFila = 0
+
+    /** El sitio de cada parte de la página. */
+    private val bloques = LinkedHashMap<String, LinearLayout>()
+
+    /** Con qué se rellenó el de las unidades abiertas. */
+    private var puestas: Any? = null
 
     init {
         contentDescription = "Página de inicio"
@@ -39,48 +48,96 @@ class PaginaInicio(
     fun mostrar(actuales: List<Unidad>) {
         unidades = actuales
         porFila = caben()
-        columna.removeAllViews()
         val visibles = Opciones.ajuste(Barra.INICIO).visibles
-        visibles.forEach { parte ->
+        if (visibles != bloques.keys.toList()) {
+            olvidarUnidades()
+            columna.removeAllViews()
+            bloques.clear()
+            visibles.forEach { parte -> bloques[parte] = piezas.columna().also { columna.addView(it, MATCH_PARENT, WRAP_CONTENT) } }
+            val personalizar = piezas.boton("Personalizar esta página") { alPersonalizar() }
+            columna.addView(personalizar, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = piezas.dp(16) })
+        }
+        bloques.forEach { (parte, bloque) ->
             when (parte) {
-                Partes.FAVORITOS -> {
+                Partes.FAVORITOS -> bloque.rellenar {
                     titulo(Partes.FAVORITOS)
                     tarjetas(Entrada.favoritos(), "Todavía no hay favoritos. Añádelos desde el menú contextual de una carpeta.")
                 }
-                Partes.DISPOSITIVO -> {
+                Partes.DISPOSITIVO -> bloque.rellenar {
                     titulo(Entrada.tituloDispositivo(context))
                     tarjetas(Entrada.dispositivo(unidades), "")
                 }
-                Partes.EXTERNO -> {
+                Partes.EXTERNO -> bloque.rellenar {
                     titulo(Partes.EXTERNO)
                     tarjetas(Entrada.externo(), "Todavía no has añadido ninguno.")
-                    columna.addView(piezas.boton("Añadir…", R.drawable.ic_mas) { oyente.anadirAlmacenamiento() }, WRAP_CONTENT, WRAP_CONTENT)
+                    addView(piezas.boton("Añadir…", R.drawable.ic_mas) { oyente.anadirAlmacenamiento() }, WRAP_CONTENT, WRAP_CONTENT)
                 }
-                Partes.RECIENTES -> ponerRecientes()
+                Partes.RECIENTES -> ponerRecientes(bloque)
+                Partes.UNIDAD -> ponerUnidades(bloque)
             }
         }
-        val personalizar = piezas.boton("Personalizar esta página") { alPersonalizar() }
-        columna.addView(personalizar, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = piezas.dp(16) })
+    }
+
+    private fun LinearLayout.rellenar(contenido: LinearLayout.() -> Unit) {
+        removeAllViews()
+        contenido()
     }
 
     /** Hay que mirar cuáles siguen en su sitio: se rellena en cuanto se sabe. */
-    private fun ponerRecientes() {
-        titulo(Partes.RECIENTES)
-        val sitio = piezas.columna()
-        columna.addView(sitio, MATCH_PARENT, WRAP_CONTENT)
+    private fun ponerRecientes(bloque: LinearLayout) {
         val letra = piezas.para(Barra.RECIENTES)
         hilo.execute {
             val todos = Recientes.disponibles()
             post {
-                todos.take(Opciones.recientesEnInicio).forEach {
-                    sitio.addView(PanelRecientes.fila(context, letra, Recientes.elemento(it), oyenteRecientes), MATCH_PARENT, WRAP_CONTENT)
-                }
-                if (todos.isEmpty()) sitio.addView(nada(PanelRecientes.SIN_NADA))
-                if (todos.size > Opciones.recientesEnInicio) {
-                    sitio.addView(piezas.boton("Ver todo el historial") { oyente.abrir(Entrada.recientes) }, WRAP_CONTENT, WRAP_CONTENT)
+                bloque.rellenar {
+                    titulo(Partes.RECIENTES)
+                    todos.take(Opciones.recientesEnInicio).forEach {
+                        addView(PanelRecientes.fila(context, letra, Recientes.elemento(it), oyenteRecientes), MATCH_PARENT, WRAP_CONTENT)
+                    }
+                    if (todos.isEmpty()) addView(nada(PanelRecientes.SIN_NADA))
+                    if (todos.size > Opciones.recientesEnInicio) {
+                        addView(piezas.boton("Ver todo el historial") { oyente.abrir(Entrada.recientes) }, WRAP_CONTENT, WRAP_CONTENT)
+                    }
                 }
             }
         }
+    }
+
+    /** Las listas abiertas no se tocan si no han cambiado: puede haber algo elegido o a medio arrastrar. */
+    private fun ponerUnidades(bloque: LinearLayout) {
+        val elegidas = Opciones.unidadesInicio.map { it to unidades.firstOrNull { unidad -> unidad.raiz.id == it.id } }
+        val nuevas = Triple(elegidas.map { (elegida, unidad) -> elegida to (unidad != null) }, Opciones.altoUnidades, tema)
+        if (nuevas == puestas) return
+        puestas = nuevas
+        bloque.rellenar {
+            if (elegidas.isEmpty()) {
+                titulo(Partes.UNIDAD)
+                addView(nada("Elige cuál quieres ver aquí en «Personalizar esta página»."))
+            }
+            elegidas.forEach { (elegida, unidad) ->
+                titulo(elegida.nombre)
+                if (unidad == null) addView(nada("No está disponible. Si es una tarjeta o una memoria USB, vuelve a conectarla.")) else ponerUnidad(unidad)
+            }
+        }
+    }
+
+    private fun LinearLayout.ponerUnidad(unidad: Unidad) {
+        val cuerpo = abrirUnidad(unidad).cuerpo
+        (cuerpo.parent as? ViewGroup)?.removeView(cuerpo)
+        val marco = FrameLayout(context).apply {
+            contentDescription = "Unidad abierta: ${unidad.nombre}"
+            background = piezas.fondo(tema.fondoCampo, conBorde = true)
+            val borde = piezas.dp(1)
+            setPadding(borde, borde, borde, borde)
+            addView(cuerpo, MATCH_PARENT, MATCH_PARENT)
+        }
+        addView(marco, MATCH_PARENT, piezas.dp(Opciones.altoUnidades))
+    }
+
+    /** La próxima vez se vuelven a pedir. */
+    fun olvidarUnidades() {
+        puestas = null
+        bloques[Partes.UNIDAD]?.removeAllViews()
     }
 
     private fun nada(texto: String) = piezas.texto(texto, tema.tamanoSecundario, tema.textoSecundario).apply {
@@ -88,12 +145,12 @@ class PaginaInicio(
         setPadding(piezas.dp(4), 0, 0, piezas.dp(6))
     }
 
-    private fun titulo(contenido: String) = columna.addView(
+    private fun LinearLayout.titulo(contenido: String) = addView(
         piezas.texto(contenido, tema.tamanoTexto * 1.2f).apply { setPadding(piezas.dp(4), piezas.dp(16), 0, piezas.dp(6)) },
     )
 
-    private fun tarjetas(entradas: List<Entrada>, siNoHay: String) {
-        if (entradas.isEmpty()) columna.addView(nada(siNoHay))
+    private fun LinearLayout.tarjetas(entradas: List<Entrada>, siNoHay: String) {
+        if (entradas.isEmpty()) addView(nada(siNoHay))
         entradas.chunked(porFila).forEach { linea ->
             val fila = LinearLayout(context)
             for (i in 0 until porFila) {
@@ -101,7 +158,7 @@ class PaginaInicio(
                 // Los huecos del final mantienen el ancho de las demás.
                 fila.addView(linea.getOrNull(i)?.let(::tarjeta) ?: LinearLayout(context), medidas)
             }
-            columna.addView(fila, MATCH_PARENT, WRAP_CONTENT)
+            addView(fila, MATCH_PARENT, WRAP_CONTENT)
         }
     }
 

@@ -1,6 +1,8 @@
 package app.explorador
 
+import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.GridView
@@ -22,7 +24,7 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         val rutas = listOf(
             emptyList(), listOf(interfaz), listOf("Menú contextual"), listOf("Al abrir la aplicación"), listOf("Cuentas y servicios"),
             listOf("Tema"), listOf("Pruebas"), listOf("Controles"), listOf("Controles", "Atajos de teclado"),
-            listOf(interfaz, Barra.PANEL.titulo, Partes.FAVORITOS),
+            listOf(interfaz, Barra.PANEL.titulo, Partes.FAVORITOS), listOf(interfaz, Barra.LISTA.titulo, "Fuente"),
         ) + Barra.entries.map { listOf(interfaz, it.titulo) } + TipoMenu.entries.map { listOf("Menú contextual", it.titulo) }
         for (ruta in rutas) {
             enPrincipal { v.abrirOpciones(*ruta.toTypedArray()) }
@@ -108,6 +110,71 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         clic(interno, MotionEvent.BUTTON_PRIMARY)
         esperar("Interno") { enPrincipal { v.title.toString() } == "Interno" }
         esperar("sin la página") { enPrincipal { !pagina(v).isShown && lista(v).isShown } }
+    }
+
+    @Test fun unaUnidadSeExploraDentroDeLaPaginaDeInicio() {
+        enPrincipal {
+            Opciones.arranque = Arranque.INICIO
+            Opciones.altoUnidades = 560
+            val normal = Ajuste(Barra.INICIO)
+            MainActivity.ajustar(normal.visibles.fold(normal.poner(Partes.UNIDAD), Ajuste::quitar))
+        }
+        abrirDesdeIcono()
+        val v = ventanaEn("Inicio")
+        fun unidad() = pagina(v).buscar { it.contentDescription == "Unidad abierta: Interno" }!!
+        fun archivos() = unidad().buscar { it.contentDescription == "Lista de archivos" } as GridView
+        fun hay(nombre: String) = esperar("$nombre en la unidad") {
+            enPrincipal { archivos().buscar { it.contentDescription == nombre && it.width > 0 } } != null
+        }
+        fun punto(nombre: String) = centro(enPrincipal { archivos().buscar { it.contentDescription == nombre }!! })
+        fun entrar(nombre: String) {
+            hay(nombre)
+            SystemClock.sleep(600)
+            val sitio = punto(nombre)
+            repeat(2) { clic(sitio, MotionEvent.BUTTON_PRIMARY) }
+        }
+        entrar("Download")
+        entrar("ci-origen")
+        hay("a.txt")
+        capturar("inicio-unidad")
+        enPrincipal {
+            assertEquals("Sigue en la página de inicio", "Inicio", v.title.toString())
+            assertTrue(pagina(v).isShown)
+        }
+        // Al rehacer la ventana, sigue donde estaba.
+        enPrincipal { MainActivity.ajustar(Opciones.ajuste(Barra.LISTA).copy(letra = 18)) }
+        SystemClock.sleep(1500)
+        hay("a.txt")
+        // Las órdenes actúan sobre lo elegido dentro de la unidad.
+        clic(punto("a.txt"), MotionEvent.BUTTON_PRIMARY)
+        SystemClock.sleep(600)
+        listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { teclaDe(it, KeyEvent.KEYCODE_FORWARD_DEL) }
+        esperar("a.txt en la papelera") { !File(origen, "a.txt").exists() }
+        SystemClock.sleep(1000)
+        automatizacion.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        hay("ci-destino")
+        enPrincipal { assertEquals("Inicio", v.title.toString()) }
+    }
+
+    @Test fun seEligeUnaFuenteDelSistema() {
+        val v = abrir()
+        enPrincipal { v.abrirOpciones(PaginaInterfaz.TITULO, Barra.LISTA.titulo, "Fuente") }
+        esperar("las fuentes del sistema") { enPrincipal { Fuentes.sistema } != null }
+        val fuentes = enPrincipal { Fuentes.sistema!! }
+        assertTrue("$fuentes", fuentes.size > 1 && fuentes.any { it.nombre == "Dancing Script" })
+        val elegida = fuentes.first { it.nombre == "Dancing Script" }
+        SystemClock.sleep(700)
+        capturar("fuentes")
+        enPrincipal {
+            opciones(v)!!.window!!.decorView.buscar { it is TextView && it.text == elegida.nombre }!!.performClick()
+            assertEquals(elegida, Opciones.ajuste(Barra.LISTA).fuente)
+        }
+        SystemClock.sleep(1500)
+        capturar("letra-del-sistema")
+        enPrincipal {
+            val nombre = lista(v).buscar { it is TextView && it.text == "a.txt" } as TextView
+            assertEquals(Fuentes.tipografia(elegida), nombre.typeface)
+        }
     }
 
     @Test fun loQueYaNoEstaSeCambiaPorLaPaginaDeInicio() {

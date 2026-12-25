@@ -38,13 +38,13 @@ para publicar la aplicación.
 - `PanelOpciones.kt`: el panel de opciones y sus niveles. `Pagina.kt`: las piezas de cada apartado.
   `PaginasOpciones.kt` y `PaginasControles.kt`: los apartados.
 - `MenuPropio.kt`: qué puede llevar el menú contextual. `Favoritos.kt`: las carpetas favoritas.
-- `Inicio.kt` y `PaginaInicio.kt`: la página de inicio. `Entradas.kt`: lo que comparte con el panel de navegación.
+- `Inicio.kt` y `PaginaInicio.kt`: la página de inicio. Las unidades abiertas en ella son otras `Zona` dentro de la suya. `Entradas.kt`: lo que comparte con el panel de navegación.
 - `Previa.kt` y `PanelPrevia.kt`: la vista previa. `Recientes.kt` y `PanelRecientes.kt`: el historial.
 - `Controles.kt`: qué hace cada gesto y cada combinación de teclas.
 - `Compartir.kt`: entrega de archivos a otras aplicaciones.
 - `MainActivity.kt`: una ventana. `ListaArchivos.kt` y `Cuadricula.kt`: las vistas y sus gestos.
 - `Seleccion.kt`, `Orden.kt`, `Historial.kt`, `Tipos.kt`: reglas sin dependencias de Android.
-- `Tema.kt`: todos los colores y fuentes.
+- `Tema.kt`: todos los colores. `Fuentes.kt`: los estilos de letra de Android y las fuentes instaladas en el sistema.
 - `Unidades.kt`: qué es una unidad, sea de la tablet o de la nube. Añadir otro servicio consiste en
   escribir otra `UnidadNube`.
 - `Traslado.kt`: copiar y mover entre dos unidades cualesquiera, con los nombres repetidos. `Copiador.kt`:

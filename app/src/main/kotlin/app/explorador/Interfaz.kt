@@ -56,7 +56,7 @@ enum class Barra(
     ),
     RECIENTES("Historial de recientes", Lado.DERECHA, 120..600, 200, 180..500, 280, 280, 28),
     LISTA("Lista de archivos", 28),
-    INICIO("Página de inicio", 28, Grupito("Elementos", Partes.FAVORITOS, Partes.DISPOSITIVO, Partes.EXTERNO, Partes.RECIENTES));
+    INICIO("Página de inicio", 28, Grupito("Elementos", Partes.FAVORITOS, Partes.DISPOSITIVO, Partes.EXTERNO, Partes.RECIENTES, Partes.UNIDAD));
 
     /** Lo que ocupa el centro de la ventana: no tiene grosor ni se cambia de sitio. */
     constructor(titulo: String, iconos: Int, vararg grupos: Grupito) : this(titulo, Lado.ARRIBA, 0..0, 0, 0..0, 0, 0, iconos, *grupos)
@@ -94,6 +94,7 @@ object Partes {
     const val DISPOSITIVO = "Este dispositivo"
     const val EXTERNO = "Almacenamiento externo"
 
+    const val UNIDAD = "Unidad abierta"
     const val MUESTRA = "Vista previa"
     const val NOMBRE_ARCHIVO = "Nombre del archivo"
     const val DATOS = "Datos"
@@ -101,13 +102,9 @@ object Partes {
 
     /** Sin ellos la barra no serviría para nada. */
     val FIJAS = setOf(PESTANAS, NOMBRE, DIRECCION)
-}
 
-/** Los tipos de letra que trae Android, con el nombre por el que se piden. */
-enum class Fuente(val titulo: String, val familia: String) {
-    NORMAL("Normal", "sans-serif"), FINA("Fina", "sans-serif-light"), GRUESA("Gruesa", "sans-serif-medium"),
-    ESTRECHA("Estrecha", "sans-serif-condensed"), REMATES("Con remates", "serif"), FIJA("De ancho fijo", "monospace"),
-    INFORMAL("Informal", "casual"), MANUSCRITA("Manuscrita", "cursive")
+    /** Solo están si se añaden. */
+    val APARTE = setOf(UNIDAD)
 }
 
 /** Cómo quiere ver alguien un elemento de la interfaz. Sin dependencias de Android. */
@@ -122,7 +119,7 @@ data class Ajuste(
     /** Orden de los elementos de todos los grupos. */
     val orden: List<String> = barra.grupos.flatMap { it.partes.toList() },
     /** Elementos quitados; conservan su puesto en [orden]. */
-    val quitadas: Set<String> = emptySet(),
+    val quitadas: Set<String> = orden.filter { it in Partes.APARTE }.toSet(),
     val fuente: Fuente = Fuente.NORMAL,
     /** Tamaño de la letra, en sp. */
     val letra: Int = LETRA,
@@ -175,7 +172,7 @@ data class Ajuste(
 
     fun escribir() = listOf(
         lado.name, alto ?: "", ancho ?: "", iconos, visibilidad.name, orden.joinToString(","),
-        quitadas.joinToString(","), fuente.name, letra,
+        quitadas.joinToString(","), fuente.escribir(), letra,
     ).joinToString(";")
 
     companion object {
@@ -198,8 +195,10 @@ data class Ajuste(
                 if (barra.iconos == null) 0 else campos[3].toIntOrNull()?.coerceIn(MENOR_ICONO, MAYOR_ICONO) ?: normal.iconos,
                 Visibilidad.entries.firstOrNull { it.name == campos[4] } ?: normal.visibilidad,
                 completar(campos[5].split(",").map { if (it == "Acceso rápido") Partes.FAVORITOS else it }, barra),
-                campos.getOrNull(6).orEmpty().split(",").filter { it in normal.orden && it !in Partes.FIJAS }.toSet(),
-                Fuente.entries.firstOrNull { it.name == campos.getOrNull(7) } ?: normal.fuente,
+                // Lo que solo está si se añade, y aún no existía al guardar, sigue sin estar.
+                campos.getOrNull(6).orEmpty().split(",").filter { it in normal.orden && it !in Partes.FIJAS }.toSet() +
+                    normal.quitadas.filter { it !in campos[5].split(",") },
+                Fuente.leer(campos.getOrNull(7)),
                 campos.getOrNull(8)?.toIntOrNull()?.coerceIn(LETRAS) ?: normal.letra,
             )
         }

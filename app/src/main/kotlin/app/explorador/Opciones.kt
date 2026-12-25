@@ -118,19 +118,33 @@ object Opciones {
         get() = datos.getInt("recientesEnInicio", 6)
         set(valor) = datos.edit().putInt("recientesEnInicio", valor).apply()
 
+    /** Las unidades que se ven abiertas en la página de inicio, si se ha añadido ese elemento. */
+    var unidadesInicio: List<Favorito>
+        get() = leerLugares("unidadesInicio") ?: listOf(MainActivity.interna.let { Favorito(it.id, "Interno") })
+        set(valor) = guardarLugares("unidadesInicio", valor)
+
+    /** Lo que ocupa cada una, en dp. */
+    var altoUnidades: Int
+        get() = datos.getInt("altoUnidades", 420)
+        set(valor) = datos.edit().putInt("altoUnidades", valor).apply()
+
     private var favoritosLeidos: List<Favorito>? = null
 
     var favoritos: List<Favorito>
-        get() = favoritosLeidos ?: leerFavoritos().also { favoritosLeidos = it }
+        get() = favoritosLeidos ?: (leerLugares("favoritos") ?: Favoritos.normales).also { favoritosLeidos = it }
         set(valor) {
             favoritosLeidos = valor
-            datos.edit().putString("favoritos", JSONArray(valor.map { JSONArray(listOf(it.id, it.nombre)) }).toString()).apply()
+            guardarLugares("favoritos", valor)
         }
 
-    private fun leerFavoritos() = runCatching {
-        val guardados = JSONArray(datos.getString("favoritos", null)!!)
+    private fun guardarLugares(clave: String, valor: List<Favorito>) =
+        datos.edit().putString(clave, JSONArray(valor.map { JSONArray(listOf(it.id, it.nombre)) }).toString()).apply()
+
+    /** Null si no se ha guardado nada. */
+    private fun leerLugares(clave: String): List<Favorito>? = runCatching {
+        val guardados = JSONArray(datos.getString(clave, null)!!)
         (0 until guardados.length()).map(guardados::getJSONArray).map { Favorito(it.getString(0), it.getString(1)) }
-    }.getOrDefault(Favoritos.normales)
+    }.getOrNull()
 
     fun menu(tipo: TipoMenu) = tipo.leer(datos.getString("menu${tipo.name}", null))
 

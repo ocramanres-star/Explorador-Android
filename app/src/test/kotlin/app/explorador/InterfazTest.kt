@@ -70,4 +70,25 @@ class InterfazTest {
         assertTrue(Ajuste(Barra.COMANDOS).conGrosor(36).conIconos(48).grosor() >= 60)
         assertEquals(Barra.COMANDOS.alto, Ajuste(Barra.COMANDOS).conIconos(16).grosor())
     }
+
+    @Test fun lasFuentesDelSistemaSeGuardanYLasDeAntesSeEntienden() {
+        val propia = Fuente("Dancing Script", archivo = "/system/fonts/DancingScript-Regular.ttf", indice = 2)
+        for (fuente in Fuente.DE_ANDROID + propia) {
+            val ajuste = Ajuste(Barra.LISTA).copy(fuente = fuente)
+            assertEquals(ajuste, Ajuste.leer(Barra.LISTA, ajuste.escribir()))
+        }
+        assertEquals("Así se guardaba en la 0.9.0", Fuente.REMATES, Fuente.leer("REMATES"))
+        assertEquals(Fuente.NORMAL, Fuente.leer("no existe"))
+    }
+
+    @Test fun laUnidadAbiertaSoloEstaSiSeAnade() {
+        val normal = Ajuste(Barra.INICIO)
+        assertTrue(Partes.UNIDAD !in normal.visibles)
+        val puesta = normal.poner(Partes.UNIDAD)
+        assertEquals(puesta, Ajuste.leer(Barra.INICIO, puesta.escribir()))
+        assertTrue(Partes.UNIDAD in Ajuste.leer(Barra.INICIO, puesta.escribir()).visibles)
+        // Lo guardado antes de que existiera no la enciende.
+        val deAntes = normal.escribir().replace(",${Partes.UNIDAD}", "").replace(";${Partes.UNIDAD};", ";;")
+        assertEquals(normal.visibles, Ajuste.leer(Barra.INICIO, deAntes).visibles)
+    }
 }
