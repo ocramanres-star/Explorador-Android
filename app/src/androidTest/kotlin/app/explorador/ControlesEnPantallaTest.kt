@@ -141,6 +141,18 @@ class ControlesEnPantallaTest : PruebaConVentanas() {
             esperar("de vuelta") { v.hasWindowFocus() }
             SystemClock.sleep(700)
         }
+        // El tiempo cuenta hasta que baja el segundo, aunque se levante después.
+        toques.first()()
+        SystemClock.sleep(380)
+        val inicio = SystemClock.uptimeMillis()
+        puntero(MotionEvent.ACTION_DOWN, punto, inicio, raton = false)
+        SystemClock.sleep(300)
+        puntero(MotionEvent.ACTION_UP, punto, inicio, raton = false)
+        esperar("las propiedades con un toque lento") { !v.hasWindowFocus() }
+        assertEquals("No se ha abierto", "ci-origen", enPrincipal { v.title.toString() })
+        tecla(KeyEvent.KEYCODE_ESCAPE)
+        esperar("de vuelta") { v.hasWindowFocus() }
+        SystemClock.sleep(700)
         // También puede seleccionar, y los siguientes se suman.
         enPrincipal { Opciones.ponerGestos(Puntero.RATON, Opciones.gestos(Puntero.RATON).copy(doble = AccionGesto.SELECCIONAR)) }
         enPrincipal { (lista(v).adapter as ListaArchivos).run { seleccion.vaciar(); avisarSeleccion() } }

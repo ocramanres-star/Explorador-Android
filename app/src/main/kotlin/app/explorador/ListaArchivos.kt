@@ -48,14 +48,15 @@ class ListaArchivos(
     var alQuitar: ((Elemento) -> Unit)? = null
         set(valor) = cambiar((field == null) != (valor == null)) { field = valor }
 
-    private var ultimoClic: Elemento? = null
-    private var horaUltimoClic = 0L
+    private val toques = DosToques()
 
     /** Un toque que abrirá su archivo si no llega el segundo. */
     private val espera = Handler(Looper.getMainLooper())
+    private var porAbrir: Elemento? = null
+    private var horaDeAbrir = 0L
 
-    /** Cuándo se levantó el dedo: si la app va lenta, el aviso del toque llega más tarde. */
-    private var horaUltimoToque = 0L
+    /** Cuándo bajó y se levantó el dedo: si la app va lenta, el aviso del toque llega más tarde. */
+    private var horasDelToque: Pair<Long, Long>? = null
 
     private inline fun cambiar(distinto: Boolean, accion: () -> Unit) {
         if (!distinto) return
@@ -94,14 +95,11 @@ class ListaArchivos(
     }
 
     /** Un clic o un toque, o el segundo si llega enseguida al mismo elemento. */
-    private fun pulsar(casilla: Casilla, gestos: Gestos, hora: Long) {
+    private fun pulsar(casilla: Casilla, gestos: Gestos, bajada: Long, subida: Long) {
         val archivo = casilla.archivo
         // Si los dos seleccionan, cada toque va por su cuenta.
         val hayDoble = gestos.doble != AccionGesto.NADA && !(gestos.doble == AccionGesto.SELECCIONAR && gestos.toque == AccionGesto.SELECCIONAR)
-        val doble = hayDoble && ultimoClic == archivo && hora - horaUltimoClic < gestos.tiempoDoble
-        ultimoClic = if (doble) null else archivo
-        horaUltimoClic = hora
-        espera.removeCallbacksAndMessages(null)
+        val doble = hayDoble && toques.esElSegundo(archivo, bajada, subida, gestos.tiempoDoble)
         // Con Ctrl o Mayús se está seleccionando, aunque un clic abra.
         val abre = gestos.toque == AccionGesto.ABRIR && !Teclas.ctrl && !Teclas.mayus
         when {
@@ -109,13 +107,31 @@ class ListaArchivos(
             doble && abre && gestos.doble == AccionGesto.ABRIR -> Unit
             doble -> casilla.hacer(gestos.doble)
             // Mientras tanto no se toca la selección: el segundo puede querer añadirlo a ella.
-            abre && gestos.esperaAlSegundo -> espera.postAtTime({ if (archivo in archivos) abrir(archivo) }, hora + gestos.tiempoDoble)
+            abre && gestos.esperaAlSegundo -> {
+                porAbrir = archivo
+                horaDeAbrir = subida + gestos.tiempoDoble
+                espera.postAtTime(::abrirPendiente, horaDeAbrir)
+            }
             abre -> casilla.hacer(AccionGesto.ABRIR)
             else -> {
                 if (gestos.comoRaton) seleccion.clic(archivo, archivos, Teclas.ctrl, Teclas.mayus) else seleccion.toque(archivo)
                 avisarSeleccion()
             }
         }
+    }
+
+    private fun abrirPendiente() {
+        val archivo = porAbrir ?: return
+        porAbrir = null
+        toques.olvidar()
+        if (archivo in archivos) abrir(archivo)
+    }
+
+    /** Ha bajado otro toque. Si llega tarde, el anterior ya era uno solo aunque la app no lo haya abierto todavía. */
+    private fun vieneOtroToque(hora: Long) {
+        espera.removeCallbacksAndMessages(null)
+        if (hora >= horaDeAbrir) abrirPendiente()
+        porAbrir = null
     }
 
     private fun abrir(archivo: Elemento) {
@@ -177,9 +193,9 @@ class ListaArchivos(
             if (formato.first == Vista.ICONOS) ponerIcono() else ponerFila()
             setOnClickListener {
                 // Sin toque previo, el clic viene de una herramienta de accesibilidad.
-                val tocado = horaUltimoToque.takeIf { it > 0 } ?: SystemClock.uptimeMillis()
-                horaUltimoToque = 0
-                pulsar(this, gestos, tocado)
+                val (bajada, subida) = horasDelToque ?: SystemClock.uptimeMillis().let { it to it }
+                horasDelToque = null
+                pulsar(this, gestos, bajada, subida)
             }
             setOnLongClickListener {
                 mantener()
@@ -293,7 +309,7 @@ class ListaArchivos(
         override fun onTouchEvent(evento: MotionEvent): Boolean {
             val empieza = evento.actionMasked == MotionEvent.ACTION_DOWN
             if (empieza) {
-                espera.removeCallbacksAndMessages(null)
+                vieneOtroToque(evento.eventTime)
                 puntero = Puntero.de(evento)
                 gestos = Opciones.gestos(puntero)
                 x0 = evento.x
@@ -308,7 +324,7 @@ class ListaArchivos(
             // Mantener pulsado se mide aquí, con el tiempo elegido, y no lo mide Android.
             if (empieza) isLongClickable = false
             if (termina) isLongClickable = true
-            if (evento.actionMasked == MotionEvent.ACTION_UP) horaUltimoToque = evento.eventTime
+            if (evento.actionMasked == MotionEvent.ACTION_UP) horasDelToque = evento.downTime to evento.eventTime
             return super.onTouchEvent(evento)
         }
 
@@ -326,7 +342,7 @@ class ListaArchivos(
                     }
                 MotionEvent.ACTION_UP -> if (pulsado) {
                     pulsado = false
-                    pulsar(this, gestos, evento.eventTime)
+                    pulsar(this, gestos, evento.downTime, evento.eventTime)
                 }
                 MotionEvent.ACTION_CANCEL -> pulsado = false
             }

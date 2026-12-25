@@ -6,6 +6,23 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ControlesTest {
+    @Test fun elTiempoEntreToquesEsJustoElElegido() {
+        fun segundo(espera: Int, dura: Int, tiempo: Int) = DosToques().run {
+            esElSegundo("a", 1000, 1080, tiempo)
+            esElSegundo("a", 1080L + espera, 1080L + espera + dura, tiempo)
+        }
+        for (tiempo in listOf(150, 300, 900)) {
+            assertEquals(true, segundo(tiempo - 1, 50, tiempo))
+            assertEquals("Da igual lo que dure el segundo", true, segundo(tiempo - 1, 350, tiempo))
+            assertEquals(false, segundo(tiempo, 50, tiempo))
+        }
+        val toques = DosToques()
+        assertEquals(false, toques.esElSegundo("a", 0, 10, 300))
+        assertEquals("Sobre otra cosa", false, toques.esElSegundo("b", 100, 110, 300))
+        assertEquals(true, toques.esElSegundo("b", 200, 210, 300))
+        assertEquals("El tercero vuelve a ser el primero", false, toques.esElSegundo("b", 300, 310, 300))
+    }
+
     @Test fun soloSeEsperaAlSegundoToqueSiHaceOtraCosa() {
         val abre = Gestos(toque = AccionGesto.ABRIR)
         assertEquals(true, abre.copy(doble = AccionGesto.MENU).esperaAlSegundo)

@@ -75,6 +75,27 @@ data class Gestos(
     }
 }
 
+/**
+ * Distingue un toque de dos seguidos sobre lo mismo. El tiempo es el elegido en las opciones, y cuenta desde que
+ * se levanta el primero hasta que baja el segundo: da igual lo que dure cada uno o lo que tarde la app en atenderlos.
+ */
+class DosToques {
+    private var ultimo: Any? = null
+    private var hora = 0L
+
+    /** Se llama con cada toque terminado. */
+    fun esElSegundo(sobre: Any, bajada: Long, subida: Long, tiempo: Int): Boolean {
+        val segundo = ultimo == sobre && bajada - hora < tiempo
+        ultimo = if (segundo) null else sobre
+        hora = subida
+        return segundo
+    }
+
+    fun olvidar() {
+        ultimo = null
+    }
+}
+
 /** Una combinación de teclas. */
 data class Atajo(val codigo: Int, val ctrl: Boolean = false, val alt: Boolean = false, val mayus: Boolean = false) {
     val nombre

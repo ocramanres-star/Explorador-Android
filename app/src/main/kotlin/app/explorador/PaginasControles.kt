@@ -79,6 +79,7 @@ class PaginaGestos(panel: PanelOpciones, private val puntero: Puntero) : Pagina(
         medida("Tiempo máximo entre los dos ${if (raton) "clics" else "toques"}", Gestos.TIEMPOS_DOBLE, gestos.tiempoDoble, " ms") {
             cambiar(gestos.copy(tiempoDoble = it))
         }
+        explicacion("Cuenta desde que ${if (raton) "sueltas el primer clic" else "levantas el primer toque"} hasta que vuelves a pulsar.")
         if (!raton) {
             medida("Tiempo para mantener pulsado", Gestos.TIEMPOS_MANTENER, gestos.tiempoMantener, " ms") {
                 cambiar(gestos.copy(tiempoMantener = it))
@@ -147,7 +148,7 @@ private class ZonaPrueba(contexto: Context, private val piezas: Piezas) : TextVi
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(mantener)
                 if (hecho || evento.actionMasked == MotionEvent.ACTION_CANCEL) return true
-                val pasado = evento.eventTime - ultimo
+                val pasado = evento.downTime - ultimo
                 if (pasado < gestos.tiempoDoble) {
                     reconocer("Doble, en $pasado ms")
                 } else {

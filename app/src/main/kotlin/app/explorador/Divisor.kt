@@ -58,15 +58,16 @@ class Divisor(
                 val desde = if (vertical) evento.x - width / 2f else evento.y - height / 2f
                 enBoton = abs(desde) <= piezas.dp(LARGO) / 2f || evento.buttonState and MotionEvent.BUTTON_TERTIARY != 0
                 if (enBoton) return true
-                if (evento.eventTime - ultimoToque < 300) alMover(0.5f)
-                ultimoToque = evento.eventTime
+                if (evento.eventTime - ultimoToque < Opciones.gestos(Puntero.de(evento)).tiempoDoble) alMover(0.5f)
             }
             MotionEvent.ACTION_MOVE -> {
                 val sitio = if (vertical) (y + evento.y) / padre.height else (x + evento.x) / padre.width
                 if (hypot(evento.rawX - x0, evento.rawY - y0) > ViewConfiguration.get(context).scaledTouchSlop) movido = true
                 if (movido) alMover(sitio.coerceIn(0.2f, 0.8f))
             }
-            MotionEvent.ACTION_UP -> if (enBoton && !movido) performClick()
+            MotionEvent.ACTION_UP -> if (!movido) {
+                if (enBoton) performClick() else ultimoToque = evento.eventTime
+            }
         }
         return true
     }

@@ -2,7 +2,6 @@ package app.explorador
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.os.SystemClock
 import android.text.TextUtils
 import android.view.DragEvent
 import android.view.Gravity
@@ -45,8 +44,7 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
     private val fila = Horizontal(contexto).apply { isMotionEventSplittingEnabled = false }
     private val mas = piezas.botonIcono(R.drawable.ic_mas, "Pestaña nueva") { oyente.nueva() }
     private var forma: Any? = null
-    private var ultimaPulsada: Pestana? = null
-    private var horaPulsada = 0L
+    private val toques = DosToques()
     private var vertical = false
 
     init {
@@ -175,10 +173,8 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
             }
             // El primer clic la activa; el segundo, si llega enseguida, la cierra.
             setOnClickListener {
-                val ahora = SystemClock.uptimeMillis()
-                val doble = ultimaPulsada === pestana && ahora - horaPulsada < Opciones.gestos(puntero).tiempoDoble
-                ultimaPulsada = if (doble) null else pestana
-                horaPulsada = ahora
+                val (bajada, subida) = horasDelToque()
+                val doble = toques.esElSegundo(pestana, bajada, subida, Opciones.gestos(puntero).tiempoDoble)
                 if (doble) oyente.cerrar(pestana) else oyente.elegir(pestana)
             }
             alArrastrar = { oyente.arrastrar(pestana, this, it) }

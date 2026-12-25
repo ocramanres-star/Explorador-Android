@@ -2,6 +2,7 @@ package app.explorador
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import kotlin.math.hypot
@@ -21,6 +22,7 @@ open class Movible(contexto: Context) : Horizontal(contexto) {
     /** Con qué se ha tocado la última vez. */
     var puntero = Puntero.DEDO
         private set
+    private var horas: Pair<Long, Long>? = null
     private var x0 = 0f
     private var y0 = 0f
     private var pulsada = false
@@ -33,11 +35,19 @@ open class Movible(contexto: Context) : Horizontal(contexto) {
         }
     }
 
+    /** Cuándo bajó y se levantó en el toque que ha hecho clic. Sin toque, viene de una herramienta de accesibilidad. */
+    protected fun horasDelToque(): Pair<Long, Long> {
+        val hechas = horas ?: SystemClock.uptimeMillis().let { it to it }
+        horas = null
+        return hechas
+    }
+
     // El segundo dedo puede caer sobre un botón de dentro: se mira antes de repartir el toque.
     override fun onInterceptTouchEvent(evento: MotionEvent) = evento.pointerCount > 1
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(evento: MotionEvent): Boolean {
+        if (evento.actionMasked == MotionEvent.ACTION_UP) horas = evento.downTime to evento.eventTime
         if (evento.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) return conRaton(evento)
         puntero = if (evento.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) Puntero.S_PEN else Puntero.DEDO
         when (evento.actionMasked) {
