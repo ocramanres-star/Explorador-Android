@@ -14,7 +14,6 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.ImageView
-import android.widget.LinearLayout
 import kotlin.math.hypot
 
 /** Qué columnas caben en la vista de detalles. */
@@ -131,7 +130,7 @@ class ListaArchivos(
     }
 
     @SuppressLint("ViewConstructor")
-    private inner class Casilla(val formato: Triple<Vista, Columnas, Boolean>) : LinearLayout(contexto) {
+    private inner class Casilla(val formato: Triple<Vista, Columnas, Boolean>) : Horizontal(contexto) {
         lateinit var archivo: Elemento
         private val icono = ImageView(contexto)
         private val nombre = piezas.texto()

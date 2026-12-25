@@ -22,7 +22,7 @@ import java.io.IOException
 
 /** Una parte de la ventana que avisa en cuanto se toca, antes de que el toque haga nada. */
 @SuppressLint("ViewConstructor")
-class Marco(contexto: Context, private val alTocar: (MotionEvent) -> Unit) : LinearLayout(contexto) {
+class Marco(contexto: Context, private val alTocar: (MotionEvent) -> Unit) : Horizontal(contexto) {
     override fun dispatchTouchEvent(evento: MotionEvent): Boolean {
         if (evento.actionMasked == MotionEvent.ACTION_DOWN) alTocar(evento)
         return super.dispatchTouchEvent(evento)
@@ -161,7 +161,7 @@ class Zona(
     }
     private val lineaFoco = View(ventana)
     private val botonSubir = piezasNavegacion.botonIcono(R.drawable.ic_subir, "Subir") { subir() }
-    private val navegacion = LinearLayout(ventana).apply {
+    private val navegacion = Horizontal(ventana).apply {
         setBackgroundColor(tema.fondoPanel)
         addOnLayoutChangeListener { _, izquierda, _, derecha, _, antesI, _, antesD, _ ->
             if (derecha - izquierda != antesD - antesI) post {
@@ -172,7 +172,7 @@ class Zona(
     private val estado = piezasEstado.texto(tamano = piezasEstado.tema.tamanoSecundario)
     private val textoLibres = piezasEstado.texto(tamano = piezasEstado.tema.tamanoSecundario, color = tema.textoSecundario)
     private val quitar = piezasEstado.boton("Quitar selección") { activa.quitarSeleccion() }.apply { textSize = piezasEstado.tema.tamanoSecundario }
-    private val barraEstado = LinearLayout(ventana).apply {
+    private val barraEstado = Horizontal(ventana).apply {
         setBackgroundColor(tema.fondoPanel)
         contentDescription = "Barra de estado"
     }
@@ -180,6 +180,8 @@ class Zona(
 
     init {
         lista.extensiones = Opciones.extensiones
+        // Casi siempre se acierta, y así no hay que hacer las filas dos veces.
+        lista.columnas = columnasPara(ventana.windowManager.currentWindowMetrics.bounds.width())
     }
 
     /** Las barras de esta vista, de fuera hacia dentro. */
@@ -406,14 +408,18 @@ class Zona(
     }
 
     private fun ajustarColumnas() {
-        val ancho = marcoLista.width / ventana.resources.displayMetrics.density / tema.escala
-        lista.columnas = when {
+        lista.columnas = columnasPara(marcoLista.width)
+        rellenarCabecera()
+        mostrarPestanas()
+    }
+
+    private fun columnasPara(pixeles: Int): Columnas {
+        val ancho = pixeles / ventana.resources.displayMetrics.density / tema.escala
+        return when {
             ancho < 460 -> Columnas.SOLO_NOMBRE
             ancho < 700 -> Columnas.SIN_TIPO
             else -> Columnas.TODAS
         }
-        rellenarCabecera()
-        mostrarPestanas()
     }
 
     private fun rellenarCabecera() {

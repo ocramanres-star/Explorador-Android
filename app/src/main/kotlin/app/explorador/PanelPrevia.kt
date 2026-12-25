@@ -11,14 +11,13 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.ScrollView
 import java.io.File
 import java.util.concurrent.Executors
 
 /** Muestra lo elegido sin abrirlo, o los datos de la carpeta si no hay nada elegido. */
 @SuppressLint("ViewConstructor")
-class PanelPrevia(contexto: Context, private val piezas: Piezas, private val alAbrir: (Elemento) -> Unit) : LinearLayout(contexto) {
+class PanelPrevia(contexto: Context, private val piezas: Piezas, private val alAbrir: (Elemento) -> Unit) : Horizontal(contexto) {
     private val tema = piezas.tema
     private val imagen = ImageView(contexto).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER

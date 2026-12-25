@@ -42,7 +42,7 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
 
     private val tema = piezas.tema
     private val fichas = LinkedHashMap<Pestana, Ficha>()
-    private val fila = LinearLayout(contexto).apply { isMotionEventSplittingEnabled = false }
+    private val fila = Horizontal(contexto).apply { isMotionEventSplittingEnabled = false }
     private val mas = piezas.botonIcono(R.drawable.ic_mas, "Pestaña nueva") { oyente.nueva() }
     private var forma: Any? = null
     private var ultimaPulsada: Pestana? = null

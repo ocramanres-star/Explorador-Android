@@ -9,7 +9,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.HorizontalScrollView
-import android.widget.LinearLayout
 import android.widget.ScrollView
 
 /**
@@ -29,7 +28,7 @@ class Comando(
 
 /** La barra de comandos, en horizontal o en vertical. No sabe qué hace cada botón ni dónde está puesta. */
 @SuppressLint("ViewConstructor")
-class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: List<Comando>) : LinearLayout(contexto) {
+class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: List<Comando>) : Horizontal(contexto) {
     private class Puesto(val comando: Comando, val boton: View, val linea: View)
 
     private val porTitulo = comandos.associateBy { it.titulo }
@@ -46,7 +45,7 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
         val lateral = ajuste.lateral
         orientation = if (lateral) VERTICAL else HORIZONTAL
         gravity = if (lateral) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
-        val fila = LinearLayout(context).apply {
+        val fila = Horizontal(context).apply {
             orientation = this@BarraComandos.orientation
             gravity = this@BarraComandos.gravity
             if (lateral) setPadding(0, piezas.dp(4), 0, piezas.dp(4)) else setPadding(piezas.dp(4), 0, piezas.dp(4), 0)

@@ -18,9 +18,9 @@ class PanelNavegacion(
     private val piezas: Piezas,
     private val oyente: Entrada.Oyente,
     alAbrirOpciones: () -> Unit,
-) : LinearLayout(contexto) {
+) : Horizontal(contexto) {
     private val tema = piezas.tema
-    private val contenido = LinearLayout(contexto)
+    private val contenido = Horizontal(contexto)
     private val opciones = piezas.boton("Opciones", R.drawable.ic_opciones) { alAbrirOpciones() }.apply {
         piezas.medir(this, 20, 48)
         setPadding(piezas.dp(16), 0, piezas.dp(10), 0)

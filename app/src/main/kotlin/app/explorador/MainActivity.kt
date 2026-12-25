@@ -349,13 +349,13 @@ class MainActivity : Activity() {
         window.decorView.post {
             window.insetsController?.setSystemBarsAppearance(if (tema.oscuro) 0 else claras, claras)
         }
-        cabezas = LinearLayout(this)
-        pies = LinearLayout(this)
+        cabezas = Horizontal(this)
+        pies = Horizontal(this)
         barraProgreso = BarraProgreso(this, piezas)
         construirComandos()
         construirCentro()
         construirAcoplados()
-        franja = LinearLayout(this).apply { addView(medio, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)) }
+        franja = Horizontal(this).apply { addView(medio, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)) }
         lineaComandos = piezas.linea()
         raiz.addView(cabezas, MATCH_PARENT, WRAP_CONTENT)
         raiz.addView(piezas.linea(), MATCH_PARENT, dp(1))
@@ -452,7 +452,7 @@ class MainActivity : Activity() {
     }
 
     private fun construirCentro() {
-        cuerpos = LinearLayout(this)
+        cuerpos = Horizontal(this)
         divisor = Divisor(this, piezas, ::opcionesVistaDoble) { parte ->
             reparto = parte
             repartir()
@@ -480,7 +480,7 @@ class MainActivity : Activity() {
         previa = PanelPrevia(this, piezas.para(Barra.PREVIA)) { abrirAqui(it) }
         recientes = PanelRecientes(this, piezas.para(Barra.RECIENTES), gestosRecientes, lector)
         acoplados = listOf(Cajon(this, piezas, Barra.PREVIA, previa), Cajon(this, piezas, Barra.RECIENTES, recientes))
-        filaCentro = LinearLayout(this)
+        filaCentro = Horizontal(this)
         medio = piezas.columna()
         colocarAcoplados()
     }

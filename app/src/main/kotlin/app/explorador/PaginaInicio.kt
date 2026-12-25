@@ -152,11 +152,11 @@ class PaginaInicio(
     private fun LinearLayout.tarjetas(entradas: List<Entrada>, siNoHay: String) {
         if (entradas.isEmpty()) addView(nada(siNoHay))
         entradas.chunked(porFila).forEach { linea ->
-            val fila = LinearLayout(context)
+            val fila = Horizontal(context)
             for (i in 0 until porFila) {
                 val medidas = LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { setMargins(piezas.dp(4), piezas.dp(4), piezas.dp(4), piezas.dp(4)) }
                 // Los huecos del final mantienen el ancho de las demás.
-                fila.addView(linea.getOrNull(i)?.let(::tarjeta) ?: LinearLayout(context), medidas)
+                fila.addView(linea.getOrNull(i)?.let(::tarjeta) ?: Horizontal(context), medidas)
             }
             addView(fila, MATCH_PARENT, WRAP_CONTENT)
         }

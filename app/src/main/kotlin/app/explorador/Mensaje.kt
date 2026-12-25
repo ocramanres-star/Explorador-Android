@@ -4,11 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.LinearLayout
 
 /** Aviso breve de lo que se acaba de hacer, con la posibilidad de deshacerlo. Se quita solo. */
 @SuppressLint("ViewConstructor")
-class Mensaje(contexto: Context, piezas: Piezas) : LinearLayout(contexto) {
+class Mensaje(contexto: Context, piezas: Piezas) : Horizontal(contexto) {
     private val texto = piezas.texto().apply { maxLines = 2 }
     private val boton = piezas.boton("Deshacer") {
         ocultar()

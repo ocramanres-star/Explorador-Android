@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.view.MotionEvent
 import android.view.ViewConfiguration
-import android.widget.LinearLayout
 import kotlin.math.hypot
 
 /**
@@ -12,7 +11,7 @@ import kotlin.math.hypot
  * derecho; con el dedo o el lápiz, manteniendo pulsado y con dos dedos.
  */
 @SuppressLint("ViewConstructor")
-open class Movible(contexto: Context) : LinearLayout(contexto) {
+open class Movible(contexto: Context) : Horizontal(contexto) {
     var alPedirMenu: () -> Unit = {}
     var alCentral: () -> Unit = {}
 

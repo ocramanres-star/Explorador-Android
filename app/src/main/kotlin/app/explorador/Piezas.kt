@@ -16,6 +16,16 @@ import android.widget.TextView
 
 fun Context.dp(valor: Int) = (valor * resources.displayMetrics.density).toInt()
 
+/**
+ * Alinear por la línea base, que es lo normal en Android, obliga a medir dos veces lo que ocupa el sitio
+ * sobrante. Con unas filas dentro de otras, la lista de archivos se medía decenas de veces.
+ */
+open class Horizontal(contexto: Context) : LinearLayout(contexto) {
+    init {
+        isBaselineAligned = false
+    }
+}
+
 /** Controles con los colores y las fuentes del tema. */
 class Piezas(private val contexto: Context, val tema: Tema) {
     fun dp(valor: Int) = contexto.dp(valor)
@@ -23,7 +33,7 @@ class Piezas(private val contexto: Context, val tema: Tema) {
     /** Las mismas, con la letra elegida para [barra]. */
     fun para(barra: Barra) = Piezas(contexto, tema.con(Opciones.ajuste(barra)))
 
-    fun fila() = LinearLayout(contexto).apply { gravity = Gravity.CENTER_VERTICAL }
+    fun fila() = Horizontal(contexto).apply { gravity = Gravity.CENTER_VERTICAL }
 
     fun columna() = LinearLayout(contexto).apply { orientation = LinearLayout.VERTICAL }
 

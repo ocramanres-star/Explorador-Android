@@ -6,13 +6,12 @@ import android.content.res.ColorStateList
 import android.text.format.Formatter
 import android.view.View
 import android.widget.Button
-import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 
 /** Una fila por cada operación en marcha o en cola. Todas las ventanas muestran las mismas. */
 @SuppressLint("ViewConstructor")
-class BarraProgreso(contexto: Context, private val piezas: Piezas) : LinearLayout(contexto) {
+class BarraProgreso(contexto: Context, private val piezas: Piezas) : Horizontal(contexto) {
     private val filas = LinkedHashMap<Tarea, Fila>()
 
     init {
