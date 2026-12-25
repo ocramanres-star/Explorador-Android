@@ -49,6 +49,10 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
             if (ajuste.visibilidad == Visibilidad.OCULTA) explicacion(comoVolver())
             medida(if (ajuste.lateral) "Ancho" else "Grosor", ajuste.grosores, ajuste.grosor()) { cambiar(ajuste.conGrosor(it)) }
         }
+        if (barra == Barra.COMANDOS) {
+            titulo("Los botones llevan")
+            elegir(Rotulos.entries, ajuste.rotulos, 1, { it.titulo }) { cambiar(ajuste.copy(rotulos = it)) }
+        }
         if (barra.iconos != null) {
             medida("Tamaño de los iconos", Ajuste.MENOR_ICONO..Ajuste.MAYOR_ICONO, ajuste.iconos, alSoltar = !colocable) {
                 cambiar(ajuste.conIconos(it))
@@ -94,6 +98,11 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
             Opciones.maximoRecientes = it
             MainActivity.ponerRecientes(Recientes.lista.take(it))
         }
+        titulo("Archivos de carpetas ocultas")
+        elegir(listOf(false, true), Opciones.recientesOcultos, 2, { if (it) "Guardarlos" else "No guardarlos" }) {
+            Opciones.recientesOcultos = it
+        }
+        explicacion("Son las carpetas cuyo nombre empieza por un punto, con todo lo que tienen dentro. Se aplica a lo que abras a partir de ahora.")
         titulo("Cuántos se ven en la página de inicio")
         elegir(listOf(3, 6, 12, 24), Opciones.recientesEnInicio, 4, { "$it" }) {
             Opciones.recientesEnInicio = it

@@ -81,6 +81,16 @@ class InterfazTest {
         assertEquals(Fuente.NORMAL, Fuente.leer("no existe"))
     }
 
+    @Test fun losRotulosSeGuardanYALosLadosLesHaceSitio() {
+        val conTexto = Ajuste(Barra.COMANDOS, Lado.IZQUIERDA, rotulos = Rotulos.TEXTO)
+        assertEquals(conTexto, Ajuste.leer(Barra.COMANDOS, conTexto.escribir()))
+        assertTrue(conTexto.grosor() >= Ajuste.CON_NOMBRE && conTexto.conGrosor(60).grosor() >= Ajuste.CON_NOMBRE)
+        assertEquals(60, conTexto.copy(rotulos = Rotulos.ICONO).conGrosor(60).grosor())
+        // Lo que guardaba la 0.11.1 no los llevaba.
+        val deAntes = Ajuste(Barra.COMANDOS, Lado.ABAJO).escribir().substringBeforeLast(";")
+        assertEquals(Ajuste(Barra.COMANDOS, Lado.ABAJO), Ajuste.leer(Barra.COMANDOS, deAntes))
+    }
+
     @Test fun laUnidadAbiertaSoloEstaSiSeAnade() {
         val normal = Ajuste(Barra.INICIO)
         assertTrue(Partes.UNIDAD !in normal.visibles)

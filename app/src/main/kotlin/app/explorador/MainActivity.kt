@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     private lateinit var divisor: Divisor
 
     private var numero = 0
+    private var recienCreada = true
     var unidades: List<Unidad> = emptyList()
         private set
     private lateinit var distribucion: Distribucion
@@ -211,7 +212,10 @@ class MainActivity : Activity() {
     }
 
     /** Ya se ve lo que hay en la carpeta. */
-    fun contenidoListo() = Cronometro.terminar(this)
+    fun contenidoListo() {
+        Cronometro.terminar(this)
+        Mega.conectar()
+    }
 
     /** Vuelve a hacer toda la interfaz, sin perder las pestañas ni lo elegido: ha cambiado la letra. */
     private fun rehacer() {
@@ -290,7 +294,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        refrescar()
+        // Al crear la ventana ya se ha empezado a leer todo.
+        if (recienCreada) zonas.values.forEach(Zona::vigilar) else refrescar()
+        recienCreada = false
     }
 
     override fun onStop() {
@@ -1036,10 +1042,13 @@ class MainActivity : Activity() {
     }
 
     private fun anotarReciente(archivo: Elemento) {
-        val maximo = Opciones.maximoRecientes
-        if (maximo == 0) return
+        if (Opciones.maximoRecientes == 0) return
         val nuevo = Reciente(archivo.id, archivo.nombre, archivo.tamano, archivo.modificado, System.currentTimeMillis())
-        ponerRecientes(Recientes.con(Recientes.lista, nuevo, maximo))
+        val unidad = Unidades.de(unidades, archivo.id)
+        lector.execute {
+            if (!Opciones.recientesOcultos && unidad != null && Recientes.enOculta(Unidades.cadena(unidad, archivo))) return@execute
+            runOnUiThread { ponerRecientes(Recientes.con(Recientes.lista, nuevo, Opciones.maximoRecientes)) }
+        }
     }
 
     private fun abrirReciente(archivo: Elemento) = buscarReciente(archivo) { real, unidad -> apertura.abrir(real, unidad) }

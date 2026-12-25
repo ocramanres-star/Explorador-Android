@@ -19,7 +19,7 @@ archivos arrastrándolos en los dos sentidos.
 
 1. `mega/compilar-sdk.sh arm64-v8a` compila el SDK oficial de MEGA (una sola vez; tarda bastante).
    Necesita el NDK 27, cmake y swig.
-2. `./gradlew assembleDebug` (JDK 17 o posterior y SDK de Android 36).
+2. `./gradlew assembleRelease` (JDK 17 o posterior y SDK de Android 36).
 
 GitHub Actions compila cada
 cambio, lo prueba en una tablet simulada y guarda el APK como artefacto.

@@ -5,6 +5,11 @@ enum class Visibilidad(val titulo: String) {
     FIJA("Siempre visible"), AL_PASAR("Al llevar el cursor al borde o tocarlo"), OCULTA("Oculta")
 }
 
+/** Qué llevan los botones de la barra de herramientas. */
+enum class Rotulos(val titulo: String) {
+    PRINCIPALES("Icono, y texto en los principales"), ICONO("Solo icono"), TEXTO("Icono y texto")
+}
+
 /** Los elementos de una barra que se pueden ordenar entre sí. */
 class Grupito(val titulo: String, vararg val partes: String)
 
@@ -122,6 +127,8 @@ data class Ajuste(
     val fuente: Fuente = Fuente.NORMAL,
     /** Tamaño de la letra, en sp. */
     val letra: Int = LETRA,
+    /** Solo para la barra de herramientas. */
+    val rotulos: Rotulos = Rotulos.PRINCIPALES,
 ) {
     val lateral get() = lado == Lado.IZQUIERDA || lado == Lado.DERECHA
     val grosores get() = if (lateral) barra.anchos else barra.altos
@@ -132,7 +139,9 @@ data class Ajuste(
             estrecho -> barra.anchoEstrecho
             else -> barra.ancho
         }
-        return (if (lateral) ancho else alto) ?: maxOf(normal, iconos + MARGEN, if (lateral || letra == LETRA) 0 else letra * 2 + 14)
+        val elegido = (if (lateral) ancho else alto) ?: maxOf(normal, iconos + MARGEN, if (lateral || letra == LETRA) 0 else letra * 2 + 14)
+        // A un lado, el texto necesita sitio.
+        return if (lateral && rotulos == Rotulos.TEXTO) maxOf(elegido, if (ancho == null) CON_NOMBRE + 50 else CON_NOMBRE) else elegido
     }
 
     /** El icono que cabe en una barra de [grosor]. */
@@ -171,7 +180,7 @@ data class Ajuste(
 
     fun escribir() = listOf(
         lado.name, alto ?: "", ancho ?: "", iconos, visibilidad.name, orden.joinToString(","),
-        quitadas.joinToString(","), fuente.escribir(), letra,
+        quitadas.joinToString(","), fuente.escribir(), letra, rotulos.name,
     ).joinToString(";")
 
     companion object {
@@ -181,11 +190,14 @@ data class Ajuste(
         val LETRAS = 10..28
         private const val MARGEN = 16
 
+        /** Desde este ancho, en dp, a un lado también caben los nombres. */
+        const val CON_NOMBRE = 150
+
         /** Lo guardado puede ser de otra versión, con más o menos elementos: lo que no cuadre toma su valor normal. */
         fun leer(barra: Barra, texto: String?): Ajuste {
             val normal = Ajuste(barra)
-            // Hasta la 0.7.0 no había elementos quitados, fuente ni letra.
-            val campos = texto?.split(";")?.takeIf { it.size == 6 || it.size == 9 } ?: return normal
+            // Hasta la 0.7.0 no había elementos quitados, fuente ni letra; hasta la 0.11.1, rótulos.
+            val campos = texto?.split(";")?.takeIf { it.size in listOf(6, 9, 10) } ?: return normal
             return Ajuste(
                 barra,
                 barra.lados.firstOrNull { it.name == campos[0] } ?: normal.lado,
@@ -199,6 +211,7 @@ data class Ajuste(
                     normal.quitadas.filter { it !in campos[5].split(",") },
                 Fuente.leer(campos.getOrNull(7)),
                 campos.getOrNull(8)?.toIntOrNull()?.coerceIn(LETRAS) ?: normal.letra,
+                Rotulos.entries.firstOrNull { it.name == campos.getOrNull(9) } ?: normal.rotulos,
             )
         }
 

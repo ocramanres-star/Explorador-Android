@@ -111,8 +111,7 @@ class PreviaYRecientesTest : PruebaConVentanas() {
         val v = abrir(1)
         enPrincipal {
             MainActivity.ajustar(Ajuste(Barra.RECIENTES).copy(visibilidad = Visibilidad.FIJA))
-            MainActivity::class.java.getDeclaredMethod("anotarReciente", Elemento::class.java).apply { isAccessible = true }
-                .invoke(v, Elemento.de(File(origen, "a.txt")))
+            anotar(v, File(origen, "a.txt"))
         }
         esperar("en el panel") { enPrincipal { v.window.decorView.buscar { it is PanelRecientes }!!.buscar { it.contentDescription == "a.txt" } } != null }
         enPrincipal { v.entradas.abrir(Entrada.inicio) }
@@ -130,7 +129,26 @@ class PreviaYRecientesTest : PruebaConVentanas() {
         }
     }
 
+    @Test fun loDeCarpetasOcultasSoloSeGuardaSiSePide() {
+        val v = abrir(1)
+        val dentro = File(origen, ".privada/fotos").apply { mkdirs() }
+        val archivos = listOf("uno.txt", "dos.txt").map { nombre -> File(dentro, nombre).apply { writeText("hola") } }
+        enPrincipal { anotar(v, archivos[0]) }
+        SystemClock.sleep(1500)
+        assertTrue("No se guarda", enPrincipal { Recientes.lista }.none { it.nombre == "uno.txt" })
+        enPrincipal {
+            Opciones.recientesOcultos = true
+            anotar(v, archivos[1])
+        }
+        esperar("se guarda") { enPrincipal { Recientes.lista }.any { it.nombre == "dos.txt" } }
+    }
+
     // ---- Ayudas ----
+
+    private fun anotar(ventana: MainActivity, archivo: File) {
+        MainActivity::class.java.getDeclaredMethod("anotarReciente", Elemento::class.java).apply { isAccessible = true }
+            .invoke(ventana, Elemento.de(archivo))
+    }
 
     private fun abrir(cuantos: Int): MainActivity {
         abrirEn(origen)

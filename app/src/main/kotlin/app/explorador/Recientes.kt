@@ -16,17 +16,20 @@ object Recientes {
     const val MAXIMO = 500
     private lateinit var datos: SharedPreferences
 
-    @Volatile var lista: List<Reciente> = emptyList()
-        private set
+    /** Leer cientos de archivos lleva un rato: no se hace hasta que hacen falta. */
+    @Volatile private var leida: List<Reciente>? = null
+    val lista: List<Reciente>
+        get() = leida ?: synchronized(this) {
+            leida ?: runCatching { leer(datos.getString("lista", null)!!) }.getOrDefault(emptyList()).also { leida = it }
+        }
 
     fun iniciar(contexto: Context) {
         if (::datos.isInitialized) return
         datos = contexto.applicationContext.getSharedPreferences("recientes", Context.MODE_PRIVATE)
-        lista = runCatching { leer(datos.getString("lista", null)!!) }.getOrDefault(emptyList())
     }
 
     fun poner(nueva: List<Reciente>) {
-        lista = nueva
+        leida = nueva
         val texto = JSONArray(nueva.map { JSONArray(listOf(it.id, it.nombre, it.tamano, it.modificado, it.hora)) }).toString()
         datos.edit().putString("lista", texto).apply()
     }
@@ -43,6 +46,9 @@ object Recientes {
     /** Lo que se vuelve a abrir pasa a ser lo primero, y lo más antiguo se descarta. */
     fun con(lista: List<Reciente>, nuevo: Reciente, maximo: Int) =
         (listOf(nuevo) + lista.filter { it.id != nuevo.id }).take(maximo)
+
+    /** Si alguna de las carpetas en las que está, desde la unidad hasta el archivo, es oculta. */
+    fun enOculta(cadena: List<Elemento>) = cadena.dropLast(1).any { it.nombre.startsWith(".") }
 
     /** Sin lo abierto desde ese momento. */
     fun sinDesde(lista: List<Reciente>, momento: Long) = lista.filter { it.hora < momento }

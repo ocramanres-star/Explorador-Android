@@ -468,7 +468,7 @@ class Zona(
         botonAdelante.isEnabled = leida.historial.adelante.isNotEmpty()
         val pedida = leida.carpeta
         val unidad = Unidades.de(unidades, pedida.id) ?: return
-        vigilante.vigilar(pedida.id.takeIf { unidad is UnidadLocal && ventana in MainActivity.visibles })
+        vigilar()
         val turno = ++lectura
         val sePuede = mostrarAviso(unidad)
         ponerContenido()
@@ -625,6 +625,13 @@ class Zona(
     }
 
     fun recientesHanCambiado() = if (enRecientes) refrescar() else refrescarInicio()
+
+    /** Si la carpeta cambia desde fuera mientras se ve la ventana, se vuelve a leer. */
+    fun vigilar() {
+        val sePuede = Unidades.de(ventana.unidades, carpeta.id) is UnidadLocal && ventana in MainActivity.visibles
+        vigilante.vigilar(carpeta.id.takeIf { sePuede })
+        if (enInicio) interiores.values.forEach(Zona::vigilar)
+    }
 
     fun dejarDeVigilar() {
         vigilante.vigilar(null)

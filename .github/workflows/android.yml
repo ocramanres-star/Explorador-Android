@@ -66,8 +66,8 @@ jobs:
           path: mega/sdk/arm64-v8a
           key: mega-sdk-arm64-v8a-${{ hashFiles('mega/compilar-sdk.sh') }}
           fail-on-cache-miss: true
-      - run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --stacktrace
-      - run: cp app/build/outputs/apk/debug/app-debug.apk explorador-prototipo.apk
+      - run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --stacktrace
+      - run: cp app/build/outputs/apk/release/app-release.apk explorador-prototipo.apk
       - uses: actions/upload-artifact@v7
         with:
           # Sin comprimir: así se puede instalar directamente desde la tablet.

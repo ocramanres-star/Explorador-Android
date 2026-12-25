@@ -139,6 +139,25 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         esperar("de nuevo la página") { enPrincipal { v.title.toString() == "Inicio" && pagina(v).isShown } && descargas() != null }
     }
 
+    @Test fun losBotonesLlevanSoloIconoOTambienTexto() {
+        val v = abrir()
+        fun botones() = mutableListOf<View>().also { lista ->
+            fun mirar(vista: View) {
+                if (vista is android.widget.Button || vista is android.widget.ImageButton) lista += vista
+                if (vista is android.view.ViewGroup) for (i in 0 until vista.childCount) mirar(vista.getChildAt(i))
+            }
+            mirar(v.window.decorView.buscar { it.contentDescription == "Barra de herramientas" }!!)
+        }
+        for (rotulos in listOf(Rotulos.ICONO, Rotulos.TEXTO)) for (lado in listOf(Lado.ARRIBA, Lado.IZQUIERDA)) {
+            enPrincipal { MainActivity.ajustar(Ajuste(Barra.COMANDOS, lado, rotulos = rotulos)) }
+            SystemClock.sleep(800)
+            capturar("rotulos-${rotulos.name.lowercase()}-${lado.name.lowercase()}")
+            enPrincipal {
+                assertTrue("$rotulos $lado", botones().isNotEmpty() && botones().all { (it is TextView) == (rotulos == Rotulos.TEXTO) })
+            }
+        }
+    }
+
     @Test fun elPanelSeQuedaAbiertoEnElLadoElegido() {
         val v = abrir()
         for (lado in Lado.entries) {

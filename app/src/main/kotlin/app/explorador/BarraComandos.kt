@@ -53,8 +53,13 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
         }
         val icono = ajuste.icono(grosor)
         val lado = if (lateral) maxOf(44, icono + 16) else grosor - 2
-        val conNombre = lateral && grosor >= CON_NOMBRE
-        fun boton(comando: Comando): View = if (conNombre || !lateral && comando.conTexto) {
+        val conNombre = lateral && grosor >= Ajuste.CON_NOMBRE && ajuste.rotulos != Rotulos.ICONO
+        fun llevaTexto(comando: Comando) = when (ajuste.rotulos) {
+            Rotulos.PRINCIPALES -> conNombre || !lateral && comando.conTexto
+            Rotulos.ICONO -> false
+            Rotulos.TEXTO -> conNombre || !lateral
+        }
+        fun boton(comando: Comando): View = if (llevaTexto(comando)) {
             piezas.boton(comando.titulo, comando.icono, comando.accion).also { piezas.medir(it, icono, lado) }
         } else {
             val ancho = if (lateral) minOf(lado, grosor) else maxOf(44, icono + 16)
@@ -98,10 +103,5 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
             it.linea.visibility = if (visible && anterior != null && anterior != it.comando.grupo) View.VISIBLE else View.GONE
             if (visible) anterior = it.comando.grupo
         }
-    }
-
-    private companion object {
-        /** Desde este ancho, en dp, a un lado también caben los nombres. */
-        const val CON_NOMBRE = 150
     }
 }

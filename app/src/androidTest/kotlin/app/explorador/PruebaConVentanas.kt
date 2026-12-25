@@ -47,6 +47,7 @@ abstract class PruebaConVentanas {
             Opciones.favoritos = Favoritos.normales
             Opciones.maximoRecientes = Recientes.MAXIMO
             Opciones.recientesEnInicio = 6
+            Opciones.recientesOcultos = false
             Opciones.unidadesInicio = listOf(Favorito(MainActivity.interna.id, "Interno"))
             Opciones.altoUnidades = 420
             Recientes.iniciar(contexto)

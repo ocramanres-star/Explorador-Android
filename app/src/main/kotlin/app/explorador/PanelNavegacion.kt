@@ -26,6 +26,9 @@ class PanelNavegacion(
         setPadding(piezas.dp(16), 0, piezas.dp(10), 0)
     }
 
+    /** Con qué se rellenó la última vez. */
+    private var puesto: Any? = null
+
     /** Nulo hasta que se monta. */
     private var lateral: Boolean? = null
 
@@ -70,6 +73,9 @@ class PanelNavegacion(
 
     fun rellenar(unidades: List<Unidad>, actual: Elemento) {
         val ajuste = Opciones.ajuste(Barra.PANEL)
+        val nuevo = listOf(ajuste, Opciones.favoritos, unidades.map { it.raiz.id to it.nombre }, Entrada.externo().map { it.nombre to it.admiteArrastre }, actual.id)
+        if (nuevo == puesto) return
+        puesto = nuevo
         if (lateral != ajuste.lateral) montar(ajuste.lateral)
         contenido.removeAllViews()
         var sueltas = false

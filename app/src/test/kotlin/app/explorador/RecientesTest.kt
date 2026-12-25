@@ -16,6 +16,13 @@ class RecientesTest {
         assertEquals(listOf("d", "c", "b"), Recientes.con(lista, abierto("d", 400), 3).map { it.nombre })
     }
 
+    @Test fun seReconoceLoQueEstaDentroDeUnaCarpetaOculta() {
+        fun cadena(vararg nombres: String) = nombres.map { Elemento(it, it, esCarpeta = true) }
+        assertEquals(true, Recientes.enOculta(cadena("Interno", ".privada", "fotos", "a.jpg")))
+        assertEquals(false, Recientes.enOculta(cadena("Interno", "fotos", "a.jpg")))
+        assertEquals("Un archivo oculto en una carpeta a la vista", false, Recientes.enOculta(cadena("Interno", "fotos", ".a.jpg")))
+    }
+
     @Test fun seQuitaLoAbiertoDesdeUnMomento() {
         assertEquals(listOf("a"), Recientes.sinDesde(lista, 200).map { it.nombre })
         assertEquals(lista, Recientes.sinDesde(lista, 301))

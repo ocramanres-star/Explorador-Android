@@ -134,6 +134,11 @@ object Opciones {
         get() = datos.getInt("maximoRecientes", Recientes.MAXIMO)
         set(valor) = datos.edit().putInt("maximoRecientes", valor).apply()
 
+    /** También lo que se abre dentro de carpetas ocultas. */
+    var recientesOcultos: Boolean
+        get() = datos.getBoolean("recientesOcultos", false)
+        set(valor) = datos.edit().putBoolean("recientesOcultos", valor).apply()
+
     /** Cuántos se ven en la página de inicio. */
     var recientesEnInicio: Int
         get() = datos.getInt("recientesEnInicio", 6)
