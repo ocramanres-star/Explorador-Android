@@ -50,6 +50,8 @@ class VisorEnPantallaTest : PruebaConVentanas() {
 
         tocar(punto(visor, 0.98f, 0.5f))
         esperarVisor("foto10.jpg")
+        // Hay que detenerse un momento para que llegue a Recientes.
+        SystemClock.sleep(1500)
         tocar(punto(visor, 0.02f, 0.5f))
         esperarVisor("foto2.png")
 
@@ -66,13 +68,14 @@ class VisorEnPantallaTest : PruebaConVentanas() {
 
         tecla(KeyEvent.KEYCODE_BACK)
         esperar("la carpeta otra vez") { enPrincipal { visor.isDestroyed && v in MainActivity.visibles } }
-        sinRegistro()
+        esperar("en Recientes, con lo último primero") { enPrincipal { Recientes.lista }.map { it.nombre }.take(2) == listOf("foto2.png", "foto10.jpg") }
     }
 
     @Test fun reproduceUnVideoConGestos() {
         foto("a1.png", 1)
         video("a2.mp4")
         video("a3.mp4")
+        enPrincipal { Opciones.visorEnRecientes = false }
         val v = unaVentana(4)
         enPrincipal { v.abrir(elemento("a2.mp4")) }
         val visor = esperarVisor("a2.mp4")

@@ -41,10 +41,10 @@ enum class Barra(
     ),
     COMANDOS(
         "Barra de herramientas", Lado.ARRIBA, 36..88, 46, 44..320, 56, 56, 22,
-        Grupito("En la papelera y en Recientes, siempre a la izquierda", *Partes.DE_SU_SITIO.toTypedArray()),
+        Grupito("En la papelera y en Recientes", *Partes.DE_SU_SITIO.toTypedArray()),
         Grupito(
             "En las carpetas", "Nueva carpeta", "Cortar", "Copiar", "Pegar", "Cambiar nombre", "Eliminar", "Deshacer", "Rehacer", "Ver", Partes.OCULTOS, "Ordenar",
-            "Vista previa", "Historial de recientes", "Vista doble", "Ventana nueva", "Cerrar todas las ventanas",
+            "Vista previa", "Historial de recientes", "Vista doble", "Ventana nueva", "Cerrar todas las ventanas", Partes.CERRAR_VENTANA,
         ),
     ),
     ESTADO(
@@ -104,6 +104,9 @@ object Partes {
     const val NOMBRE_ARCHIVO = "Nombre del archivo"
     const val DATOS = "Datos"
     const val ABRIR = "Botón de abrir"
+
+    /** Mientras sea la última, se queda en el extremo de la barra aunque las demás no quepan. */
+    const val CERRAR_VENTANA = "Cerrar ventana"
 
     /** Las herramientas que solo tienen sentido en la papelera o en Recientes. */
     val DE_SU_SITIO = setOf("Restaurar", "Vaciar papelera", "Quitar del historial", "Limpiar historial")
@@ -219,11 +222,16 @@ data class Ajuste(
             )
         }
 
-        /** Un elemento nuevo se pone detrás del que lo precede normalmente. */
+        /** Un elemento nuevo se pone detrás del que lo precede normalmente; el de cerrar la ventana, al final. */
         private fun completar(guardado: List<String>, barra: Barra) = barra.grupos.flatMap { grupo ->
             val partes = guardado.filter { it in grupo.partes }.distinct().toMutableList()
             grupo.partes.forEachIndexed { i, parte ->
-                if (parte !in partes) partes.add(if (i == 0) 0 else partes.indexOf(grupo.partes[i - 1]) + 1, parte)
+                val sitio = when {
+                    parte == Partes.CERRAR_VENTANA -> partes.size
+                    i == 0 -> 0
+                    else -> partes.indexOf(grupo.partes[i - 1]) + 1
+                }
+                if (parte !in partes) partes.add(sitio, parte)
             }
             partes
         }

@@ -9,11 +9,12 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
 import android.widget.ScrollView
 
 /**
  * Algo que se puede hacer desde la barra de comandos. [disponible] se consulta cada vez que cambia la
- * selección; si [visible] es falso, el botón no sirve donde se está y, según las opciones, se atenúa o no ocupa sitio. [marcado] es para los que activan y desactivan algo.
+ * selección; si [visible] es falso, el botón no sirve donde se está y no ocupa sitio. [marcado] es para los que activan y desactivan algo.
  */
 class Comando(
     val titulo: String,
@@ -22,8 +23,6 @@ class Comando(
     val grupo: Int,
     val conTexto: Boolean = false,
     val visible: () -> Boolean = { true },
-    /** Si se ve donde no es su sitio, ahí también se puede usar. */
-    val enTodas: Boolean = false,
     val disponible: () -> Boolean = { true },
     val marcado: () -> Boolean = { false },
     val accion: (View) -> Unit,
@@ -32,7 +31,7 @@ class Comando(
 /** La barra de comandos, en horizontal o en vertical. No sabe qué hace cada botón ni dónde está puesta. */
 @SuppressLint("ViewConstructor")
 class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: List<Comando>) : Horizontal(contexto) {
-    private class Puesto(val comando: Comando, val boton: View, val linea: View) {
+    private class Puesto(val comando: Comando, val boton: View, val linea: View, val medidasLinea: LayoutParams) {
         var marcado = false
     }
 
@@ -85,10 +84,14 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
             val medidasLinea = if (lateral) LayoutParams(MATCH_PARENT, piezas.dp(1)) else LayoutParams(piezas.dp(1), piezas.dp(24))
             val (x, y) = if (lateral) 8 to 4 else 6 to 0
             medidasLinea.setMargins(piezas.dp(x), piezas.dp(y), piezas.dp(x), piezas.dp(y))
-            fila.addView(linea, medidasLinea)
-            fila.addView(boton, medidas(boton))
-            Puesto(comando, boton, linea)
+            Puesto(comando, boton, linea, medidasLinea)
         }
+        fun LinearLayout.anadir(puesto: Puesto) {
+            addView(puesto.linea, puesto.medidasLinea)
+            addView(puesto.boton, medidas(puesto.boton))
+        }
+        val alExtremo = puestos.lastOrNull()?.takeIf { it.comando.titulo == Partes.CERRAR_VENTANA }
+        puestos.filter { it !== alExtremo }.forEach { fila.anadir(it) }
         val desplazable = if (lateral) ScrollView(context).apply { isVerticalScrollBarEnabled = false } else {
             HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
@@ -98,17 +101,17 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
         if (lateral) desplazable.addView(fila, MATCH_PARENT, WRAP_CONTENT) else desplazable.addView(fila, WRAP_CONTENT, MATCH_PARENT)
         this.desplazable = desplazable
         addView(desplazable, if (lateral) LayoutParams(MATCH_PARENT, 0, 1f) else LayoutParams(0, MATCH_PARENT, 1f))
+        alExtremo?.let { anadir(it) }
     }
 
     fun actualizar() {
         var anterior: Int? = null
         var hayNuevas = false
         puestos.forEach {
-            val sirve = it.comando.visible()
-            val visible = sirve || Opciones.herramientasFijas
+            val visible = it.comando.visible()
             if (visible && it.comando.titulo in Partes.DE_SU_SITIO && it.boton.visibility != View.VISIBLE) hayNuevas = true
             it.boton.visibility = if (visible) View.VISIBLE else View.GONE
-            it.boton.isEnabled = (sirve || it.comando.enTodas) && it.comando.disponible()
+            it.boton.isEnabled = it.comando.disponible()
             val marcado = it.comando.marcado()
             if (marcado != it.marcado) {
                 it.marcado = marcado

@@ -18,9 +18,9 @@ class RecientesTest {
 
     @Test fun seReconoceLoQueEstaDentroDeUnaCarpetaOculta() {
         fun cadena(vararg nombres: String) = nombres.map { Elemento(it, it, esCarpeta = true) }
-        assertEquals(true, Recientes.enOculta(cadena("Interno", ".privada", "fotos", "a.jpg")))
-        assertEquals(false, Recientes.enOculta(cadena("Interno", "fotos", "a.jpg")))
-        assertEquals("Un archivo oculto en una carpeta a la vista", false, Recientes.enOculta(cadena("Interno", "fotos", ".a.jpg")))
+        assertEquals(true, Recientes.ocultoODentro(cadena("Interno", ".privada", "fotos", "a.jpg")))
+        assertEquals(false, Recientes.ocultoODentro(cadena("Interno", "fotos", "a.jpg")))
+        assertEquals("Un archivo oculto en una carpeta a la vista", true, Recientes.ocultoODentro(cadena("Interno", "fotos", ".a.jpg")))
     }
 
     @Test fun seQuitaLoAbiertoDesdeUnMomento() {

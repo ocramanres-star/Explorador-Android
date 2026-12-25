@@ -30,6 +30,7 @@ enum class AccionMenu(val titulo: String) {
     PANEL("Panel de navegación"),
     VISTA_PREVIA("Vista previa"),
     RECIENTES("Historial de recientes"),
+    CERRAR_VENTANA("Cerrar ventana"),
     CERRAR_VENTANAS("Cerrar todas las ventanas"),
     OPCIONES("Opciones"),
     ACTUALIZAR("Actualizar"),
@@ -55,7 +56,7 @@ enum class TipoMenu(val titulo: String, val normales: List<AccionMenu>, val otra
             AccionMenu.VER, AccionMenu.ORDENAR, AccionMenu.FAVORITO, AccionMenu.COPIAR_RUTA, AccionMenu.REHACER,
             AccionMenu.PESTANA_NUEVA, AccionMenu.VENTANA_NUEVA, AccionMenu.VISTA_DOBLE, AccionMenu.PANEL,
             AccionMenu.VISTA_PREVIA, AccionMenu.RECIENTES,
-            AccionMenu.CERRAR_VENTANAS, AccionMenu.PROPIEDADES,
+            AccionMenu.CERRAR_VENTANA, AccionMenu.CERRAR_VENTANAS, AccionMenu.PROPIEDADES,
         ),
     );
 

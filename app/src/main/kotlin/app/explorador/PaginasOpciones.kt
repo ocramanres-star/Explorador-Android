@@ -33,10 +33,7 @@ class PaginaInterfaz(panel: PanelOpciones) : Pagina(panel, TITULO) {
 /** Configura un elemento de la interfaz. Cada cambio se ve en todas las ventanas. */
 class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel, barra.titulo) {
     private val ajuste get() = Opciones.ajuste(barra)
-    override val restablecer = {
-        if (barra == Barra.COMANDOS) Opciones.herramientasFijas = false
-        cambiar(Ajuste(barra))
-    }
+    override val restablecer = { cambiar(Ajuste(barra)) }
 
     private fun cambiar(nuevo: Ajuste) {
         MainActivity.ajustar(nuevo)
@@ -57,12 +54,6 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
         if (barra == Barra.COMANDOS) {
             titulo("Los botones llevan")
             elegir(Rotulos.entries, ajuste.rotulos, 1, { it.titulo }) { cambiar(ajuste.copy(rotulos = it)) }
-            titulo("Los botones que no sirven donde estás")
-            elegir(listOf(false, true), Opciones.herramientasFijas, 1, { if (it) "Se ven atenuados" else "No se ven" }) {
-                Opciones.herramientasFijas = it
-                cambiar(ajuste)
-            }
-            explicacion("Las herramientas de la papelera y de Recientes salen siempre allí. Aquí se elige si se ven también en el resto de carpetas.")
         }
         if (barra.iconos != null) {
             medida("Tamaño de los iconos", Ajuste.MENOR_ICONO..Ajuste.MAYOR_ICONO, ajuste.iconos, alSoltar = !colocable) {
@@ -73,8 +64,10 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
         enlace("Fuente", ajuste.fuente.nombre) { PaginaFuente(panel, barra) }
         if (barra == Barra.INICIO && Partes.UNIDAD in ajuste.visibles) unidadesAbiertas()
         if (barra == Barra.RECIENTES) historial()
-        barra.grupos.forEach { grupo ->
-            titulo(if (barra.grupos.size == 1) "Elementos y su orden" else grupo.titulo)
+        // Las de la papelera y de Recientes están siempre allí y solo allí: no hay nada que elegir.
+        val grupos = barra.grupos.filter { grupo -> grupo.partes.any { it !in Partes.DE_SU_SITIO } }
+        grupos.forEach { grupo ->
+            titulo(if (grupos.size == 1) "Elementos y su orden" else grupo.titulo)
             val (quitadas, puestas) = ajuste.partes(grupo).partition { it in ajuste.quitadas }
             conjunto(
                 puestas, quitadas, { it }, { it !in Partes.FIJAS },
@@ -109,17 +102,17 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
             Opciones.maximoRecientes = it
             MainActivity.ponerRecientes(Recientes.lista.take(it))
         }
-        titulo("Archivos de carpetas ocultas")
+        titulo("Archivos ocultos y de carpetas ocultas")
         elegir(listOf(false, true), Opciones.recientesOcultos, 2, { if (it) "Guardarlos" else "No guardarlos" }) {
             Opciones.recientesOcultos = it
         }
-        explicacion("Son las carpetas cuyo nombre empieza por un punto, con todo lo que tienen dentro. Se aplica a lo que abras a partir de ahora.")
+        explicacion("Son los que empiezan por un punto y todo lo que hay dentro de una carpeta así, por lejos que esté. Se aplica a lo que abras a partir de ahora.")
         titulo("Cuántos se ven en la página de inicio")
         elegir(listOf(3, 6, 12, 24), Opciones.recientesEnInicio, 4, { "$it" }) {
             Opciones.recientesEnInicio = it
             MainActivity.ponerRecientes(Recientes.lista)
         }
-        explicacion("Solo se guardan los archivos que abres desde PiExplorer. Quitar uno del historial no borra el archivo.")
+        explicacion("Solo se guardan los archivos que abres desde PiExplorer. Lo que se ve en el visor se elige en «${PaginaVisor.TITULO}». Quitar uno del historial no borra el archivo.")
         boton("Limpiar historial") { ventana.limpiarRecientes() }
         explicacion("Que salga en el panel de navegación o en la página de inicio se elige en el apartado de cada uno.")
     }
@@ -337,6 +330,7 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
         Opciones.visorAparte = false
         Opciones.saltoVideo = Opciones.SALTO_VIDEO
         Opciones.videoSiguiente = false
+        Opciones.visorEnRecientes = true
     }
 
     override fun rellenar() {
@@ -352,9 +346,10 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
         titulo("Al acabar un vídeo")
         elegir(listOf(false, true), Opciones.videoSiguiente, 1, { if (it) "Empieza el siguiente de la carpeta" else "Se queda al final" }) { Opciones.videoSiguiente = it }
         explicacion("También se cambia en el visor, junto al botón para repetir un vídeo en bucle.")
-        titulo("Privacidad")
+        titulo("Lo que se ve en el visor")
+        elegir(listOf(true, false), Opciones.visorEnRecientes, 1, { if (it) "Pasa a Recientes" else "No pasa a Recientes" }) { Opciones.visorEnRecientes = it }
         explicacion(
-            "PiExplorer no guarda lo que se ve en el visor: no pasa a Recientes ni se recuerda por dónde iba un vídeo. " +
+            "Los archivos ocultos y los de carpetas ocultas siguen lo que hayas elegido en el historial de recientes. No se recuerda por dónde iba un vídeo. " +
                 "Lo que se descarga para verlo se borra al cerrar el visor. Si usas otra aplicación, esa sí puede guardar su propio historial.",
         )
     }

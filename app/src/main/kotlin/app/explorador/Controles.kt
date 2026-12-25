@@ -158,6 +158,7 @@ enum class AccionTecla(val titulo: String, vararg val normales: Atajo) {
     VISTA_DOBLE("Abrir o cerrar la vista doble"),
     OTRA_VISTA("Ir a la otra vista", Atajo(KeyEvent.KEYCODE_F6)),
     VENTANA_NUEVA("Ventana nueva", Atajo(KeyEvent.KEYCODE_N, ctrl = true)),
+    CERRAR_VENTANA("Cerrar la ventana", Atajo(KeyEvent.KEYCODE_F4, alt = true)),
     CERRAR_VENTANAS("Cerrar todas las ventanas", Atajo(KeyEvent.KEYCODE_W, ctrl = true, mayus = true)),
     VISTA_PREVIA("Mostrar u ocultar la vista previa", Atajo(KeyEvent.KEYCODE_P, alt = true)),
     RECIENTES("Mostrar u ocultar el historial de recientes", Atajo(KeyEvent.KEYCODE_H, ctrl = true)),

@@ -14,8 +14,8 @@ enum class AbreCon(val titulo: String) {
 }
 
 /**
- * El visor de imágenes y vídeos. Lo que se ve en él no se apunta en ningún sitio: ni en Recientes, ni en el
- * informe de pruebas, ni por dónde iba cada vídeo. Lo que necesita está solo en la memoria y desaparece al cerrarlo.
+ * El visor de imágenes y vídeos. Lo que se ve en él solo se apunta en Recientes, si las opciones lo permiten: ni en el
+ * informe de pruebas, ni por dónde iba cada vídeo. Lo demás que necesita está solo en la memoria y desaparece al cerrarlo.
  */
 object Visor {
     /** [faltaCarpeta]: solo se sabe el archivo; los que tiene al lado hay que buscarlos. */

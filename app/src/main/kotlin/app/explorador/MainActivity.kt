@@ -14,6 +14,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
 import android.provider.Settings
@@ -42,6 +44,7 @@ import android.window.OnBackInvokedDispatcher
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
 import java.io.File
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 /**
@@ -410,7 +413,7 @@ open class MainActivity : Activity() {
             Comando("Quitar del historial", R.drawable.ic_cerrar, 0, conTexto = true, visible = enHistorial, disponible = conSeleccion) {
                 quitarRecientes(lista.seleccion.elementos)
             },
-            Comando("Limpiar historial", R.drawable.ic_papelera, 0, conTexto = true, visible = enHistorial, enTodas = true, disponible = { Recientes.lista.isNotEmpty() }) {
+            Comando("Limpiar historial", R.drawable.ic_papelera, 0, conTexto = true, visible = enHistorial, disponible = { Recientes.lista.isNotEmpty() }) {
                 limpiarRecientes()
             },
             Comando("Nueva carpeta", R.drawable.ic_carpeta_nueva, 1, conTexto = true, visible = deVerdad, disponible = enCarpeta) { nuevaCarpeta() },
@@ -429,6 +432,7 @@ open class MainActivity : Activity() {
             Comando("Vista doble", R.drawable.ic_vista_doble, 5, conTexto = true) { alternarVistaDoble() },
             Comando("Ventana nueva", R.drawable.ic_ventana, 5, conTexto = true) { ventanaNueva() },
             Comando("Cerrar todas las ventanas", R.drawable.ic_cerrar_todas, 5) { cerrarTodas() },
+            Comando(Partes.CERRAR_VENTANA, R.drawable.ic_cerrar, 6) { cerrarVentana() },
         )
         barraComandos = BarraComandos(this, piezas.para(Barra.COMANDOS), comandos)
         cajonComandos = Cajon(this, piezas, Barra.COMANDOS, barraComandos)
@@ -763,7 +767,7 @@ open class MainActivity : Activity() {
 
     private fun cerrarPestana(pestana: Pestana) {
         // La última se cierra con la ventana, que antes guarda sus pestañas para la próxima vez.
-        if (distribucion.grupos.sumOf { it.pestanas.size } == 1) finishAndRemoveTask() else cambiar { quitar(pestana) }
+        if (distribucion.grupos.sumOf { it.pestanas.size } == 1) cerrarVentana() else cambiar { quitar(pestana) }
     }
 
     private fun alternarVistaDoble() = cambiar { if (doble) juntar() else pasarALaOtra(actual.activa) }
@@ -1007,6 +1011,7 @@ open class MainActivity : Activity() {
             AccionMenu.PANEL -> ({ alternarPanel() })
             AccionMenu.VISTA_PREVIA -> ({ alternarPanel(Barra.PREVIA) })
             AccionMenu.RECIENTES -> ({ alternarPanel(Barra.RECIENTES) })
+            AccionMenu.CERRAR_VENTANA -> ::cerrarVentana
             AccionMenu.CERRAR_VENTANAS -> ::cerrarTodas
             AccionMenu.OPCIONES -> ({ abrirOpciones() })
             AccionMenu.ACTUALIZAR -> ::refrescar
@@ -1080,21 +1085,13 @@ open class MainActivity : Activity() {
         actualizarComandos()
     }
 
-    private fun anotarReciente(archivo: Elemento) {
-        if (Opciones.maximoRecientes == 0) return
-        val nuevo = Reciente(archivo.id, archivo.nombre, archivo.tamano, archivo.modificado, System.currentTimeMillis())
-        val unidad = Unidades.de(unidades, archivo.id)
-        lector.execute {
-            if (!Opciones.recientesOcultos && unidad != null && Recientes.enOculta(Unidades.cadena(unidad, archivo))) return@execute
-            runOnUiThread { ponerRecientes(Recientes.con(Recientes.lista, nuevo, Opciones.maximoRecientes)) }
-        }
-    }
+    private fun anotarReciente(archivo: Elemento) = anotarReciente(archivo, Unidades.de(unidades, archivo.id), lector)
 
     private fun abrirReciente(archivo: Elemento) = buscarReciente(archivo) { real, unidad ->
         if (encargo is Encargo.Elegir) entregar(listOf(real)) else abrirArchivo(real, unidad)
     }
 
-    /** Las fotos y los vídeos, en el visor, que no apunta nada en Recientes. */
+    /** Las fotos y los vídeos, en el visor. */
     private fun abrirArchivo(archivo: Elemento, unidad: Unidad, carpeta: List<Elemento> = emptyList()) =
         if (Visor.esElElegido(archivo)) Visor.abrir(this, unidad, archivo, carpeta) else apertura.abrir(archivo, unidad)
 
@@ -1370,13 +1367,30 @@ open class MainActivity : Activity() {
 
     private fun ventanaNueva(destino: Elemento = nueva(Opciones.ventanaNueva)) = abrirVentana { putExtra(CARPETA, destino.id) }
 
-    /** También las que solo quedan en la lista de aplicaciones recientes. Las copias siguen en segundo plano. */
-    private fun cerrarTodas() {
+    /** Si hay otra ventana, las copias se siguen viendo en ella. */
+    private fun cerrarVentana() = if (encargo != null || abiertas.any { it !== this && it.encargo == null }) finishAndRemoveTask() else conPermisoParaCerrar(::finishAndRemoveTask)
+
+    private fun conPermisoParaCerrar(cerrar: () -> Unit) {
+        val copias = Operaciones.tareas.filter { it.conDatos }
+        if (copias.isEmpty()) return cerrar()
+        AlertDialog.Builder(this)
+            .setTitle(if (copias.size == 1) "Hay una copia en marcha" else "Hay ${copias.size} copias en marcha")
+            .setMessage("Puede continuar en segundo plano aunque cierres PiExplorer.")
+            .setPositiveButton("Cerrar y seguir copiando") { _, _ -> cerrar() }
+            .setNeutralButton("Cerrar y cancelar la copia") { _, _ ->
+                copias.forEach(Tarea::cancelar)
+                cerrar()
+            }
+            .setNegativeButton("No cerrar", null)
+            .show()
+    }
+
+    private fun cerrarTodas() = conPermisoParaCerrar(::cerrarTodasYa)
+
+    /** También las que solo quedan en la lista de aplicaciones recientes. */
+    private fun cerrarTodasYa() {
         if (!distribucion.vacia) Opciones.sesion = Sesion.escribir(distribucion)
         cerrandoTodas = true
-        if (Operaciones.tareas.any { it.conDatos }) {
-            Toast.makeText(applicationContext, "La copia continúa en segundo plano", Toast.LENGTH_SHORT).show()
-        }
         getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() }
     }
 
@@ -1443,6 +1457,7 @@ open class MainActivity : Activity() {
             AccionTecla.VISTA_DOBLE -> alternarVistaDoble()
             AccionTecla.OTRA_VISTA -> distribucion.otra?.let { enfocar(zonas.getValue(it)) } ?: return false
             AccionTecla.VENTANA_NUEVA -> ventanaNueva()
+            AccionTecla.CERRAR_VENTANA -> cerrarVentana()
             AccionTecla.CERRAR_VENTANAS -> cerrarTodas()
             AccionTecla.PANEL -> alternarPanel()
             AccionTecla.VER_OCULTOS -> alternarOcultos()
@@ -1983,6 +1998,18 @@ open class MainActivity : Activity() {
             }
             val otraLetra = antes.letra != nuevo.letra || antes.fuente != nuevo.fuente
             abiertas.forEach { if (otraLetra) it.rehacer() else it.aplicarInterfaz(nuevo.barra) }
+        }
+
+        /** [lector] mira, fuera del hilo principal, si está oculto. */
+        fun anotarReciente(archivo: Elemento, unidad: Unidad?, lector: Executor) {
+            if (Opciones.maximoRecientes == 0) return
+            val nuevo = Reciente(archivo.id, archivo.nombre, archivo.tamano, archivo.modificado, System.currentTimeMillis())
+            lector.execute {
+                // Si no se puede saber dónde está, mejor no guardarlo.
+                val oculto = unidad != null && runCatching { Recientes.ocultoODentro(Unidades.cadena(unidad, archivo)) }.getOrDefault(true)
+                if (oculto && !Opciones.recientesOcultos) return@execute
+                Handler(Looper.getMainLooper()).post { ponerRecientes(Recientes.con(Recientes.lista, nuevo, Opciones.maximoRecientes)) }
+            }
         }
 
         fun ponerRecientes(nuevos: List<Reciente>) {

@@ -133,9 +133,13 @@ class PreviaYRecientesTest : PruebaConVentanas() {
         val v = abrir(1)
         val dentro = File(origen, ".privada/fotos").apply { mkdirs() }
         val archivos = listOf("uno.txt", "dos.txt").map { nombre -> File(dentro, nombre).apply { writeText("hola") } }
-        enPrincipal { anotar(v, archivos[0]) }
+        val suelto = File(origen, ".suelto.txt").apply { writeText("hola") }
+        enPrincipal {
+            anotar(v, archivos[0])
+            anotar(v, suelto)
+        }
         SystemClock.sleep(1500)
-        assertTrue("No se guarda", enPrincipal { Recientes.lista }.none { it.nombre == "uno.txt" })
+        assertEquals("No se guardan", emptyList<Reciente>(), enPrincipal { Recientes.lista })
         enPrincipal {
             Opciones.recientesOcultos = true
             anotar(v, archivos[1])

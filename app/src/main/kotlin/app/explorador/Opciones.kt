@@ -134,7 +134,7 @@ object Opciones {
         get() = datos.getInt("maximoRecientes", Recientes.MAXIMO)
         set(valor) = datos.edit().putInt("maximoRecientes", valor).apply()
 
-    /** También lo que se abre dentro de carpetas ocultas. */
+    /** También los archivos ocultos y lo que está dentro de carpetas ocultas. */
     var recientesOcultos: Boolean
         get() = datos.getBoolean("recientesOcultos", false)
         set(valor) = datos.edit().putBoolean("recientesOcultos", valor).apply()
@@ -209,10 +209,10 @@ object Opciones {
         get() = datos.getBoolean("videoSiguiente", false)
         set(valor) = datos.edit().putBoolean("videoSiguiente", valor).apply()
 
-    /** En la barra de herramientas se ven todos los botones puestos, también los que no sirven donde se está. */
-    var herramientasFijas: Boolean
-        get() = datos.getBoolean("herramientasFijas", false)
-        set(valor) = datos.edit().putBoolean("herramientasFijas", valor).apply()
+    /** Lo que se ve en el visor también pasa a Recientes. */
+    var visorEnRecientes: Boolean
+        get() = datos.getBoolean("visorEnRecientes", true)
+        set(valor) = datos.edit().putBoolean("visorEnRecientes", valor).apply()
 
     /** Las carpetas en las que se eligió y se guardó por última vez desde otra aplicación. */
     var ultimaAlElegir: Favorito?

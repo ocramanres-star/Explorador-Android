@@ -67,7 +67,7 @@ abstract class PruebaConVentanas {
             Puntero.entries.forEach { Opciones.ponerGestos(it, Gestos.normal(it)) }
             Opciones.atajos = Atajos()
             Opciones.preguntar = Preguntar.DEDO
-            Opciones.herramientasFijas = false
+            Opciones.visorEnRecientes = true
             Opciones.abreImagenes = AbreCon.VISOR
             Opciones.abreVideos = AbreCon.VISOR
             Opciones.visorAparte = false

@@ -14,6 +14,7 @@ class InterfazTest {
         assertEquals(Partes.DE_SU_SITIO, leida.visibles.take(4).toSet())
         assertEquals(setOf("Cortar"), leida.quitadas)
         assertEquals(leida, leida.quitar("Restaurar"))
+        assertEquals("Lo nuevo no se cuela en medio de lo ya ordenado", Partes.CERRAR_VENTANA, leida.orden.last())
     }
 
     @Test fun loGuardadoVuelveIgual() {

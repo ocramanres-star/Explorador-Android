@@ -83,6 +83,13 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
 
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private val ocultar = Runnable { if (puedeOcultarse()) mostrarControles(false) }
+    private var apuntado: Elemento? = null
+    private val apuntar = Runnable {
+        val elemento = lienzo.actual.elemento
+        if (!Opciones.visorEnRecientes || elemento == null || elemento == apuntado) return@Runnable
+        apuntado = elemento
+        MainActivity.anotarReciente(elemento, peticion.unidad, lector)
+    }
     private val quitarIndicador = Runnable {
         indicador.visibility = View.GONE
         saltado = 0
@@ -360,6 +367,9 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         cuenta.text = if (lienzo.total > 1) "${lienzo.indice + 1} de ${lienzo.total}" else ""
         cuenta.visibility = if (lienzo.total > 1) View.VISIBLE else View.GONE
         soltarSobrantes()
+        principal.removeCallbacks(apuntar)
+        // Lo que se abre, enseguida; de lo demás, solo aquello en lo que uno se detiene.
+        if (apuntado == null) apuntar.run() else principal.postDelayed(apuntar, HASTA_APUNTAR)
         if (actual.turno != turnoAbierto || actual !== hojaAbierta) {
             cerrarVideo()
             pendiente = null
@@ -693,6 +703,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         const val CON_OTRA = "Abrir con otra aplicación"
         const val HASTA_OCULTAR = 3500L
         const val INDICADOR = 800L
+        const val HASTA_APUNTAR = 1000L
         const val CADA_RELOJ = 250L
         const val CADA_SALTO = 150L
 

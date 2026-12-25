@@ -157,14 +157,11 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         esperar("las del historial, las primeras") { seVen().take(2) == listOf("Quitar del historial", "Limpiar historial") }
         capturar("herramientas-recientes")
         irA(v, Elemento.de(origen))
+        esperar("sin ellas otra vez") { seVen() == todas - Partes.DE_SU_SITIO }
         enPrincipal {
-            Opciones.herramientasFijas = true
-            MainActivity.ajustar(Ajuste(Barra.COMANDOS))
-        }
-        esperar("todas") { seVen() == todas }
-        enPrincipal {
-            assertTrue("Se puede limpiar desde cualquier carpeta", boton(v, "Limpiar historial").isEnabled)
-            assertFalse(boton(v, "Vaciar papelera").isEnabled)
+            fun derecha(vista: View) = IntArray(2).also(vista::getLocationInWindow)[0] + vista.width
+            val barra = v.window.decorView.buscar { it.contentDescription == "Barra de herramientas" }!!
+            assertEquals("En el extremo", derecha(barra), derecha(barra.buscar { it.contentDescription == Partes.CERRAR_VENTANA }!!))
         }
     }
 
@@ -264,14 +261,61 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         esperar("la segunda") { ventana(destino)?.hasWindowFocus() == true }
         SystemClock.sleep(1500)
         val v = ventana(destino)!!
-        clic(centro(enPrincipal { v.window.decorView.buscar { it.contentDescription == "Cerrar todas las ventanas" }!! }), MotionEvent.BUTTON_PRIMARY)
+        pulsarHerramienta(v, "Cerrar todas las ventanas")
         esperar("ninguna") { enPrincipal { MainActivity.abiertas.isEmpty() } }
         SystemClock.sleep(1500)
         abrirDesdeIcono()
         ventanaEn("ci-destino")
     }
 
+    @Test fun cerrarVentanaSoloCierraEsa() {
+        abrirEn(origen)
+        esperar("la primera") { ventana(origen)?.hasWindowFocus() == true }
+        SystemClock.sleep(1000)
+        abrirEn(destino, "-f 0x18080000")
+        esperar("la segunda") { ventana(destino)?.hasWindowFocus() == true }
+        SystemClock.sleep(1500)
+        val v = ventana(destino)!!
+        pulsarHerramienta(v, Partes.CERRAR_VENTANA)
+        esperar("solo la primera") { enPrincipal { v.isDestroyed && MainActivity.abiertas.size == 1 } && ventana(origen) != null }
+    }
+
+    @Test fun conUnaCopiaEnMarchaSePreguntaAntesDeCerrar() {
+        val v = abrir()
+        val tarea = Tarea("Copia de prueba", conDatos = true)
+        enPrincipal {
+            Operaciones.lanzar(contexto, tarea, {
+                while (!it.parada) SystemClock.sleep(50)
+                Resultado(cancelado = true)
+            }) {}
+        }
+        SystemClock.sleep(800)
+        try {
+            pulsarHerramienta(v, "Cerrar todas las ventanas")
+            pulsarTexto("No cerrar")
+            SystemClock.sleep(1000)
+            assertTrue("Sigue abierta", enPrincipal { v in MainActivity.visibles })
+            pulsarHerramienta(v, Partes.CERRAR_VENTANA)
+            SystemClock.sleep(600)
+            capturar("cerrar-con-copia")
+            pulsarTexto("Cerrar y seguir copiando")
+            esperar("cerrada") { enPrincipal { MainActivity.abiertas.isEmpty() } }
+            SystemClock.sleep(1000)
+            assertTrue("La copia sigue", enPrincipal { tarea in Operaciones.tareas && !tarea.parada })
+            abrirEn(origen)
+            val otra = ventanaEn("ci-origen")
+            pulsarHerramienta(otra, "Cerrar todas las ventanas")
+            pulsarTexto("Cerrar y cancelar la copia")
+            esperar("cancelada y cerrada") { enPrincipal { tarea.parada && MainActivity.abiertas.isEmpty() } }
+        } finally {
+            tarea.cancelar()
+        }
+    }
+
     // ---- Ayudas ----
+
+    private fun pulsarHerramienta(v: MainActivity, nombre: String) =
+        clic(centro(enPrincipal { v.window.decorView.buscar { it.contentDescription == nombre }!! }), MotionEvent.BUTTON_PRIMARY)
 
     private fun abrir(): MainActivity {
         File(origen, "b.txt").writeText("hola")
