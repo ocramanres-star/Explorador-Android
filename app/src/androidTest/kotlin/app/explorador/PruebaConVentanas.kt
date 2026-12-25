@@ -32,6 +32,8 @@ abstract class PruebaConVentanas {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
         orden("appops set ${contexto.packageName} MANAGE_EXTERNAL_STORAGE allow")
+        // La primera vez que algo ocupa toda la pantalla, Android lo explica con un aviso que se queda con el foco.
+        orden("settings put secure immersive_mode_confirmations confirmed")
         esperar("permiso de archivos") { Environment.isExternalStorageManager() }
         listOf(origen, destino).forEach { it.deleteRecursively(); it.mkdirs() }
         File(origen, "a.txt").writeText("hola")

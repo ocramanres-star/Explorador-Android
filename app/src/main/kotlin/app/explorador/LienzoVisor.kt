@@ -55,6 +55,7 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
     private val separacion = piezas.dp(24)
     private var desplazada = 0f
     private var animacion: ValueAnimator? = null
+    private var alLlegar: (() -> Unit)? = null
 
     private val margen = ViewConfiguration.get(contexto).scaledTouchSlop
     private val espera = Handler(Looper.getMainLooper())
@@ -101,8 +102,7 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
 
     /** Al siguiente con 1 y al anterior con -1. Devuelve si había. */
     fun pasar(sentido: Int): Boolean {
-        // Si aún se está pasando a otro, se da por hecho.
-        animacion?.end()
+        terminarAnimacion()
         if (!puede(sentido)) return false
         val destino = -sentido * (width + separacion).toFloat()
         animar(destino) { llegar(sentido) }
@@ -110,7 +110,7 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
     }
 
     fun irA(cual: Int) {
-        animacion?.end()
+        terminarAnimacion()
         if (cual != indice && cual in elementos.indices) poner(elementos, cual)
     }
 
@@ -128,18 +128,32 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
         oyente.cargar(nueva)
     }
 
-    private fun animar(hasta: Float, alLlegar: () -> Unit) {
-        animacion = ValueAnimator.ofFloat(desplazada, hasta).apply {
-            duration = 180
-            addUpdateListener { colocar(it.animatedValue as Float) }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animacion: Animator) {
-                    this@LienzoVisor.animacion = null
-                    alLlegar()
-                }
-            })
-            start()
+    private fun animar(hasta: Float, hacer: () -> Unit) {
+        // En el dispositivo se pueden haber quitado las animaciones.
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            colocar(hasta)
+            return hacer()
         }
+        alLlegar = hacer
+        val nueva = ValueAnimator.ofFloat(desplazada, hasta)
+        animacion = nueva
+        nueva.duration = 180
+        nueva.addUpdateListener { if (animacion === nueva) colocar(it.animatedValue as Float) }
+        nueva.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(acabada: Animator) {
+                if (animacion === acabada) terminarAnimacion()
+            }
+        })
+        nueva.start()
+    }
+
+    /** Si aún se está pasando a otro, se da por hecho. */
+    private fun terminarAnimacion() {
+        val (enCurso, hacer) = animacion to alLlegar
+        animacion = null
+        alLlegar = null
+        enCurso?.cancel()
+        hacer?.invoke()
     }
 
     private fun colocar(cuanto: Float) {
@@ -176,7 +190,7 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
     override fun onTouchEvent(evento: MotionEvent): Boolean {
         when (evento.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                animacion?.end()
+                terminarAnimacion()
                 modo = if (Puntero.conSecundario(evento)) Modo.OTRO else Modo.NADA
                 inicioX = evento.x
                 inicioY = evento.y
