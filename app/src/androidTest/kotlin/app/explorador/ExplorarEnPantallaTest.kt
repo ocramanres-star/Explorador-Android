@@ -131,6 +131,32 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         assertEquals("hola", contexto.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() })
     }
 
+    @Test fun unApkLlegaAlInstalador() {
+        File(contexto.packageCodePath).copyTo(File(origen, "app.apk"))
+        val v = unaVentana(2)
+        enPrincipal { v.abrir(Elemento.de(File(origen, "app.apk"))) }
+        esperar("el instalador de Android") { automatizacion.windows.any { it.root?.packageName?.contains("packageinstaller") == true } }
+        capturar("instalador")
+        teclaDe(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
+        teclaDe(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)
+        esperar("volver") { enPrincipal { v.hasWindowFocus() } }
+    }
+
+    @Test fun loQueNadieAbreSeExplica() {
+        File(origen, "raro.zzz").writeBytes(byteArrayOf(1, 0, 2, 0))
+        File(origen, "partes.xapk").writeBytes(byteArrayOf(1, 0, 2, 0))
+        val v = unaVentana(3)
+        for (nombre in listOf("raro.zzz", "partes.xapk")) {
+            enPrincipal { v.abrir(Elemento.de(File(origen, nombre))) }
+            pulsarTexto(Apertura.ABRIR_COMO)
+            esperar("los tipos") { automatizacion.windows.any { it.root?.findAccessibilityNodeInfosByText("Comprimido")?.isNotEmpty() == true } }
+            capturar("abrir-como")
+            pulsarTexto("Cancelar")
+            esperar("volver") { enPrincipal { v.hasWindowFocus() } }
+        }
+        assertEquals("No se ha abierto", 0, enPrincipal { Recientes.lista.size })
+    }
+
     @Test fun cambiaATemaOscuroSinPerderLaCarpeta() {
         unaVentana(1)
         enPrincipal { Tema.elegir(contexto, Tema.Modo.OSCURO) }

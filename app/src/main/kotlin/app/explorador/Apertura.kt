@@ -20,20 +20,55 @@ class Apertura(private val actividad: Activity, private val hilo: Executor, priv
     }
 
     private fun lanzar(elemento: Elemento, archivo: File, modificable: Boolean, elegir: Boolean) {
+        val tipos = TipoReal.paraAbrir(archivo)
+        // Sin saber qué es, Android no encontraría con qué abrirlo.
+        if (elegir && tipos.first() == TipoReal.DESCONOCIDO) return preguntarTipo(elemento, archivo, modificable, NO_SE_SABE)
+        // Lo que lleva varias partes no lo instala Android, aunque lo parezca.
+        if (Tipos.extension(archivo.name) in VARIAS_PARTES && !elegir) {
+            return preguntarTipo(elemento, archivo, modificable, "Es una aplicación en varias partes. Android solo sabe instalar los .apk; para este archivo hace falta la aplicación de la tienda de donde salió.")
+        }
+        val abierto = tipos.any { tipo ->
+            try {
+                empezar(elemento, archivo, tipo, modificable, elegir)
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+        }
+        if (!abierto) preguntarTipo(elemento, archivo, modificable, if (tipos.first() == TipoReal.DESCONOCIDO) NO_SE_SABE else NINGUNA)
+    }
+
+    private fun empezar(elemento: Elemento, archivo: File, tipo: String, modificable: Boolean, elegir: Boolean) {
         val permisos = Intent.FLAG_GRANT_READ_URI_PERMISSION or
             if (modificable) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0
         val ver = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(ProveedorArchivos.uri(actividad, archivo), ProveedorArchivos.tipoMime(archivo.name))
+            .setDataAndType(ProveedorArchivos.uri(actividad, archivo), tipo)
             // En su propia ventana, para no tapar ni bloquear la del explorador.
             .addFlags(permisos or Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            actividad.startActivity(if (elegir) Intent.createChooser(ver, AccionMenu.ABRIR_CON.titulo) else ver)
-            alAbrir(elemento)
-        } catch (_: ActivityNotFoundException) {
-            avisar("No hay ninguna aplicación para abrir este archivo")
-        } catch (_: SecurityException) {
-            avisar("La aplicación no permite abrir este archivo")
-        }
+        actividad.startActivity(if (elegir) Intent.createChooser(ver, AccionMenu.ABRIR_CON.titulo) else ver)
+        alAbrir(elemento)
+    }
+
+    /** Dice por qué no se ha abierto y deja elegir como qué abrirlo. */
+    private fun preguntarTipo(elemento: Elemento, archivo: File, modificable: Boolean, motivo: String) {
+        // Un diálogo no puede llevar a la vez un mensaje y una lista.
+        AlertDialog.Builder(actividad)
+            .setTitle("No se puede abrir «${archivo.name}»")
+            .setMessage(motivo)
+            .setPositiveButton(ABRIR_COMO) { _, _ ->
+                AlertDialog.Builder(actividad)
+                    .setTitle(ABRIR_COMO)
+                    .setItems(COMO.map { it.first }.toTypedArray()) { _, cual ->
+                        runCatching { empezar(elemento, archivo, COMO[cual].second, modificable, elegir = true) }
+                            .onFailure { avisar("No se ha podido abrir: ${it.message}") }
+                    }
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
     }
 
     private fun descargar(elemento: Elemento, nube: UnidadNube, hacer: (File) -> Unit) {
@@ -75,4 +110,15 @@ class Apertura(private val actividad: Activity, private val hilo: Executor, priv
     }
 
     private fun avisar(mensaje: String) = Toast.makeText(actividad, mensaje, Toast.LENGTH_SHORT).show()
+
+    companion object {
+        const val ABRIR_COMO = "Abrir como…"
+        private const val NO_SE_SABE = "No se sabe qué tipo de archivo es, así que Android no puede elegir la aplicación."
+        private const val NINGUNA = "No hay instalada ninguna aplicación que abra este tipo de archivo."
+        private val VARIAS_PARTES = setOf("apks", "xapk", "apkm")
+        private val COMO = listOf(
+            "Texto" to "text/plain", "Imagen" to "image/*", "Vídeo" to "video/*", "Audio" to "audio/*", "PDF" to "application/pdf",
+            "Comprimido" to "application/zip", "Con cualquier aplicación" to "*/*",
+        )
+    }
 }

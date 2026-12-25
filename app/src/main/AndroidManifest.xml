@@ -6,6 +6,12 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
+    <!-- Sin él, al abrir un .apk el instalador de Android se cierra sin decir nada. Cada instalación la confirma
+         la persona, y la primera vez Android pide además permitirlas desde esta aplicación. -->
+    <uses-permission
+        android:name="android.permission.REQUEST_INSTALL_PACKAGES"
+        tools:ignore="RequestInstallPackagesPolicy" />
+
     <!-- Para la nube. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
