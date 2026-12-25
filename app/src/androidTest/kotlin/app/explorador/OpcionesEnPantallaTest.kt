@@ -268,6 +268,29 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         ventanaEn("ci-destino")
     }
 
+    @Test fun lasHerramientasDeLosPanelesSeMarcanMientrasEstanAbiertos() {
+        val v = abrir()
+        fun herramienta(nombre: String) = v.window.decorView.buscar { it.contentDescription == "Barra de herramientas" }!!
+            .buscar { it.contentDescription == nombre || (it as? TextView)?.text == nombre }!!
+        for ((nombre, barra) in listOf("Vista previa" to Barra.PREVIA, "Historial de recientes" to Barra.RECIENTES, "Vista doble" to null)) {
+            fun marcada() = enPrincipal { herramienta(nombre).stateDescription == "Activado" }
+            assertFalse("$nombre empieza cerrada", marcada())
+            // Sin tocar su botón, como desde un menú o con el teclado.
+            enPrincipal {
+                if (barra != null) MainActivity.ajustar(Ajuste(barra).copy(visibilidad = Visibilidad.FIJA))
+                else MainActivity::class.java.getDeclaredMethod("alternarVistaDoble").apply { isAccessible = true }.invoke(v)
+            }
+            esperar("$nombre marcada", ::marcada)
+            SystemClock.sleep(500)
+            capturar("marcada-${nombre.replace(' ', '-').lowercase()}")
+            enPrincipal { herramienta(nombre).performClick() }
+            esperar("$nombre cerrada") { !marcada() }
+        }
+        enPrincipal {
+            assertTrue(!v.enDoble && listOf(Barra.PREVIA, Barra.RECIENTES).all { Opciones.ajuste(it).visibilidad == Visibilidad.OCULTA })
+        }
+    }
+
     @Test fun cerrarVentanaSoloCierraEsa() {
         abrirEn(origen)
         esperar("la primera") { ventana(origen)?.hasWindowFocus() == true }

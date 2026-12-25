@@ -215,6 +215,8 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         }
         bucle = piezas.botonIcono(R.drawable.ic_bucle, "Repetir en bucle") {
             enBucle = !enBucle
+            // O se repite o se sigue: las dos cosas no pueden ser.
+            if (enBucle) Opciones.videoSiguiente = false
             motor?.enBucle = enBucle
             Aviso.mostrar(this, if (enBucle) "Este vídeo se repite" else "Este vídeo no se repite")
             mostrarControles()
@@ -222,6 +224,10 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         }
         seguir = piezas.botonIcono(R.drawable.ic_seguir, "Seguir con el siguiente vídeo") {
             Opciones.videoSiguiente = !Opciones.videoSiguiente
+            if (Opciones.videoSiguiente) {
+                enBucle = false
+                motor?.enBucle = false
+            }
             Aviso.mostrar(this, if (Opciones.videoSiguiente) "Al acabar empieza el siguiente vídeo" else "Al acabar se queda en este vídeo")
             mostrarControles()
             refrescar()

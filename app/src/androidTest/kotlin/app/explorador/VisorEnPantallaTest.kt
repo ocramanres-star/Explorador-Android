@@ -3,6 +3,8 @@ package app.explorador
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.media.MediaCodecList
+import android.media.MediaFormat
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -107,8 +109,11 @@ class VisorEnPantallaTest : PruebaConVentanas() {
         fun boton(nombre: String) = visor.window.decorView.buscar { it.contentDescription == nombre }!!
         enPrincipal {
             boton("Repetir en bucle").performClick()
+            assertTrue(motor(visor)!!.enBucle && boton("Repetir en bucle").isSelected)
             boton("Seguir con el siguiente vídeo").performClick()
-            assertTrue(motor(visor)!!.enBucle && Opciones.videoSiguiente && boton("Repetir en bucle").isSelected)
+            assertTrue("Seguir apaga el bucle", Opciones.videoSiguiente && !motor(visor)!!.enBucle && !boton("Repetir en bucle").isSelected)
+            boton("Repetir en bucle").performClick()
+            assertTrue("El bucle apaga seguir", motor(visor)!!.enBucle && !Opciones.videoSiguiente && !boton("Seguir con el siguiente vídeo").isSelected)
         }
         capturar("visor-bucle")
         tocar(punto(visor, 0.97f, 0.5f))
@@ -151,6 +156,25 @@ class VisorEnPantallaTest : PruebaConVentanas() {
         tecla(KeyEvent.KEYCODE_DPAD_RIGHT)
         esperarVisor("roto.png")
         esperar("el aviso de la foto", ::ofrecido)
+    }
+
+    @Test fun losVideosDeMovilesAntiguosSeVenOSeExplica() {
+        video("pequeno.3gp", "h263-352x288.3gp")
+        video("grande.3gp", "h263-704x576.3gp")
+        val v = unaVentana(3)
+        enPrincipal { v.abrir(elemento("grande.3gp")) }
+        val visor = esperarVisor("grande.3gp")
+        fun seVe() = enPrincipal { (motor(visor)?.posicion ?: 0) > 700 }
+        fun seExplica() = enPrincipal { lienzo(visor).actual.buscar { it is Button && it.text == "Abrir con otra aplicación" && it.isShown } } != null
+        esperar("verse o el aviso") { seVe() || seExplica() }
+        capturar("visor-h263-grande")
+        tecla(KeyEvent.KEYCODE_DPAD_RIGHT)
+        esperarVisor("pequeno.3gp")
+        // Android no obliga a que el dispositivo traiga este códec.
+        val formato = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_H263, 352, 288)
+        val hayCodec = MediaCodecList(MediaCodecList.ALL_CODECS).findDecoderForFormat(formato) != null
+        esperar(if (hayCodec) "verse" else "el aviso") { if (hayCodec) seVe() else seExplica() }
+        capturar("visor-h263-pequeno")
     }
 
     @Test fun loDescargadoSeBorraAlCerrar() {
@@ -200,7 +224,7 @@ class VisorEnPantallaTest : PruebaConVentanas() {
         imagen.recycle()
     }
 
-    private fun video(nombre: String) = instrumentacion.context.assets.open("prueba.mp4").use { datos -> File(origen, nombre).outputStream().use(datos::copyTo) }
+    private fun video(nombre: String, muestra: String = "prueba.mp4") = instrumentacion.context.assets.open(muestra).use { datos -> File(origen, nombre).outputStream().use(datos::copyTo) }
 
     private fun unaVentana(archivos: Int): MainActivity {
         abrirEn(origen)

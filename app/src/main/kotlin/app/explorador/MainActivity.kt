@@ -427,9 +427,9 @@ open class MainActivity : Activity() {
             Comando("Ver", R.drawable.ic_ver, 4, conTexto = true, disponible = { !zona.enInicio }, accion = ::menuVer),
             Comando(Partes.OCULTOS, R.drawable.ic_ocultos, 4, disponible = { !zona.enInicio }, marcado = { Opciones.ocultos }) { alternarOcultos() },
             Comando("Ordenar", R.drawable.ic_ordenar, 4, conTexto = true, disponible = { !zona.enInicio }, accion = ::menuOrdenar),
-            Comando("Vista previa", R.drawable.ic_previa, 5) { alternarPanel(Barra.PREVIA) },
-            Comando("Historial de recientes", R.drawable.ic_recientes, 5) { alternarPanel(Barra.RECIENTES) },
-            Comando("Vista doble", R.drawable.ic_vista_doble, 5, conTexto = true) { alternarVistaDoble() },
+            Comando("Vista previa", R.drawable.ic_previa, 5, marcado = { seVe(Barra.PREVIA) }) { alternarPanel(Barra.PREVIA) },
+            Comando("Historial de recientes", R.drawable.ic_recientes, 5, marcado = { seVe(Barra.RECIENTES) }) { alternarPanel(Barra.RECIENTES) },
+            Comando("Vista doble", R.drawable.ic_vista_doble, 5, conTexto = true, marcado = { distribucion.doble }) { alternarVistaDoble() },
             Comando("Ventana nueva", R.drawable.ic_ventana, 5, conTexto = true) { ventanaNueva() },
             Comando("Cerrar todas las ventanas", R.drawable.ic_cerrar_todas, 5) { cerrarTodas() },
             Comando(Partes.CERRAR_VENTANA, R.drawable.ic_cerrar, 6) { cerrarVentana() },
@@ -474,6 +474,7 @@ open class MainActivity : Activity() {
                 colocarAcoplados()
                 // Los iconos de sus filas y los de la página de inicio.
                 if (barra == Barra.RECIENTES) recientesHanCambiado()
+                actualizarComandos()
             }
             Barra.LISTA -> rehacer()
             Barra.INICIO -> zonas.values.forEach(Zona::refrescarInicio)
@@ -542,6 +543,8 @@ open class MainActivity : Activity() {
         val hueco = if (ajuste.lateral) raiz.width * 35 / 100 else raiz.height * 30 / 100
         cajon.ajustar(ajuste, if (hueco > 0) dp(ajuste.grosor()).coerceAtMost(hueco) else dp(ajuste.grosor()))
     }
+
+    private fun seVe(barra: Barra) = Opciones.ajuste(barra).visibilidad != Visibilidad.OCULTA
 
     /** Muestra u oculta un panel acoplado en todas las ventanas, y así se queda. */
     private fun alternarPanel(barra: Barra) {

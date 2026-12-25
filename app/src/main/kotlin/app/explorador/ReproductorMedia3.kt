@@ -51,8 +51,9 @@ class ReproductorMedia3(contexto: Context, private val oyente: Reproductor.Oyent
             }
 
             override fun onTracksChanged(pistas: Tracks) {
-                if (pistas.containsType(C.TRACK_TYPE_VIDEO) && !pistas.isTypeSupported(C.TRACK_TYPE_VIDEO)) oyente.alFallar(elSonido = false)
-                else if (pistas.containsType(C.TRACK_TYPE_AUDIO) && !pistas.isTypeSupported(C.TRACK_TYPE_AUDIO)) oyente.alFallar(elSonido = true)
+                // Lo que supera lo que el códec promete se intenta: si no puede, ya avisará con un error.
+                if (pistas.containsType(C.TRACK_TYPE_VIDEO) && !pistas.isTypeSupported(C.TRACK_TYPE_VIDEO, true)) oyente.alFallar(elSonido = false)
+                else if (pistas.containsType(C.TRACK_TYPE_AUDIO) && !pistas.isTypeSupported(C.TRACK_TYPE_AUDIO, true)) oyente.alFallar(elSonido = true)
             }
 
             override fun onPlayerError(error: PlaybackException) = oyente.alFallar(elSonido = false)
