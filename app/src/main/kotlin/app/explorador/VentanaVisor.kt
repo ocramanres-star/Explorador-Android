@@ -160,6 +160,8 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         arriba = piezas.fila().apply {
             setBackgroundColor(FONDO)
             isClickable = true
+            // Si no, tras usar el dedo, la primera flecha del teclado solo le daría el foco.
+            isFocusable = false
             addView(piezas.botonIcono(R.drawable.ic_atras, "Volver") { finish() }, dp(48), dp(48))
             val textos = piezas.columna().apply {
                 addView(nombre)
@@ -207,6 +209,8 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         abajo = piezas.columna().apply {
             setBackgroundColor(FONDO)
             isClickable = true
+            // Si no, tras usar el dedo, la primera flecha del teclado solo le daría el foco.
+            isFocusable = false
             addView(filaTiempo, MATCH_PARENT, WRAP_CONTENT)
             addView(botones, MATCH_PARENT, WRAP_CONTENT)
         }
