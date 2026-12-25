@@ -21,6 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.lang.reflect.Proxy
+import kotlin.math.abs
 
 /** El visor de imágenes y vídeos, con fotos y un vídeo de verdad. */
 @RunWith(AndroidJUnit4::class)
@@ -80,12 +81,15 @@ class VisorEnPantallaTest : PruebaConVentanas() {
         enPrincipal { visor.window.decorView.buscar { it.contentDescription == "Pausa" }!!.performClick() }
         esperar("pausa") { enPrincipal { !motor(visor)!!.enMarcha } }
 
+        // El reproductor tarda un momento en pararse y afina entonces por dónde iba.
+        SystemClock.sleep(500)
         val parado = enPrincipal { motor(visor)!!.posicion }
+        fun cercaDe(posicion: Long) = abs(enPrincipal { motor(visor)!!.posicion } - posicion) < 200
         dobleToque(punto(visor, 0.75f, 0.4f))
-        esperar("10 s más") { enPrincipal { motor(visor)!!.posicion } == parado + 10_000 }
+        esperar("10 s más") { cercaDe(parado + 10_000) }
         SystemClock.sleep(1000)
         dobleToque(punto(visor, 0.25f, 0.4f))
-        esperar("10 s menos") { enPrincipal { motor(visor)!!.posicion } == parado }
+        esperar("10 s menos") { cercaDe(parado) }
         SystemClock.sleep(1000)
         deslizar(visor, 0.4f, 0.8f, quieto = 1500)
         esperar("haber avanzado al deslizar") { enPrincipal { motor(visor)!!.posicion } > parado + 2000 }
