@@ -32,6 +32,9 @@ data class Gestos(
     val tiempoMantener: Int = 400,
     val distancia: Int = 8,
 ) {
+    /** Si un toque ya abre, antes hay que saber si llega el segundo, que hace otra cosa. */
+    val esperaAlSegundo get() = toque == AccionGesto.ABRIR && doble != AccionGesto.ABRIR && doble != AccionGesto.NADA
+
     fun escribir() = listOf(
         toque, doble, mantener, secundario, central, conBoton, comoRaton, alAcercar, tiempoDoble, tiempoMantener, distancia,
     ).joinToString(";")

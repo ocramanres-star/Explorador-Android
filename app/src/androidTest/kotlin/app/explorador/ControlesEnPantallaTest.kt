@@ -111,6 +111,41 @@ class ControlesEnPantallaTest : PruebaConVentanas() {
         pulsarTexto("Propiedades")
     }
 
+    @Test fun elDobleToqueFuncionaAunqueUnToqueAbra() {
+        val v = abrir()
+        enPrincipal {
+            for (puntero in Puntero.entries) {
+                val nuevos = Gestos.normal(puntero).copy(toque = AccionGesto.ABRIR, doble = AccionGesto.PROPIEDADES, tiempoDoble = 600)
+                Opciones.ponerGestos(puntero, nuevos)
+            }
+        }
+        val punto = centro(casilla(v, "carpeta"))
+        val toques = listOf<() -> Unit>(
+            {
+                val inicio = SystemClock.uptimeMillis()
+                puntero(MotionEvent.ACTION_DOWN, punto, inicio, raton = false)
+                SystemClock.sleep(60)
+                puntero(MotionEvent.ACTION_UP, punto, inicio, raton = false)
+            },
+            { clic(punto, MotionEvent.BUTTON_PRIMARY) },
+            { toqueDeLapiz(punto, 0) },
+        )
+        for (tocar in toques) {
+            tocar()
+            SystemClock.sleep(100)
+            tocar()
+            esperar("las propiedades") { !v.hasWindowFocus() }
+            SystemClock.sleep(900)
+            assertEquals("No se ha abierto", "ci-origen", enPrincipal { v.title.toString() })
+            tecla(KeyEvent.KEYCODE_ESCAPE)
+            esperar("de vuelta") { v.hasWindowFocus() }
+            SystemClock.sleep(700)
+        }
+        // Uno solo sí abre.
+        toques.first()()
+        esperar("la carpeta") { enPrincipal { v.title.toString() } == "carpeta" }
+    }
+
     // ---- Ayudas ----
 
     private fun abrir(): MainActivity {

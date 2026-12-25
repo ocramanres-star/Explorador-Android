@@ -46,6 +46,9 @@ class PaginaGestos(panel: PanelOpciones, private val puntero: Puntero) : Pagina(
         }
         accion(uno, Gestos.AL_TOCAR, gestos.toque) { gestos.copy(toque = it) }
         accion(dos, Gestos.AL_DOBLE, gestos.doble) { gestos.copy(doble = it) }
+        if (gestos.esperaAlSegundo) {
+            explicacion("Al pulsar una vez se espera un momento antes de abrir, por si llega el segundo. Con «Nada» o «Abrir» se abre al instante.")
+        }
         if (!raton) {
             // Como el ratón, ya arrastra sin mantener pulsado.
             val posibles = if (gestos.comoRaton) Gestos.AL_MANTENER - AccionGesto.ARRASTRAR else Gestos.AL_MANTENER

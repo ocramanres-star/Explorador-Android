@@ -6,6 +6,14 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ControlesTest {
+    @Test fun soloSeEsperaAlSegundoToqueSiHaceOtraCosa() {
+        val abre = Gestos(toque = AccionGesto.ABRIR)
+        assertEquals(true, abre.copy(doble = AccionGesto.MENU).esperaAlSegundo)
+        assertEquals(false, abre.copy(doble = AccionGesto.ABRIR).esperaAlSegundo)
+        assertEquals(false, abre.copy(doble = AccionGesto.NADA).esperaAlSegundo)
+        assertEquals(false, Gestos(doble = AccionGesto.MENU).esperaAlSegundo)
+    }
+
     @Test fun deFabricaCadaCombinacionHaceUnaSolaCosa() {
         val todas = AccionTecla.entries.flatMap { it.normales.toList() }
         assertEquals(todas.size, todas.toSet().size)

@@ -2,6 +2,8 @@ package app.explorador
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.text.TextUtils
 import android.text.format.DateUtils
@@ -49,6 +51,9 @@ class ListaArchivos(
     private var ultimoClic: Elemento? = null
     private var horaUltimoClic = 0L
 
+    /** Un toque que abrirá su archivo si no llega el segundo. */
+    private val espera = Handler(Looper.getMainLooper())
+
     /** Cuándo se levantó el dedo: si la app va lenta, el aviso del toque llega más tarde. */
     private var horaUltimoToque = 0L
 
@@ -94,11 +99,19 @@ class ListaArchivos(
         val doble = gestos.doble != AccionGesto.NADA && ultimoClic == archivo && hora - horaUltimoClic < gestos.tiempoDoble
         ultimoClic = if (doble) null else archivo
         horaUltimoClic = hora
-        val conTeclas = Teclas.ctrl || Teclas.mayus
+        espera.removeCallbacksAndMessages(null)
+        // Con Ctrl o Mayús se está seleccionando, aunque un clic abra.
+        val abre = gestos.toque == AccionGesto.ABRIR && !Teclas.ctrl && !Teclas.mayus
         when {
+            // El primer toque ya lo ha abierto.
+            doble && abre && gestos.doble == AccionGesto.ABRIR -> Unit
             doble -> casilla.hacer(gestos.doble)
-            // Con Ctrl o Mayús se está seleccionando, aunque un clic abra.
-            gestos.toque == AccionGesto.ABRIR && !conTeclas -> casilla.hacer(AccionGesto.ABRIR)
+            abre && gestos.esperaAlSegundo -> {
+                seleccion.solo(archivo)
+                avisarSeleccion()
+                espera.postAtTime({ if (archivo in archivos) alAbrir(archivo) }, hora + gestos.tiempoDoble)
+            }
+            abre -> casilla.hacer(AccionGesto.ABRIR)
             else -> {
                 if (gestos.comoRaton) seleccion.clic(archivo, archivos, Teclas.ctrl, Teclas.mayus) else seleccion.toque(archivo)
                 avisarSeleccion()
@@ -281,6 +294,7 @@ class ListaArchivos(
         override fun onTouchEvent(evento: MotionEvent): Boolean {
             val empieza = evento.actionMasked == MotionEvent.ACTION_DOWN
             if (empieza) {
+                espera.removeCallbacksAndMessages(null)
                 puntero = Puntero.de(evento)
                 gestos = Opciones.gestos(puntero)
                 x0 = evento.x
