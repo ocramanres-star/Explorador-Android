@@ -48,6 +48,11 @@ class VisorEnPantallaTest : PruebaConVentanas() {
         rueda(visor, -1f)
         esperarVisor("foto2.png")
 
+        tocar(punto(visor, 0.98f, 0.5f))
+        esperarVisor("foto10.jpg")
+        tocar(punto(visor, 0.02f, 0.5f))
+        esperarVisor("foto2.png")
+
         dobleToque(punto(visor, 0.4f, 0.4f))
         esperar("ampliada") { enPrincipal { lienzo(visor).actual.encuadre.escala } == 2.5f }
         val antes = enPrincipal { lienzo(visor).actual.encuadre.x }
@@ -96,8 +101,16 @@ class VisorEnPantallaTest : PruebaConVentanas() {
         assertEquals("a2.mp4", enPrincipal { actual(visor) })
         assertFalse("Sigue en pausa", enPrincipal { motor(visor)!!.enMarcha })
 
+        fun boton(nombre: String) = visor.window.decorView.buscar { it.contentDescription == nombre }!!
+        enPrincipal {
+            boton("Repetir en bucle").performClick()
+            boton("Seguir con el siguiente vídeo").performClick()
+            assertTrue(motor(visor)!!.enBucle && Opciones.videoSiguiente && boton("Repetir en bucle").isSelected)
+        }
+        capturar("visor-bucle")
         tocar(punto(visor, 0.97f, 0.5f))
         esperarVisor("a3.mp4")
+        esperar("que el bucle fuera solo del otro") { enPrincipal { !motor(visor)!!.enBucle && !boton("Repetir en bucle").isSelected } }
         esperar("que empiece el otro") { enPrincipal { motor(visor)?.run { enMarcha && posicion in 300..9_000 } == true } }
         tocar(punto(visor, 0.03f, 0.5f))
         esperarVisor("a2.mp4")

@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.widget.Toast
 import java.io.File
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
@@ -110,7 +109,7 @@ class Apertura(private val actividad: Activity, private val hilo: Executor, priv
         Visor.limpiar(actividad.applicationContext)
     }
 
-    private fun avisar(mensaje: String) = Toast.makeText(actividad, mensaje, Toast.LENGTH_SHORT).show()
+    private fun avisar(mensaje: String) = Aviso.mostrar(actividad, mensaje)
 
     companion object {
         const val ABRIR_COMO = "Abrir como…"

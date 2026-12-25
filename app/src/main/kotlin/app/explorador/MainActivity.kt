@@ -1940,7 +1940,7 @@ open class MainActivity : Activity() {
         startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
     }
 
-    fun avisar(mensaje: String) = Toast.makeText(this, mensaje, Toast.LENGTH_SHORT).show()
+    fun avisar(mensaje: String) = Aviso.mostrar(this, mensaje)
 
     companion object {
         private const val NUMERO = "numero"

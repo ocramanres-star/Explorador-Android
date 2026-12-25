@@ -11,8 +11,8 @@ android {
         applicationId = "app.explorador.prototipo"
         minSdk = 34
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.15.0-previa"
+        versionCode = 20
+        versionName = "0.15.1-previa"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

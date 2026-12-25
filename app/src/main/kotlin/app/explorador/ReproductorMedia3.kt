@@ -70,6 +70,11 @@ class ReproductorMedia3(contexto: Context, private val oyente: Reproductor.Oyent
         set(valor) {
             motor.volume = if (valor) 0f else 1f
         }
+    override var enBucle: Boolean
+        get() = motor.repeatMode == Player.REPEAT_MODE_ONE
+        set(valor) {
+            motor.repeatMode = if (valor) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        }
     override val posicion get() = motor.currentPosition
     override val duracion get() = motor.duration.takeIf { it != C.TIME_UNSET } ?: 0L
     override val acabado get() = motor.playbackState == Player.STATE_ENDED

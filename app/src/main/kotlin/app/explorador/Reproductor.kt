@@ -21,6 +21,9 @@ interface Reproductor {
     var enMarcha: Boolean
     var enSilencio: Boolean
 
+    /** Al acabar vuelve a empezar, y entonces no avisa de que ha acabado. */
+    var enBucle: Boolean
+
     /** En milisegundos; la duración es 0 mientras no se sabe. */
     val posicion: Long
     val duracion: Long

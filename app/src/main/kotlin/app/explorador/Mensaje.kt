@@ -25,8 +25,8 @@ class Mensaje(contexto: Context, piezas: Piezas) : Horizontal(contexto) {
         addView(texto, LayoutParams(0, WRAP_CONTENT, 1f))
         addView(boton)
         visibility = View.GONE
-        // Que un toque en el aviso no llegue al archivo que tiene debajo.
-        isClickable = true
+        setOnClickListener { ocultar() }
+        isFocusable = false
     }
 
     fun mostrar(contenido: String, alDeshacer: (() -> Unit)?) {

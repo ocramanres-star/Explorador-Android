@@ -142,6 +142,19 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         esperar("volver") { enPrincipal { v.hasWindowFocus() } }
     }
 
+    @Test fun losAvisosSeCierranAlTocarlos() {
+        val v = unaVentana(1)
+        fun aviso() = enPrincipal { v.window.decorView.buscar { it is TextView && it.text == "Hola, aviso" && it.width > 0 } }
+        enPrincipal { v.avisar("Hola, aviso") }
+        esperar("el aviso") { aviso() != null }
+        capturar("aviso")
+        tocar(centro(aviso()!!))
+        // Solo tarda más de esto en irse si el toque no hace nada.
+        SystemClock.sleep(600)
+        assertTrue("Se ha cerrado", aviso() == null)
+        assertEquals("El toque no llega a la lista", emptySet<String>(), marcados(v))
+    }
+
     @Test fun loQueNadieAbreSeExplica() {
         File(origen, "raro.zzz").writeBytes(byteArrayOf(1, 0, 2, 0))
         File(origen, "partes.xapk").writeBytes(byteArrayOf(1, 0, 2, 0))

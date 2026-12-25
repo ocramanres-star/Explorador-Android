@@ -301,10 +301,10 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
     private fun toque(evento: MotionEvent) {
         val video = actual.esVideo
         val puntero = Puntero.de(evento)
-        // En los bordes de un vídeo, un toque cambia de archivo; ahí no hay que esperar a si llega otro.
+        // En los bordes, un toque cambia de archivo; ahí no hay que esperar a si llega otro.
         val borde = (width * BORDE).coerceIn(BORDE_MENOR * resources.displayMetrics.density, BORDE_MAYOR * resources.displayMetrics.density)
         val sentido = if (evento.x < width / 2f) -1 else 1
-        if (video && !actual.encuadre.ampliado && (evento.x < borde || evento.x > width - borde)) {
+        if (!actual.encuadre.ampliado && (evento.x < borde || evento.x > width - borde)) {
             toques.olvidar()
             espera.removeCallbacksAndMessages(null)
             if (!pasar(sentido)) oyente.alTocar(puntero)

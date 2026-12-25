@@ -44,6 +44,7 @@ para publicar la aplicación.
   `HojaVisor.kt`: cada foto o vídeo. `Encuadre.kt`: ampliar y mover, sin dependencias de Android. `Reproductor.kt`: lo que
   se le pide al motor de vídeo; `ReproductorMedia3.kt` es el que hay.
 - `Controles.kt`: qué hace cada gesto y cada combinación de teclas.
+- `Aviso.kt`: un texto breve que se cierra al tocarlo. `Mensaje.kt`: el que ofrece deshacer.
 - `Apertura.kt`: abrir con otra aplicación, o explicar por qué no se puede. `TipoReal.kt`: qué hay en un archivo cuando su nombre no lo dice.
 - `Compartir.kt`: entrega de archivos a otras aplicaciones.
 - `Encargo.kt` y `BarraEncargo.kt`: al revés, la ventana que otra aplicación abre para adjuntar o para guardar lo que comparte.

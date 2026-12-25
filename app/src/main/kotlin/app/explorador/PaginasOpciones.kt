@@ -351,6 +351,7 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
         explicacion("A la derecha avanza y a la izquierda retrocede. Con 0 no hace nada.")
         titulo("Al acabar un vídeo")
         elegir(listOf(false, true), Opciones.videoSiguiente, 1, { if (it) "Empieza el siguiente de la carpeta" else "Se queda al final" }) { Opciones.videoSiguiente = it }
+        explicacion("También se cambia en el visor, junto al botón para repetir un vídeo en bucle.")
         titulo("Privacidad")
         explicacion(
             "PiExplorer no guarda lo que se ve en el visor: no pasa a Recientes ni se recuerda por dónde iba un vídeo. " +

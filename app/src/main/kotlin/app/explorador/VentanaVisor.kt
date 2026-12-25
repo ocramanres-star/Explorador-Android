@@ -23,7 +23,6 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.SeekBar
-import android.widget.Toast
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -61,6 +60,9 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private lateinit var siguiente: ImageButton
     private lateinit var silencio: ImageButton
     private lateinit var sonido: LinearLayout
+    private lateinit var bucle: ImageButton
+    private lateinit var seguir: ImageButton
+    private lateinit var modos: LinearLayout
     private val indicador by lazy { piezas.texto(tamano = 22f) }
 
     private var motor: Reproductor? = null
@@ -70,6 +72,9 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private var hojaAbierta: HojaVisor? = null
     private var avisadoSinSonido = false
     private var enSilencio = false
+
+    /** Solo para el vídeo que se está viendo. */
+    private var enBucle = false
 
     /** Por dónde se sigue al volver a la ventana. */
     private var pendiente: Long? = null
@@ -201,8 +206,22 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             addView(silencio, dp(48), dp(48))
             addView(barraVolumen, dp(130), dp(44))
         }
+        bucle = piezas.botonIcono(R.drawable.ic_bucle, "Repetir en bucle") {
+            enBucle = !enBucle
+            motor?.enBucle = enBucle
+            Aviso.mostrar(this, if (enBucle) "Este vídeo se repite" else "Este vídeo no se repite")
+            mostrarControles()
+            refrescar()
+        }
+        seguir = piezas.botonIcono(R.drawable.ic_seguir, "Seguir con el siguiente vídeo") {
+            Opciones.videoSiguiente = !Opciones.videoSiguiente
+            Aviso.mostrar(this, if (Opciones.videoSiguiente) "Al acabar empieza el siguiente vídeo" else "Al acabar se queda en este vídeo")
+            mostrarControles()
+            refrescar()
+        }
+        modos = piezas.fila().apply { listOf(bucle, seguir).forEach { addView(it, dp(48), dp(48)) } }
         val botones = piezas.fila().apply {
-            addView(View(this@VentanaVisor), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(modos, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             listOf(anterior, marcha, siguiente).forEach { addView(it, dp(56), dp(48)) }
             addView(sonido, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
@@ -265,6 +284,9 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         filaTiempo.visibility = if (video) View.VISIBLE else View.GONE
         marcha.visibility = filaTiempo.visibility
         sonido.visibility = if (video) View.VISIBLE else View.INVISIBLE
+        modos.visibility = sonido.visibility
+        marcar(bucle, enBucle)
+        marcar(seguir, Opciones.videoSiguiente)
         anterior.isEnabled = lienzo.puede(-1)
         siguiente.isEnabled = lienzo.puede(1)
         val enMarcha = motor?.enMarcha == true
@@ -281,6 +303,13 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         boton.setImageResource(icono)
         boton.contentDescription = descripcion
         boton.tooltipText = descripcion
+    }
+
+    private fun marcar(boton: ImageButton, activado: Boolean) {
+        if (boton.isSelected == activado) return
+        boton.isSelected = activado
+        boton.background = piezas.pulsable(activado)
+        boton.stateDescription = if (activado) "Activado" else null
     }
 
     private fun ponerTiempo() {
@@ -334,6 +363,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         if (actual.turno != turnoAbierto || actual !== hojaAbierta) {
             cerrarVideo()
             pendiente = null
+            enBucle = false
             if (actual.esVideo) abrirVideo()
         }
         refrescar()
@@ -480,6 +510,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             hojaAbierta = hoja
             val motor = motor ?: ReproductorMedia3(this, this).also { motor = it }
             motor.enSilencio = enSilencio
+            motor.enBucle = enBucle
             // Al volver a la ventana se queda donde estaba, en pausa.
             motor.abrir(archivo, hoja.ponerPantalla(), desde ?: 0, enMarcha = desde == null)
             refrescar()
@@ -515,7 +546,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     override fun alFallar(elSonido: Boolean) {
         val hoja = hojaAbierta ?: return
         if (elSonido) {
-            if (!avisadoSinSonido) Toast.makeText(this, "El dispositivo no puede reproducir el sonido de este vídeo", Toast.LENGTH_LONG).show()
+            if (!avisadoSinSonido) Aviso.mostrar(this, "El dispositivo no puede reproducir el sonido de este vídeo", 5000)
             avisadoSinSonido = true
             return
         }
