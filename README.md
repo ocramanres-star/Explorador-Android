@@ -67,5 +67,5 @@ para publicar la aplicación.
 ## Componentes de otros autores
 
 Todos con licencia permisiva y con su aviso dentro del APK: el SDK de MEGA (BSD de 2 cláusulas) y sus
-dependencias (OpenSSL, curl, Crypto++, libsodium, SQLite, ICU, libuv…), la biblioteca estándar de Kotlin y
-AndroidX ExifInterface (Apache 2.0), y los iconos de Lucide (ISC y MIT). El SDK se compila sin FreeImage, FFmpeg ni PDFium.
+dependencias (OpenSSL, curl, Crypto++, libsodium, SQLite, ICU, libuv…), la biblioteca estándar de Kotlin,
+AndroidX ExifInterface, AndroidX Media3 (los vídeos del visor) y Guava (Apache 2.0), y los iconos de Lucide (ISC y MIT). El SDK se compila sin FreeImage, FFmpeg ni PDFium.

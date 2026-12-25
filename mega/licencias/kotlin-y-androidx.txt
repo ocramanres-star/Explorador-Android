@@ -1,4 +1,4 @@
-La biblioteca estándar de Kotlin (JetBrains) y AndroidX ExifInterface (The Android Open Source Project) se distribuyen con la licencia Apache 2.0:
+La biblioteca estándar de Kotlin y las corrutinas (JetBrains), AndroidX ExifInterface y las demás bibliotecas de AndroidX, AndroidX Media3, que reproduce los vídeos (The Android Open Source Project), y Guava (Google) se distribuyen con la licencia Apache 2.0:
 
 
                                  Apache License

@@ -68,6 +68,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Las fotos y los vídeos. Puede abrirse encima de los archivos o en otra ventana. -->
+        <activity
+            android:name=".VentanaVisor"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection|fontScale"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:theme="@style/Visor" />
+
         <activity
             android:name=".TraerVentana"
             android:excludeFromRecents="true"

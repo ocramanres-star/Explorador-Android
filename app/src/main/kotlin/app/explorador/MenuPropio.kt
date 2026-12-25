@@ -3,6 +3,7 @@ package app.explorador
 /** Lo que puede llevar un menú contextual. */
 enum class AccionMenu(val titulo: String) {
     ABRIR("Abrir"),
+    ABRIR_CON("Abrir con"),
     ABRIR_PESTANA("Abrir en pestaña nueva"),
     ABRIR_OTRA_VISTA("Abrir en la otra vista"),
     ABRIR_VENTANA("Abrir en ventana nueva"),
@@ -39,7 +40,7 @@ enum class TipoMenu(val titulo: String, val normales: List<AccionMenu>, val otra
     ARCHIVOS(
         "Sobre archivos y carpetas",
         listOf(
-            AccionMenu.ABRIR, AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA,
+            AccionMenu.ABRIR, AccionMenu.ABRIR_CON, AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA,
             AccionMenu.CORTAR, AccionMenu.COPIAR, AccionMenu.COMPARTIR, AccionMenu.PEGAR, AccionMenu.FAVORITO,
             AccionMenu.RENOMBRAR, AccionMenu.OCULTAR, AccionMenu.ELIMINAR, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.PROPIEDADES,
         ),

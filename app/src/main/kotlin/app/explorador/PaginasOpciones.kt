@@ -10,6 +10,7 @@ class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
     override fun rellenar() {
         enlace(PaginaInterfaz.TITULO, "Barras, paneles, letra y página de inicio") { PaginaInterfaz(panel) }
         enlace(PaginaOcultos.TITULO, PaginaOcultos.comoEstan(Opciones.ocultos)) { PaginaOcultos(panel) }
+        enlace(PaginaVisor.TITULO, "Con qué se abren y cómo se manejan") { PaginaVisor(panel) }
         enlace("Menú contextual", "Qué lleva y en qué orden") { PaginaMenus(panel) }
         enlace("Controles", "Teclado, ratón, dedos y lápiz") { PaginaControles(panel) }
         enlace("Al abrir la aplicación", Opciones.arranque.titulo) { PaginaArranque(panel) }
@@ -316,6 +317,40 @@ class PaginaOcultos(panel: PanelOpciones) : Pagina(panel, TITULO) {
     companion object {
         const val TITULO = "Archivos ocultos"
         fun comoEstan(seVen: Boolean) = if (seVen) "Se muestran" else "No se muestran"
+    }
+}
+
+/** Con qué se abren las fotos y los vídeos, y cómo se comporta el visor. */
+class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
+    override val restablecer = {
+        Opciones.abreImagenes = AbreCon.VISOR
+        Opciones.abreVideos = AbreCon.VISOR
+        Opciones.visorAparte = false
+        Opciones.saltoVideo = Opciones.SALTO_VIDEO
+        Opciones.videoSiguiente = false
+    }
+
+    override fun rellenar() {
+        titulo("Abrir las imágenes con")
+        elegir(AbreCon.entries, Opciones.abreImagenes, 1, { it.titulo }) { Opciones.abreImagenes = it }
+        titulo("Abrir los vídeos con")
+        elegir(AbreCon.entries, Opciones.abreVideos, 1, { it.titulo }) { Opciones.abreVideos = it }
+        explicacion("Para usar otra aplicación solo una vez, elige «Abrir con» en el menú contextual o en el visor.")
+        titulo("El visor se abre")
+        elegir(listOf(false, true), Opciones.visorAparte, 1, { if (it) "En otra ventana" else "Encima de los archivos" }) { Opciones.visorAparte = it }
+        medida("Doble toque en un lado de un vídeo", 0..60, Opciones.saltoVideo, " s") { Opciones.saltoVideo = it }
+        explicacion("A la derecha avanza y a la izquierda retrocede. Con 0 no hace nada.")
+        titulo("Al acabar un vídeo")
+        elegir(listOf(false, true), Opciones.videoSiguiente, 1, { if (it) "Empieza el siguiente de la carpeta" else "Se queda al final" }) { Opciones.videoSiguiente = it }
+        titulo("Privacidad")
+        explicacion(
+            "PiExplorer no guarda lo que se ve en el visor: no pasa a Recientes ni se recuerda por dónde iba un vídeo. " +
+                "Lo que se descarga para verlo se borra al cerrar el visor. Si usas otra aplicación, esa sí puede guardar su propio historial.",
+        )
+    }
+
+    companion object {
+        const val TITULO = "Visor de imágenes y vídeos"
     }
 }
 

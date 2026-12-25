@@ -174,13 +174,40 @@ object Opciones {
 
     fun menu(tipo: TipoMenu): List<AccionMenu> {
         val guardado = tipo.leer(datos.getString("menu${tipo.name}", null))
-        // Hasta la 0.13.0 no se podía ocultar: quien ya había cambiado su menú también tiene que encontrarlo.
-        if (datos.getBoolean("menu${tipo.name}ConOcultos", false)) return guardado
-        return tipo.conNuevas(guardado, setOf(AccionMenu.OCULTAR, AccionMenu.VER_OCULTOS))
+        // Quien ya había cambiado su menú también tiene que encontrar lo que se ha añadido después.
+        val nuevas = buildSet {
+            if (!datos.getBoolean("menu${tipo.name}ConOcultos", false)) addAll(setOf(AccionMenu.OCULTAR, AccionMenu.VER_OCULTOS))
+            if (!datos.getBoolean("menu${tipo.name}ConAbrirCon", false)) add(AccionMenu.ABRIR_CON)
+        }
+        return tipo.conNuevas(guardado, nuevas)
     }
 
     fun ponerMenu(tipo: TipoMenu, acciones: List<AccionMenu>) =
-        datos.edit().putString("menu${tipo.name}", tipo.escribir(acciones)).putBoolean("menu${tipo.name}ConOcultos", true).apply()
+        datos.edit().putString("menu${tipo.name}", tipo.escribir(acciones))
+            .putBoolean("menu${tipo.name}ConOcultos", true).putBoolean("menu${tipo.name}ConAbrirCon", true).apply()
+
+    var abreImagenes: AbreCon
+        get() = leer("abreImagenes", AbreCon.VISOR)
+        set(valor) = guardar("abreImagenes", valor)
+    var abreVideos: AbreCon
+        get() = leer("abreVideos", AbreCon.VISOR)
+        set(valor) = guardar("abreVideos", valor)
+
+    /** El visor se abre en otra ventana, para seguir con los archivos mientras tanto. */
+    var visorAparte: Boolean
+        get() = datos.getBoolean("visorAparte", false)
+        set(valor) = datos.edit().putBoolean("visorAparte", valor).apply()
+
+    /** Segundos que avanza o retrocede un vídeo con un doble toque; con 0, nada. */
+    var saltoVideo: Int
+        get() = datos.getInt("saltoVideo", SALTO_VIDEO)
+        set(valor) = datos.edit().putInt("saltoVideo", valor).apply()
+    const val SALTO_VIDEO = 10
+
+    /** Al acabar un vídeo empieza el siguiente de la carpeta. */
+    var videoSiguiente: Boolean
+        get() = datos.getBoolean("videoSiguiente", false)
+        set(valor) = datos.edit().putBoolean("videoSiguiente", valor).apply()
 
     /** Las carpetas en las que se eligió y se guardó por última vez desde otra aplicación. */
     var ultimaAlElegir: Favorito?

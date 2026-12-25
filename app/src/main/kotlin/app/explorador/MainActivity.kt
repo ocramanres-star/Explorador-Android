@@ -979,6 +979,7 @@ open class MainActivity : Activity() {
         val aqui = if (elegidos.isEmpty()) carpetaVisible else null
         val hecho: () -> Unit = when (accion) {
             AccionMenu.ABRIR -> ({ abrirAqui(unico!!) })
+            AccionMenu.ABRIR_CON -> ({ Unidades.de(unidades, unico!!.id)?.let { apertura.abrir(unico, it, elegir = true) } })
             AccionMenu.ABRIR_PESTANA -> ({ nuevaPestana(carpetaElegida!!) })
             AccionMenu.ABRIR_OTRA_VISTA -> ({ nuevaPestana(carpetaElegida!!, enLaOtra = true) })
             AccionMenu.ABRIR_VENTANA -> ({ ventanaNueva(carpetaElegida!!) })
@@ -1013,6 +1014,7 @@ open class MainActivity : Activity() {
         }
         val sePuede = when (accion) {
             AccionMenu.ABRIR -> unico != null
+            AccionMenu.ABRIR_CON -> unico != null && !unico.esCarpeta && encargo == null
             AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA -> carpetaElegida != null
             AccionMenu.COMPARTIR -> Compartir.sePuede(elegidos)
             AccionMenu.PEGAR -> (carpetaElegida ?: aqui) != null && Portapapeles.archivos.isNotEmpty()
@@ -1088,8 +1090,12 @@ open class MainActivity : Activity() {
     }
 
     private fun abrirReciente(archivo: Elemento) = buscarReciente(archivo) { real, unidad ->
-        if (encargo is Encargo.Elegir) entregar(listOf(real)) else apertura.abrir(real, unidad)
+        if (encargo is Encargo.Elegir) entregar(listOf(real)) else abrirArchivo(real, unidad)
     }
+
+    /** Las fotos y los vídeos, en el visor, que no apunta nada en Recientes. */
+    private fun abrirArchivo(archivo: Elemento, unidad: Unidad, carpeta: List<Elemento> = emptyList()) =
+        if (Visor.esElElegido(archivo)) Visor.abrir(this, unidad, archivo, carpeta) else apertura.abrir(archivo, unidad)
 
     /** Puede haberse movido o borrado desde otra aplicación. */
     private fun buscarReciente(archivo: Elemento, hacer: (Elemento, Unidad) -> Unit) {
@@ -1356,7 +1362,7 @@ open class MainActivity : Activity() {
             zona.enRecientes && !archivo.esCarpeta -> abrirReciente(archivo)
             esPapelera(archivo) && archivo != UnidadPapelera.RAIZ -> avisar("Restáuralo para poder abrirlo")
             !archivo.esCarpeta && encargo is Encargo.Elegir -> entregar(listOf(archivo))
-            !archivo.esCarpeta -> Unidades.de(unidades, archivo.id)?.let { apertura.abrir(archivo, it) }
+            !archivo.esCarpeta -> Unidades.de(unidades, archivo.id)?.let { abrirArchivo(archivo, it, lista.archivos) }
             else -> zona.ir(archivo)
         }
     }

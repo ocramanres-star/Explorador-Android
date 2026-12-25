@@ -11,8 +11,8 @@ android {
         applicationId = "app.explorador.prototipo"
         minSdk = 34
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.14.0-previa"
+        versionCode = 19
+        versionName = "0.15.0-previa"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -44,6 +44,9 @@ android {
 
 dependencies {
     implementation(project(":mega"))
+
+    // Los vídeos del visor.
+    implementation("androidx.media3:media3-exoplayer:1.11.2")
 
     // Solo para pruebas: nada de esto se incluye en el APK.
     testImplementation("junit:junit:4.13.2")
