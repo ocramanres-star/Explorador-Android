@@ -57,9 +57,11 @@ class Recibido(val nombre: String, val tamano: Long?, val abrir: () -> InputStre
             } else {
                 listOfNotNull(intencion.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
             }
-            val uris = sueltos.ifEmpty { intencion.clipData?.let { datos -> (0 until datos.itemCount).mapNotNull { datos.getItemAt(it).uri } }.orEmpty() }
+            val texto = intencion.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }
+            // Con un texto, lo del portapapeles suele ser solo la miniatura con la que se anuncia.
+            val uris = if (sueltos.isNotEmpty() || texto != null) sueltos else intencion.clipData?.let { datos -> (0 until datos.itemCount).mapNotNull { datos.getItemAt(it).uri } }.orEmpty()
             if (uris.isNotEmpty()) return uris.filter { seAdmite(contexto, it) }.map { archivo(contexto.applicationContext, it, intencion.type) }
-            val texto = intencion.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() } ?: return emptyList()
+            if (texto == null) return emptyList()
             val titulo = intencion.getStringExtra(Intent.EXTRA_SUBJECT) ?: intencion.getStringExtra(Intent.EXTRA_TITLE)
             val bytes = texto.toByteArray()
             return listOf(Recibido(nombreDeTexto(titulo), bytes.size.toLong()) { bytes.inputStream() })

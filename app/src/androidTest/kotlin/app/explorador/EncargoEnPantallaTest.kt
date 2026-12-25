@@ -2,6 +2,7 @@ package app.explorador
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -69,6 +70,8 @@ class EncargoEnPantallaTest : PruebaConVentanas() {
         }
         assertEquals("hola", File(destino, "a.txt").readText())
         val texto = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "leche").putExtra(Intent.EXTRA_SUBJECT, "Compra")
+        // Como hacen los navegadores al compartir un enlace: la imagen es solo la miniatura.
+        texto.clipData = ClipData.newRawUri(null, archivo)
         pedir(texto, destino) { v -> pulsar(v, "Guardar aquí") }
         assertEquals("leche", File(destino, "Compra.txt").readText())
     }
