@@ -22,6 +22,13 @@ else
   resumen="${resumen//$'\r'/}"
   echo "::error title=Tablet simulada::${resumen//$'\n'/'%0A'}"
   adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
+  # El primer fallo suele arrastrar a los demás: se ve lo que pasaba alrededor.
+  primero=$(grep -nE 'TestRunner: failed:' resultados/logcat.txt | head -n 1 | cut -d: -f1)
+  if [ -n "$primero" ]; then
+    echo "--- Alrededor del primer fallo"
+    head -n "$((primero + 300))" resultados/logcat.txt | tail -n 1500 | grep -vE 'WindowManagerShell: +(try handler|Checking filter)'
+    echo "--- Fin del primer fallo"
+  fi
   # Qué ha hecho Android con las ventanas, para poder leerlo en el registro del trabajo.
   grep -E 'ActivityTaskManager|WindowManager|InputDispatcher|ActivityManager|AndroidRuntime|TestRunner|Choreographer' resultados/logcat.txt | tail -n 1500
   exit 1
