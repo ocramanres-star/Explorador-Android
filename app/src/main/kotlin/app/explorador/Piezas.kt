@@ -54,12 +54,13 @@ class Piezas(private val contexto: Context, val tema: Tema) {
         imageTintList = ColorStateList.valueOf(color)
     }
 
+    /** Se ve atenuado lo que ahora no se puede pulsar. */
+    private fun atenuable(color: Int) =
+        ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(tema.borde, color))
+
     fun botonIcono(recurso: Int, descripcion: String, accion: (View) -> Unit) = ImageButton(contexto).apply {
         tenir(recurso, tema.texto)
-        imageTintList = ColorStateList(
-            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-            intArrayOf(tema.borde, tema.texto),
-        )
+        imageTintList = atenuable(tema.texto)
         contentDescription = descripcion
         tooltipText = descripcion
         background = pulsable()
@@ -74,7 +75,7 @@ class Piezas(private val contexto: Context, val tema: Tema) {
         isAllCaps = false
         textSize = tema.tamanoTexto
         typeface = tema.tipografia
-        setTextColor(if (recurso == null) tema.acento else tema.texto)
+        setTextColor(atenuable(if (recurso == null) tema.acento else tema.texto))
         background = pulsable()
         stateListAnimator = null
         minWidth = 0
@@ -86,7 +87,7 @@ class Piezas(private val contexto: Context, val tema: Tema) {
         if (recurso != null) {
             val dibujo = contexto.getDrawable(recurso)!!.apply { setBounds(0, 0, dp(20), dp(20)) }
             setCompoundDrawablesRelative(dibujo, null, null, null)
-            compoundDrawableTintList = ColorStateList.valueOf(tema.texto)
+            compoundDrawableTintList = atenuable(tema.texto)
             compoundDrawablePadding = dp(8)
         }
         // Que Intro no pulse un botón tras hacer clic con el ratón en la lista.

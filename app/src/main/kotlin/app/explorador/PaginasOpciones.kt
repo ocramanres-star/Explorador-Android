@@ -33,7 +33,10 @@ class PaginaInterfaz(panel: PanelOpciones) : Pagina(panel, TITULO) {
 /** Configura un elemento de la interfaz. Cada cambio se ve en todas las ventanas. */
 class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel, barra.titulo) {
     private val ajuste get() = Opciones.ajuste(barra)
-    override val restablecer = { cambiar(Ajuste(barra)) }
+    override val restablecer = {
+        if (barra == Barra.COMANDOS) Opciones.herramientasFijas = true
+        cambiar(Ajuste(barra))
+    }
 
     private fun cambiar(nuevo: Ajuste) {
         MainActivity.ajustar(nuevo)
@@ -54,6 +57,12 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
         if (barra == Barra.COMANDOS) {
             titulo("Los botones llevan")
             elegir(Rotulos.entries, ajuste.rotulos, 1, { it.titulo }) { cambiar(ajuste.copy(rotulos = it)) }
+            titulo("Los botones que no sirven donde estás")
+            elegir(listOf(true, false), Opciones.herramientasFijas, 1, { if (it) "Se ven atenuados" else "No se ven" }) {
+                Opciones.herramientasFijas = it
+                cambiar(ajuste)
+            }
+            explicacion("Por ejemplo, «Vaciar papelera» solo sirve dentro de la papelera, y «Quitar del historial», dentro de Recientes.")
         }
         if (barra.iconos != null) {
             medida("Tamaño de los iconos", Ajuste.MENOR_ICONO..Ajuste.MAYOR_ICONO, ajuste.iconos, alSoltar = !colocable) {

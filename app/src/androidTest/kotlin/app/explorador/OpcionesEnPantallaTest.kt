@@ -139,6 +139,27 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         esperar("de nuevo la página") { enPrincipal { v.title.toString() == "Inicio" && pagina(v).isShown } && descargas() != null }
     }
 
+    @Test fun laBarraEnsenaTodoLoQueTienePuesto() {
+        val v = abrir()
+        fun seVen() = enPrincipal {
+            val barra = v.window.decorView.buscar { it.contentDescription == "Barra de herramientas" }!!
+            Ajuste(Barra.COMANDOS).visibles.filter { nombre ->
+                barra.buscar { (it.contentDescription == nombre || (it as? TextView)?.text == nombre) && it.visibility == View.VISIBLE } != null
+            }
+        }
+        assertEquals(Ajuste(Barra.COMANDOS).visibles, seVen())
+        capturar("herramientas-todas")
+        enPrincipal {
+            assertTrue("Sin historial no hay nada que limpiar", !boton(v, "Limpiar historial").isEnabled)
+            MainActivity.ponerRecientes(listOf(Reciente(File(origen, "a.txt").path, "a.txt", 4, 0, System.currentTimeMillis())))
+            assertTrue("Se puede limpiar desde cualquier carpeta", boton(v, "Limpiar historial").isEnabled)
+            assertTrue(!boton(v, "Vaciar papelera").isEnabled)
+            Opciones.herramientasFijas = false
+            MainActivity.ajustar(Ajuste(Barra.COMANDOS))
+        }
+        assertEquals(Ajuste(Barra.COMANDOS).visibles - setOf("Restaurar", "Vaciar papelera", "Quitar del historial"), seVen())
+    }
+
     @Test fun losBotonesLlevanSoloIconoOTambienTexto() {
         val v = abrir()
         fun botones() = mutableListOf<View>().also { lista ->

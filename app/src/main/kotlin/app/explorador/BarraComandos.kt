@@ -13,7 +13,7 @@ import android.widget.ScrollView
 
 /**
  * Algo que se puede hacer desde la barra de comandos. [disponible] se consulta cada vez que cambia la
- * selección; si [visible] es falso, el botón no ocupa sitio. [marcado] es para los que activan y desactivan algo.
+ * selección; si [visible] es falso, el botón no sirve donde se está y, según las opciones, se atenúa o no ocupa sitio. [marcado] es para los que activan y desactivan algo.
  */
 class Comando(
     val titulo: String,
@@ -99,9 +99,10 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
     fun actualizar() {
         var anterior: Int? = null
         puestos.forEach {
-            val visible = it.comando.visible()
+            val sirve = it.comando.visible()
+            val visible = sirve || Opciones.herramientasFijas
             it.boton.visibility = if (visible) View.VISIBLE else View.GONE
-            it.boton.isEnabled = it.comando.disponible()
+            it.boton.isEnabled = sirve && it.comando.disponible()
             val marcado = it.comando.marcado()
             if (marcado != it.marcado) {
                 it.marcado = marcado

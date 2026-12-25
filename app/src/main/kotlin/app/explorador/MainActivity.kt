@@ -416,7 +416,7 @@ open class MainActivity : Activity() {
             Comando("Quitar del historial", R.drawable.ic_cerrar, 2, conTexto = true, visible = enHistorial, disponible = conSeleccion) {
                 quitarRecientes(lista.seleccion.elementos)
             },
-            Comando("Limpiar historial", R.drawable.ic_papelera, 2, conTexto = true, visible = enHistorial, disponible = { lista.count > 0 }) {
+            Comando("Limpiar historial", R.drawable.ic_papelera, 2, conTexto = true, disponible = { Recientes.lista.isNotEmpty() }) {
                 limpiarRecientes()
             },
             Comando("Deshacer", R.drawable.ic_deshacer, 3, disponible = { Registro.ultimo != null }) { deshacer() },
@@ -1077,6 +1077,7 @@ open class MainActivity : Activity() {
     private fun recientesHanCambiado() {
         recientes.refrescar()
         zonas.values.forEach(Zona::recientesHanCambiado)
+        actualizarComandos()
     }
 
     private fun anotarReciente(archivo: Elemento) {

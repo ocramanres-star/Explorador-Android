@@ -209,6 +209,11 @@ object Opciones {
         get() = datos.getBoolean("videoSiguiente", false)
         set(valor) = datos.edit().putBoolean("videoSiguiente", valor).apply()
 
+    /** En la barra de herramientas se ven todos los botones puestos, también los que no sirven donde se está. */
+    var herramientasFijas: Boolean
+        get() = datos.getBoolean("herramientasFijas", true)
+        set(valor) = datos.edit().putBoolean("herramientasFijas", valor).apply()
+
     /** Las carpetas en las que se eligió y se guardó por última vez desde otra aplicación. */
     var ultimaAlElegir: Favorito?
         get() = leerLugares("ultimaAlElegir")?.firstOrNull()
