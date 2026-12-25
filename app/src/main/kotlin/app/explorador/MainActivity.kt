@@ -161,8 +161,7 @@ class MainActivity : Activity() {
         dialogos = Dialogos(this, piezas)
         montar()
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::gestoAtras)
-        // Parte del tiempo se va en abrir la ventana.
-        avisoInicial?.let { mensaje.mostrar(it, null, 8000) }
+        avisoInicial?.let(mensaje::mostrarAlAbrir)
         // Al elegir un tema la ventana se vuelve a crear, y las opciones siguen donde estaban.
         guardado?.getStringArrayList(OPCIONES)?.let { ruta -> raiz.post { if (!isFinishing) abrirOpciones(*ruta.toTypedArray()) } }
     }

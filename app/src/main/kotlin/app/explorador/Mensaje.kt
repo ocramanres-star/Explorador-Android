@@ -30,7 +30,14 @@ class Mensaje(contexto: Context, piezas: Piezas) : LinearLayout(contexto) {
         isClickable = true
     }
 
-    fun mostrar(contenido: String, alDeshacer: (() -> Unit)?, milisegundos: Long = if (alDeshacer == null) 3000 else 7000) {
+    fun mostrar(contenido: String, alDeshacer: (() -> Unit)?) {
+        mostrar(contenido, alDeshacer, if (alDeshacer == null) 3000 else 7000)
+    }
+
+    /** Al abrir la ventana, parte del tiempo se va en abrirla. */
+    fun mostrarAlAbrir(contenido: String) = mostrar(contenido, null, 8000)
+
+    private fun mostrar(contenido: String, alDeshacer: (() -> Unit)?, milisegundos: Long) {
         texto.text = contenido
         accion = alDeshacer ?: {}
         boton.visibility = if (alDeshacer == null) View.GONE else View.VISIBLE
