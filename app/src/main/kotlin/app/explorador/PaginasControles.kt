@@ -1,7 +1,6 @@
 package app.explorador
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.text.Editable
@@ -17,15 +16,14 @@ import android.widget.TextView
 import kotlin.math.hypot
 
 /** Qué hace cada gesto de un puntero. */
-class DialogoGestos(actividad: Activity, piezas: Piezas, private val puntero: Puntero) :
-    Formulario(actividad, piezas, puntero.titulo) {
+class PaginaGestos(panel: PanelOpciones, private val puntero: Puntero) : Pagina(panel, puntero.titulo) {
     private val gestos get() = Opciones.gestos(puntero)
     private val raton = puntero == Puntero.RATON
     private val lapiz = puntero == Puntero.S_PEN
 
     private fun cambiar(nuevos: Gestos) = Opciones.ponerGestos(puntero, nuevos)
 
-    override fun restablecer() {
+    override val restablecer = {
         cambiar(Gestos.normal(puntero))
         if (raton) {
             Opciones.aparte = Aparte.PESTANA
@@ -90,7 +88,7 @@ class DialogoGestos(actividad: Activity, piezas: Piezas, private val puntero: Pu
             medida("Espera sobre una pestaña para abrirla", 200..2000, Opciones.esperaPestana, " ms") { Opciones.esperaPestana = it }
         }
         titulo("Zona de prueba")
-        columna.addView(ZonaPrueba(actividad, piezas), MATCH_PARENT, dp(96))
+        columna.addView(ZonaPrueba(ventana, piezas), MATCH_PARENT, dp(96))
     }
 
     private fun accion(nombre: String, posibles: List<AccionGesto>, actual: AccionGesto, nuevo: (AccionGesto) -> Gestos) {
@@ -160,15 +158,13 @@ private class ZonaPrueba(contexto: Context, private val piezas: Piezas) : TextVi
 }
 
 /** La lista de acciones con su combinación. Al pulsar una, se espera a la combinación nueva. */
-class DialogoTeclado(actividad: Activity, piezas: Piezas) : Formulario(actividad, piezas, "Atajos de teclado") {
+class PaginaTeclado(panel: PanelOpciones) : Pagina(panel, "Atajos de teclado") {
     private val filas = piezas.columna()
 
-    override fun restablecer() {
-        Opciones.atajos = Atajos()
-    }
+    override val restablecer = { Opciones.atajos = Atajos() }
 
     override fun rellenar() {
-        val filtro = EditText(actividad).apply {
+        val filtro = EditText(ventana).apply {
             hint = "Buscar una acción"
             setSingleLine()
             addTextChangedListener(object : TextWatcher {
@@ -212,20 +208,20 @@ class DialogoTeclado(actividad: Activity, piezas: Piezas) : Formulario(actividad
             Opciones.atajos = Opciones.atajos.poner(accion, atajo)
             alTerminar()
         }
-        val dialogo = AlertDialog.Builder(actividad)
+        val dialogo = AlertDialog.Builder(ventana)
             .setTitle(accion.titulo)
             .setView(aviso)
             .setPositiveButton("Guardar") { _, _ -> elegido?.let(::guardar) }
             .setNeutralButton("Sin atajo") { _, _ -> guardar(null) }
             .setNegativeButton("Cancelar", null)
-            .setOnKeyListener { ventana, codigo, evento ->
+            .setOnKeyListener { cuadro, codigo, evento ->
                 if (codigo == KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
                 if (evento.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(codigo)) {
                     val atajo = Atajo(codigo, evento.isCtrlPressed, evento.isAltPressed, evento.isShiftPressed)
                     elegido = atajo
                     val otra = Opciones.atajos.accion(atajo)?.takeIf { it != accion }
                     aviso.text = atajo.nombre + if (otra == null) "" else "\n\nAhora lo usa «${otra.titulo}», que se quedará sin él."
-                    (ventana as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                    (cuadro as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                 }
                 true
             }

@@ -2,14 +2,15 @@
 
 Explorador de archivos para Android con la forma de trabajar del Explorador de Windows. Hermano de PiWord.
 
-**Estado:** fase 3, pestañas y ventanas. Ventanas independientes con aspecto de Windows 11, panel de navegación,
+**Estado:** fase 4, opciones y vista previa. Ventanas independientes con aspecto de Windows 11, panel de navegación,
 barra de direcciones en la que se puede escribir, vistas de detalles, lista e iconos, temas claro y
 oscuro, y copia segura al arrastrar o al pegar. Carpetas nuevas, cambio de nombre, papelera, deshacer y
 rehacer, elección cuando un nombre se repite, y copias que se pueden pausar. Pestañas y vista doble, con
 arrastre entre ellas, entre ventanas y hacia otras aplicaciones. Se usa con ratón y teclado o solo con los dedos.
 
 Cada barra se puede configurar: posición, grosor, tamaño y orden de sus elementos, y cuándo se ve.
-También los controles: atajos de teclado y gestos del ratón, de los dedos y del lápiz.
+También la letra de cada elemento, el menú contextual, los favoritos, lo que se abre al empezar (con una página de
+inicio propia) y los controles: atajos de teclado y gestos del ratón, de los dedos y del lápiz.
 
 Además permite añadir una cuenta de **MEGA** como almacenamiento externo y usarla como una unidad más: navegar, y copiar o mover
 archivos arrastrándolos en los dos sentidos.
@@ -32,9 +33,13 @@ para publicar la aplicación.
 - `Arrastre.kt`: teclas y arrastre en curso, compartidos entre ventanas.
 - `Pestanas.kt`: qué vistas y pestañas tiene una ventana, sin dependencias de Android. `Sesion.kt` las guarda.
 - `Zona.kt`: una vista en pantalla. `BarraPestanas.kt`: sus pestañas, en cualquier borde.
-- `Interfaz.kt`: qué se puede configurar de cada barra, sin dependencias de Android. `DialogoInterfaz.kt` lo
-  muestra y `Cajon.kt` coloca cada barra y la esconde o la asoma.
-- `Controles.kt`: qué hace cada gesto y cada combinación de teclas. `DialogosControles.kt` lo muestra.
+- `Interfaz.kt`: qué se puede configurar de cada barra, sin dependencias de Android. `Cajon.kt` coloca
+  cada barra y la esconde o la asoma.
+- `PanelOpciones.kt`: el panel de opciones y sus niveles. `Pagina.kt`: las piezas de cada apartado.
+  `PaginasOpciones.kt` y `PaginasControles.kt`: los apartados.
+- `MenuPropio.kt`: qué puede llevar el menú contextual. `Favoritos.kt`: las carpetas favoritas.
+- `Inicio.kt` y `PaginaInicio.kt`: la página de inicio. `Entradas.kt`: lo que comparte con el panel de navegación.
+- `Controles.kt`: qué hace cada gesto y cada combinación de teclas.
 - `Compartir.kt`: entrega de archivos a otras aplicaciones.
 - `MainActivity.kt`: una ventana. `ListaArchivos.kt` y `Cuadricula.kt`: las vistas y sus gestos.
 - `Seleccion.kt`, `Orden.kt`, `Historial.kt`, `Tipos.kt`: reglas sin dependencias de Android.

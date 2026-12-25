@@ -32,7 +32,11 @@ class Marco(contexto: Context, private val alTocar: () -> Unit) : LinearLayout(c
  * Una de las vistas de la ventana: sus pestañas, su barra de direcciones, su lista y su barra de estado.
  * Son tres piezas ([cabeza], [cuerpo] y [pie]) para que la ventana las coloque donde corresponda.
  */
-class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piezas: Piezas) {
+class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: Piezas) {
+    // Cada elemento lleva su letra.
+    private val piezas = piezasNormales.para(Barra.LISTA)
+    private val piezasNavegacion = piezas.para(Barra.DIRECCIONES)
+    private val piezasEstado = piezas.para(Barra.ESTADO)
     private val tema = piezas.tema
     private val dp = piezas::dp
 
@@ -45,6 +49,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
     val pestana get() = mostrada ?: grupo.activa
     val carpeta get() = pestana.carpeta
     val enPapelera get() = carpeta == UnidadPapelera.RAIZ
+    val enInicio get() = carpeta == UnidadInicio.raiz
 
     private var libres: Long? = null
     private var lectura = 0
@@ -90,9 +95,13 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
         setPadding(dp(16), dp(48), dp(16), 0)
         visibility = View.GONE
     }
+    private val inicio = PaginaInicio(ventana, piezas.para(Barra.INICIO), ventana.entradas, MainActivity.lector) {
+        ventana.abrirOpciones(PaginaInterfaz.TITULO, Barra.INICIO.titulo)
+    }.apply { visibility = View.GONE }
     private val marcoLista = FrameLayout(ventana).apply {
         addView(vacia, MATCH_PARENT, WRAP_CONTENT)
         addView(vistaLista, MATCH_PARENT, MATCH_PARENT)
+        addView(inicio, MATCH_PARENT, MATCH_PARENT)
         addView(anclaMenu, 1, 1)
         addOnLayoutChangeListener { _, izquierda, _, derecha, _, antesI, _, antesD, _ ->
             if (derecha - izquierda != antesD - antesI) post(::ajustarColumnas)
@@ -109,22 +118,22 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
     private val contenido = piezas.columna().apply {
         setBackgroundColor(tema.fondoLista)
         addView(aviso, MATCH_PARENT, WRAP_CONTENT)
-        addView(cabecera, MATCH_PARENT, dp(36))
+        addView(cabecera, MATCH_PARENT, dp(maxOf(36, (tema.tamanoSecundario * 1.6f).toInt() + 12)))
         addView(marcoLista, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
 
     /** Abre el panel de navegación. Solo lo lleva la primera vista. */
-    val botonPanel = piezas.botonIcono(R.drawable.ic_menu, "Panel de navegación") { ventana.alternarPanel() }.apply {
+    val botonPanel = piezasNavegacion.botonIcono(R.drawable.ic_menu, "Panel de navegación") { ventana.alternarPanel() }.apply {
         // Con el panel oculto, llevar aquí lo arrastrado lo abre para soltarlo en otra carpeta.
         setOnDragListener { _, evento ->
             if (evento.action == DragEvent.ACTION_DRAG_ENTERED) ventana.mostrarPanel(true)
             Arrastre.actual != null && evento.action != DragEvent.ACTION_DROP
         }
     }
-    private val botonAtras = piezas.botonIcono(R.drawable.ic_atras, "Atrás") { atras() }
-    private val botonAdelante = piezas.botonIcono(R.drawable.ic_adelante, "Adelante") { adelante() }
-    private val botonActualizar = piezas.botonIcono(R.drawable.ic_actualizar, "Actualizar") { refrescar() }
-    val direccion = BarraDirecciones(ventana, piezas, ::ir, ::irA) { tramo, destino ->
+    private val botonAtras = piezasNavegacion.botonIcono(R.drawable.ic_atras, "Atrás") { atras() }
+    private val botonAdelante = piezasNavegacion.botonIcono(R.drawable.ic_adelante, "Adelante") { adelante() }
+    private val botonActualizar = piezasNavegacion.botonIcono(R.drawable.ic_actualizar, "Actualizar") { refrescar() }
+    val direccion = BarraDirecciones(ventana, piezasNavegacion, ::ir, ::irA) { tramo, destino ->
         tramo.setOnDragListener { vista, evento ->
             ventana.recibir(evento, this, vista, { destino }) {
                 vista.background = if (it != null) piezas.fondo(tema.destino) else piezas.pulsable()
@@ -132,7 +141,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
         }
     }
     private val lineaFoco = View(ventana)
-    private val botonSubir = piezas.botonIcono(R.drawable.ic_subir, "Subir") { subir() }
+    private val botonSubir = piezasNavegacion.botonIcono(R.drawable.ic_subir, "Subir") { subir() }
     private val navegacion = LinearLayout(ventana).apply {
         setBackgroundColor(tema.fondoPanel)
         addOnLayoutChangeListener { _, izquierda, _, derecha, _, antesI, _, antesD, _ ->
@@ -141,14 +150,14 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
             }
         }
     }
-    private val estado = piezas.texto(tamano = tema.tamanoSecundario)
-    private val textoLibres = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
-    private val quitar = piezas.boton("Quitar selección") { quitarSeleccion() }.apply { textSize = tema.tamanoSecundario }
+    private val estado = piezasEstado.texto(tamano = piezasEstado.tema.tamanoSecundario)
+    private val textoLibres = piezasEstado.texto(tamano = piezasEstado.tema.tamanoSecundario, color = tema.textoSecundario)
+    private val quitar = piezasEstado.boton("Quitar selección") { quitarSeleccion() }.apply { textSize = piezasEstado.tema.tamanoSecundario }
     private val barraEstado = LinearLayout(ventana).apply {
         setBackgroundColor(tema.fondoPanel)
         contentDescription = "Barra de estado"
     }
-    private val barraPestanas = BarraPestanas(ventana, piezas, ventana.gestosPestanas(this))
+    private val barraPestanas = BarraPestanas(ventana, piezas.para(Barra.PESTANAS), ventana.gestosPestanas(this))
 
     init {
         lista.extensiones = Opciones.extensiones
@@ -233,7 +242,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
             val lado = maxOf(40, icono + 12)
             val porFila = maxOf(1, (grosor - 8) / lado)
             var fila: LinearLayout? = null
-            for (parte in ajuste.orden) {
+            for (parte in ajuste.visibles) {
                 val boton = botones[parte]
                 if (boton == null) {
                     navegacion.addView(direccion, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { setMargins(0, dp(4), 0, dp(4)) })
@@ -249,7 +258,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
             navegacion.gravity = Gravity.CENTER_VERTICAL
             navegacion.setPadding(dp(4), dp(margen), dp(4), dp(margen))
             val (ancho, alto) = maxOf(40, icono + 16) to grosor - 2 * margen
-            for (parte in ajuste.orden) {
+            for (parte in ajuste.visibles) {
                 val boton = botones[parte]
                 if (boton == null) {
                     navegacion.addView(direccion, LinearLayout.LayoutParams(0, dp(alto - if (margen == 4) 4 else 0), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
@@ -280,9 +289,9 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
         val margen = if (lateral) 0 else dp(10)
         quitar.setPadding(margen, 0, margen, 0)
         val vistas = mapOf(Partes.CUENTA to estado, Partes.QUITAR to quitar, Partes.LIBRE to textoLibres)
-        ajuste.orden.forEachIndexed { i, parte ->
+        ajuste.visibles.forEachIndexed { i, parte ->
             // El último va en el otro extremo.
-            if (i == ajuste.orden.lastIndex) {
+            if (i == ajuste.visibles.lastIndex) {
                 barraEstado.addView(View(ventana), if (lateral) LinearLayout.LayoutParams(1, 0, 1f) else LinearLayout.LayoutParams(0, 1, 1f))
             }
             barraEstado.addView(vistas.getValue(parte), if (lateral) MATCH_PARENT else WRAP_CONTENT, if (lateral || parte != Partes.QUITAR) WRAP_CONTENT else dp(alto))
@@ -344,17 +353,24 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
             Vista.DETALLES -> vistaLista.numColumns = 1
             Vista.LISTA, Vista.ICONOS -> {
                 vistaLista.numColumns = GridView.AUTO_FIT
-                vistaLista.columnWidth = dp(if (nueva == Vista.LISTA) 230 else 112)
+                vistaLista.columnWidth = if (nueva == Vista.LISTA) lista.ancho(230) else maxOf(lista.ancho(112), dp(lista.ladoGrande() + 24))
             }
         }
         // Las casillas de la vista anterior tienen otra forma y no se pueden reaprovechar.
         vistaLista.adapter = lista
-        cabecera.visibility = if (nueva == Vista.DETALLES) View.VISIBLE else View.GONE
+        ponerContenido()
         rellenarCabecera()
     }
 
+    /** Los archivos o la página de inicio. */
+    private fun ponerContenido() {
+        inicio.visibility = if (enInicio) View.VISIBLE else View.GONE
+        vistaLista.visibility = if (enInicio) View.GONE else View.VISIBLE
+        cabecera.visibility = if (pestana.vista == Vista.DETALLES && !enInicio) View.VISIBLE else View.GONE
+    }
+
     private fun ajustarColumnas() {
-        val ancho = marcoLista.width / ventana.resources.displayMetrics.density
+        val ancho = marcoLista.width / ventana.resources.displayMetrics.density / tema.escala
         lista.columnas = when {
             ancho < 460 -> Columnas.SOLO_NOMBRE
             ancho < 700 -> Columnas.SIN_TIPO
@@ -385,11 +401,11 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
         columna(Criterio.NOMBRE, "Nombre", LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         if (lista.columnas != Columnas.SOLO_NOMBRE) {
             val fecha = if (enPapelera) "Eliminado" else "Modificado"
-            columna(Criterio.FECHA, fecha, LinearLayout.LayoutParams(dp(ListaArchivos.ANCHO_FECHA), MATCH_PARENT))
+            columna(Criterio.FECHA, fecha, LinearLayout.LayoutParams(lista.ancho(ListaArchivos.ANCHO_FECHA), MATCH_PARENT))
             if (lista.columnas == Columnas.TODAS) {
-                columna(Criterio.TIPO, "Tipo", LinearLayout.LayoutParams(dp(ListaArchivos.ANCHO_TIPO), MATCH_PARENT))
+                columna(Criterio.TIPO, "Tipo", LinearLayout.LayoutParams(lista.ancho(ListaArchivos.ANCHO_TIPO), MATCH_PARENT))
             }
-            columna(Criterio.TAMANO, "Tamaño", LinearLayout.LayoutParams(dp(ListaArchivos.ANCHO_TAMANO), MATCH_PARENT), alFinal = true)
+            columna(Criterio.TAMANO, "Tamaño", LinearLayout.LayoutParams(lista.ancho(ListaArchivos.ANCHO_TAMANO), MATCH_PARENT), alFinal = true)
         }
         cabecera.addView(View(ventana), dp(12), 1)
     }
@@ -414,9 +430,13 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
         val unidad = Unidades.de(unidades, pedida.id) ?: return
         vigilante.vigilar(pedida.id.takeIf { unidad is UnidadLocal && ventana in MainActivity.visibles })
         val turno = ++lectura
-        if (!mostrarAviso(unidad)) {
+        val sePuede = mostrarAviso(unidad)
+        ponerContenido()
+        if (!sePuede || enInicio) {
+            if (enInicio) inicio.mostrar(unidades)
             mostrarRuta(listOf(unidad.raiz))
             libres = null
+            if (enInicio) porRecuperar = false
             vacia.visibility = View.GONE
             lista.mostrar(emptyList())
             return
@@ -519,6 +539,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
     }
 
     fun megaHaCambiado(archivos: Boolean) {
+        refrescarInicio()
         if (!Mega.unidad.contiene(carpeta.id)) return
         if (archivos || Mega.estado !is Mega.Estado.Conectada) return refrescar()
         libres = Mega.unidad.libre(carpeta)
@@ -528,7 +549,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
     private fun mostrarEstado() {
         val elegidos = lista.seleccion.elementos
         val tamano = elegidos.sumOf { it.tamano }
-        estado.text = if (elegidos.isEmpty()) {
+        estado.text = if (enInicio) "" else if (elegidos.isEmpty()) {
             Operaciones.contar(lista.count)
         } else {
             "${elegidos.size} de ${lista.count}" +
@@ -547,6 +568,11 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, private val piez
     fun seleccionarTodo() {
         lista.seleccion.todo(lista.archivos)
         lista.avisarSeleccion()
+    }
+
+    /** Han cambiado los favoritos u otra cosa que se ve en la página de inicio. */
+    fun refrescarInicio() {
+        if (enInicio) inicio.mostrar(ventana.unidades)
     }
 
     fun dejarDeVigilar() = vigilante.vigilar(null)

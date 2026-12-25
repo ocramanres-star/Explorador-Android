@@ -243,7 +243,19 @@ class PestanasEnPantallaTest : PruebaConVentanas() {
         esperar("guardado") { enPrincipal { Opciones.ajuste(Barra.ESTADO).lado } == Lado.DERECHA }
         pulsarTexto("Restablecer")
         esperar("como al principio") { enPrincipal { Opciones.ajuste(Barra.ESTADO) == Ajuste(Barra.ESTADO) } }
-        pulsarTexto("Listo")
+        // Atrás sube de nivel en nivel y, en el primero, sale.
+        for (quedan in listOf(listOf(PaginaInterfaz.TITULO), emptyList(), null)) {
+            SystemClock.sleep(600)
+            automatizacion.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            esperar("opciones en $quedan") { enPrincipal { rutaOpciones(v) } == quedan }
+        }
+        assertEquals("La carpeta no ha cambiado", "ci-origen", titulo(v))
+        SystemClock.sleep(600)
+        pulsar(centro(enPrincipal { boton(v, "Opciones") }))
+        esperar("abiertas otra vez") { enPrincipal { rutaOpciones(v) } == emptyList<String>() }
+        SystemClock.sleep(600)
+        pulsar(centro(lista(v, 0)))
+        esperar("tocar fuera las cierra") { enPrincipal { rutaOpciones(v) } == null }
     }
 
     // ---- Ayudas ----
@@ -335,21 +347,6 @@ class PestanasEnPantallaTest : PruebaConVentanas() {
         puntero(MotionEvent.ACTION_DOWN, punto, inicio, raton = true)
         SystemClock.sleep(60)
         puntero(MotionEvent.ACTION_UP, punto, inicio, raton = true)
-    }
-
-    private fun arrastrarConRaton(desde: Pair<Float, Float>, hasta: Pair<Float, Float>) {
-        val inicio = SystemClock.uptimeMillis()
-        puntero(MotionEvent.ACTION_DOWN, desde, inicio, raton = true)
-        SystemClock.sleep(80)
-        for (i in 1..25) {
-            val t = i / 25f
-            val punto = desde.first + (hasta.first - desde.first) * t to desde.second + (hasta.second - desde.second) * t
-            puntero(MotionEvent.ACTION_MOVE, punto, inicio, raton = true)
-            SystemClock.sleep(40)
-        }
-        SystemClock.sleep(400)
-        puntero(MotionEvent.ACTION_UP, hasta, inicio, raton = true)
-        SystemClock.sleep(600)
     }
 
     /** Lo que se ve de cada barra debe caber en la ventana, sin textos cortados ni botones diminutos. */

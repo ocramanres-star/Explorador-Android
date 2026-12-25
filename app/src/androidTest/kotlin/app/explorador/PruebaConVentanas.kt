@@ -2,6 +2,7 @@ package app.explorador
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Environment
 import android.os.ParcelFileDescriptor
@@ -40,7 +41,11 @@ abstract class PruebaConVentanas {
             Opciones.vista = Vista.DETALLES
             Opciones.orden = Orden()
             Opciones.sesion = null
-            Opciones.recuperar = true
+            Opciones.arranque = Arranque.RECUPERAR
+            Opciones.todasLasPestanas = true
+            Opciones.almacen = null
+            Opciones.favoritos = Favoritos.normales
+            TipoMenu.entries.forEach { Opciones.ponerMenu(it, it.normales) }
             Barra.entries.forEach { Opciones.ajustar(Ajuste(it)) }
             Opciones.ponerEnPila(estrecha = false, valor = false)
             Opciones.ponerEnPila(estrecha = true, valor = true)
@@ -88,7 +93,14 @@ abstract class PruebaConVentanas {
      */
     private fun ventanaAlLado(a: MainActivity): MainActivity {
         repeat(3) {
-            enPrincipal { boton(a, "Ventana al lado").performClick() }
+            enPrincipal {
+                a.startActivity(
+                    Intent(a, MainActivity::class.java).putExtra(MainActivity.CARPETA, origen.path).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT,
+                    ),
+                )
+            }
             esperar("segunda ventana") { enPrincipal { MainActivity.abiertas.size } == 2 }
             val b = enPrincipal { MainActivity.abiertas.first { it !== a } }
             val limite = SystemClock.uptimeMillis() + 5_000
@@ -151,6 +163,27 @@ abstract class PruebaConVentanas {
         automatizacion.injectInputEvent(evento, false)
         evento.recycle()
     }
+
+    protected fun arrastrarConRaton(desde: Pair<Float, Float>, hasta: Pair<Float, Float>) {
+        val inicio = SystemClock.uptimeMillis()
+        puntero(MotionEvent.ACTION_DOWN, desde, inicio, raton = true)
+        SystemClock.sleep(80)
+        for (i in 1..25) {
+            val t = i / 25f
+            val punto = desde.first + (hasta.first - desde.first) * t to desde.second + (hasta.second - desde.second) * t
+            puntero(MotionEvent.ACTION_MOVE, punto, inicio, raton = true)
+            SystemClock.sleep(40)
+        }
+        SystemClock.sleep(400)
+        puntero(MotionEvent.ACTION_UP, hasta, inicio, raton = true)
+        SystemClock.sleep(600)
+    }
+
+    protected fun opciones(v: MainActivity) =
+        MainActivity::class.java.getDeclaredField("opciones").apply { isAccessible = true }.get(v) as PanelOpciones?
+
+    /** Los apartados abiertos de las opciones, o null si están cerradas. */
+    protected fun rutaOpciones(v: MainActivity) = opciones(v)?.ruta
 
     protected fun teclaDe(accion: Int, codigo: Int) {
         val pulsada = when (codigo) {

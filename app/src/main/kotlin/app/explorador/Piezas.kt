@@ -20,6 +20,9 @@ fun Context.dp(valor: Int) = (valor * resources.displayMetrics.density).toInt()
 class Piezas(private val contexto: Context, val tema: Tema) {
     fun dp(valor: Int) = contexto.dp(valor)
 
+    /** Las mismas, con la letra elegida para [barra]. */
+    fun para(barra: Barra) = Piezas(contexto, tema.con(Opciones.ajuste(barra)))
+
     fun fila() = LinearLayout(contexto).apply { gravity = Gravity.CENTER_VERTICAL }
 
     fun columna() = LinearLayout(contexto).apply { orientation = LinearLayout.VERTICAL }

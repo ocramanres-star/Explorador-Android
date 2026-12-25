@@ -69,7 +69,7 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
             piezas.dp(lado),
         )
 
-        puestos = ajuste.orden.map(porTitulo::getValue).map { comando ->
+        puestos = ajuste.visibles.map(porTitulo::getValue).map { comando ->
             val boton = boton(comando)
             val linea = piezas.linea()
             val medidasLinea = if (lateral) LayoutParams(MATCH_PARENT, piezas.dp(1)) else LayoutParams(piezas.dp(1), piezas.dp(24))

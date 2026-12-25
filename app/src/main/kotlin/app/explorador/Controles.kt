@@ -134,6 +134,7 @@ enum class AccionTecla(val titulo: String, vararg val normales: Atajo) {
     VISTA_DOBLE("Abrir o cerrar la vista doble"),
     OTRA_VISTA("Ir a la otra vista", Atajo(KeyEvent.KEYCODE_F6)),
     VENTANA_NUEVA("Ventana nueva", Atajo(KeyEvent.KEYCODE_N, ctrl = true)),
+    CERRAR_VENTANAS("Cerrar todas las ventanas", Atajo(KeyEvent.KEYCODE_W, ctrl = true, mayus = true)),
     PANEL("Mostrar u ocultar el panel de navegación"),
     VER_ICONOS("Ver iconos", Atajo(KeyEvent.KEYCODE_2, ctrl = true, mayus = true)),
     VER_LISTA("Ver lista", Atajo(KeyEvent.KEYCODE_5, ctrl = true, mayus = true)),

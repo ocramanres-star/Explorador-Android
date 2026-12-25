@@ -108,12 +108,7 @@ class Papelera(private val raiz: File) {
 }
 
 /** Las papeleras de todas las unidades de la tablet, reunidas como en Windows. La de MEGA es la de su servicio. */
-class UnidadPapelera(private val locales: List<UnidadLocal>) : Unidad {
-    override val nombre = "Papelera"
-    override val raiz = RAIZ
-    override val extraible = false
-
-    override fun contiene(id: String) = id.startsWith(PREFIJO)
+class UnidadPapelera(private val locales: List<UnidadLocal>) : UnidadVirtual(RAIZ) {
     override fun elemento(id: String) = if (id == RAIZ.id) RAIZ else listar(RAIZ).firstOrNull { it.id == id }
 
     override fun listar(carpeta: Elemento) = locales.flatMap { unidad ->
@@ -122,9 +117,6 @@ class UnidadPapelera(private val locales: List<UnidadLocal>) : Unidad {
             Elemento(PREFIJO + e.id, e.nombre, e.esCarpeta, e.tamano, unidad.papelera.fecha(it))
         }
     }
-
-    override fun padre(elemento: Elemento) = if (elemento == RAIZ) null else RAIZ
-    override fun libre(carpeta: Elemento): Long? = null
 
     fun restaurar(elemento: Elemento): Elemento {
         val (unidad, archivo) = real(elemento)
@@ -141,14 +133,6 @@ class UnidadPapelera(private val locales: List<UnidadLocal>) : Unidad {
         val unidad = Unidades.de(locales, ruta) as? UnidadLocal ?: throw IOException("su unidad ya no está")
         return unidad to File(ruta)
     }
-
-    override fun crearCarpeta(padre: Elemento, nombre: String) = noSePuede()
-    override fun renombrar(elemento: Elemento, nombre: String) = noSePuede()
-    override fun mover(origen: Elemento, destino: Elemento, nombre: String) = noSePuede()
-    override fun aPapelera(elemento: Elemento) = noSePuede()
-    override fun restaurar(borrado: Borrado) = noSePuede()
-
-    private fun noSePuede(): Nothing = throw IOException("no se puede hacer dentro de la papelera")
 
     companion object {
         private const val PREFIJO = "papelera:"

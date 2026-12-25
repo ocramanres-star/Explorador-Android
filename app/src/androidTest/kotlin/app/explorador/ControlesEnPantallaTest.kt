@@ -44,14 +44,14 @@ class ControlesEnPantallaTest : PruebaConVentanas() {
         for (puntero in Puntero.entries) {
             abrirControles(v, puntero.titulo)
             capturar("controles-${puntero.name.lowercase()}")
-            pulsarTexto("Listo")
+            pulsarTexto("Cerrar las opciones")
             SystemClock.sleep(600)
         }
         abrirControles(v, "Ratón")
         // El primer «Abrir» es el del clic.
         pulsarTexto("Abrir")
         esperar("un clic abre") { enPrincipal { Opciones.gestos(Puntero.RATON).toque } == AccionGesto.ABRIR }
-        pulsarTexto("Listo")
+        pulsarTexto("Cerrar las opciones")
         SystemClock.sleep(600)
         clic(centro(casilla(v, "carpeta")), MotionEvent.BUTTON_PRIMARY)
         esperar("carpeta abierta con un clic") { enPrincipal { v.title } == "carpeta" }

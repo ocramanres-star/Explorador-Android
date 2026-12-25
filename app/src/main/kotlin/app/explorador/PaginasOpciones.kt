@@ -1,0 +1,209 @@
+package app.explorador
+
+import android.app.AlertDialog
+import android.text.format.Formatter
+import app.explorador.mega.DialogoMega
+import app.explorador.mega.Mega
+
+/** La primera página de las opciones. */
+class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
+    override fun rellenar() {
+        enlace(PaginaInterfaz.TITULO, "Barras, paneles, letra y página de inicio") { PaginaInterfaz(panel) }
+        enlace("Menú contextual", "Qué lleva y en qué orden") { PaginaMenus(panel) }
+        enlace("Controles", "Teclado, ratón, dedos y lápiz") { PaginaControles(panel) }
+        enlace("Al abrir la aplicación", Opciones.arranque.titulo) { PaginaArranque(panel) }
+        enlace("Cuentas y servicios", "MEGA") { PaginaCuentas(panel) }
+        enlace("Tema", Opciones.tema.titulo) { PaginaTema(panel) }
+        enlace("Pruebas") { PaginaPruebas(panel) }
+        fila("Licencias") { DialogoMega.licencias(ventana) }
+    }
+}
+
+class PaginaInterfaz(panel: PanelOpciones) : Pagina(panel, TITULO) {
+    override fun rellenar() = Barra.entries.forEach { barra -> enlace(barra.titulo) { PaginaBarra(panel, barra) } }
+
+    companion object {
+        const val TITULO = "Configurar la interfaz"
+    }
+}
+
+/** Configura un elemento de la interfaz. Cada cambio se ve en todas las ventanas. */
+class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel, barra.titulo) {
+    private val ajuste get() = Opciones.ajuste(barra)
+    override val restablecer = { cambiar(Ajuste(barra)) }
+
+    private fun cambiar(nuevo: Ajuste) {
+        MainActivity.ajustar(nuevo)
+        panel.medir()
+    }
+
+    override fun rellenar() {
+        val colocable = barra.lados.isNotEmpty()
+        if (barra == Barra.PANEL) enlace(Partes.FAVORITOS, "Añadir, quitar, ordenar y cambiar de nombre") { PaginaFavoritos(panel) }
+        if (colocable) {
+            titulo("Posición")
+            elegir(barra.lados, ajuste.lado, 2, { it.titulo }) { cambiar(ajuste.copy(lado = it)) }
+            titulo("Cuándo se ve")
+            elegir(Visibilidad.entries, ajuste.visibilidad, 1, { it.titulo }) { cambiar(ajuste.copy(visibilidad = it)) }
+            if (ajuste.visibilidad == Visibilidad.OCULTA) explicacion(comoVolver())
+            medida(if (ajuste.lateral) "Ancho" else "Grosor", ajuste.grosores, ajuste.grosor()) { cambiar(ajuste.conGrosor(it)) }
+        }
+        if (barra.iconos != null) {
+            medida("Tamaño de los iconos", Ajuste.MENOR_ICONO..Ajuste.MAYOR_ICONO, ajuste.iconos, alSoltar = !colocable) {
+                cambiar(ajuste.conIconos(it))
+            }
+        }
+        medida("Tamaño de la letra", Ajuste.LETRAS, ajuste.letra, alSoltar = true) { cambiar(ajuste.copy(letra = it)) }
+        titulo("Fuente")
+        elegir(Fuente.entries, ajuste.fuente, 2, { it.titulo }, { tema.copy(fuente = it.familia).tipografia }) { cambiar(ajuste.copy(fuente = it)) }
+        barra.grupos.forEach { grupo ->
+            titulo(if (barra.grupos.size == 1) "Elementos y su orden" else grupo.titulo)
+            val (quitadas, puestas) = ajuste.partes(grupo).partition { it in ajuste.quitadas }
+            conjunto(
+                puestas, quitadas, { it }, { it !in Partes.FIJAS },
+                mover = { parte, i -> cambiar(ajuste.moverVisible(parte, i)) },
+                quitar = { cambiar(ajuste.quitar(it)) }, poner = { cambiar(ajuste.poner(it)) },
+            )
+        }
+    }
+
+    private fun comoVolver() = when (barra) {
+        Barra.PANEL -> "Se abre con el botón ☰ de la barra de direcciones. Las opciones están también en el menú de un hueco de la carpeta: botón derecho o dos dedos."
+        else -> "Para volver a verla, cambia aquí esta opción."
+    }
+}
+
+class PaginaFavoritos(panel: PanelOpciones) : Pagina(panel, Partes.FAVORITOS) {
+    override val atenta get() = true
+    override val restablecer = { MainActivity.ponerFavoritos(Favoritos.normales) }
+
+    override fun rellenar() {
+        explicacion(
+            "También se añaden con el menú contextual de una carpeta, o arrastrándola hasta el título «Favoritos» del panel. " +
+                "Quitar un favorito no borra la carpeta.",
+        )
+        val aqui = ventana.carpetaVisible
+        if (aqui != null && Opciones.favoritos.none { it.id == aqui.id }) {
+            boton("Añadir «${aqui.nombre}»", R.drawable.ic_mas) {
+                MainActivity.ponerFavoritos(Favoritos.anadidos(Opciones.favoritos, listOf(aqui)))
+                volverARellenar()
+            }
+        }
+        val extras = listOf(
+            Extra<Favorito>(R.drawable.ic_renombrar, { "Cambiar nombre de" }) { ventana.renombrarFavorito(it) },
+            Extra<Favorito>(R.drawable.ic_cerrar, { "Quitar" }) {
+                MainActivity.ponerFavoritos(Opciones.favoritos - it)
+                volverARellenar()
+            },
+        )
+        ordenar(Opciones.favoritos, { it.nombre }, extras) { favorito, i -> MainActivity.ponerFavoritos(Opciones.favoritos.conEn(favorito, i)) }
+        if (Opciones.favoritos.isEmpty()) explicacion("No hay ninguno. «Restablecer» vuelve a poner los que trae la aplicación.")
+    }
+}
+
+class PaginaMenus(panel: PanelOpciones) : Pagina(panel, "Menú contextual") {
+    override fun rellenar() {
+        explicacion("Es el que sale con el botón derecho o al tocar con dos dedos. De lo que elijas, solo aparece lo que se pueda hacer en cada momento.")
+        TipoMenu.entries.forEach { tipo -> enlace(tipo.titulo) { PaginaMenu(panel, tipo) } }
+    }
+}
+
+class PaginaMenu(panel: PanelOpciones, private val tipo: TipoMenu) : Pagina(panel, tipo.titulo) {
+    override val restablecer = { Opciones.ponerMenu(tipo, tipo.normales) }
+
+    override fun rellenar() {
+        val puestas = Opciones.menu(tipo)
+        titulo("En el menú")
+        conjunto(
+            puestas, tipo.todas - puestas.toSet(), { it.titulo }, tipo::sePuedeQuitar,
+            mover = { accion, i -> Opciones.ponerMenu(tipo, puestas.conEn(accion, i)) },
+            quitar = { Opciones.ponerMenu(tipo, puestas - it) }, poner = { Opciones.ponerMenu(tipo, puestas + it) },
+        )
+    }
+}
+
+class PaginaControles(panel: PanelOpciones) : Pagina(panel, "Controles") {
+    override fun rellenar() {
+        enlace("Atajos de teclado") { PaginaTeclado(panel) }
+        Puntero.entries.forEach { enlace(it.titulo) { PaginaGestos(panel, it) } }
+    }
+}
+
+class PaginaArranque(panel: PanelOpciones) : Pagina(panel, "Al abrir la aplicación") {
+    override fun rellenar() {
+        titulo("Se muestra")
+        elegir(Arranque.entries, Opciones.arranque, 1, { it.titulo }) { Opciones.arranque = it }
+        when (Opciones.arranque) {
+            Arranque.RECUPERAR -> {
+                titulo("Vuelve")
+                elegir(listOf(true, false), Opciones.todasLasPestanas, 1, { if (it) "Todas las pestañas" else "Solo la última carpeta" }) {
+                    Opciones.todasLasPestanas = it
+                }
+                explicacion("Si la carpeta ya no está disponible, por ejemplo al sacar la tarjeta, se abre la página de inicio.")
+            }
+            Arranque.INICIO -> {
+                explicacion("También es lo que se abre en cada pestaña nueva.")
+                enlace(Barra.INICIO.titulo, "Qué lleva, en qué orden y con qué letra") { PaginaBarra(panel, Barra.INICIO) }
+            }
+            Arranque.ALMACENAMIENTO -> {
+                titulo("Almacenamiento")
+                val unidades = ventana.unidades.filter { it is UnidadLocal || it is UnidadNube && Mega.estado !is Mega.Estado.Desconectada }
+                val elegido = Opciones.almacen ?: MainActivity.interna.id
+                elegir(unidades, unidades.firstOrNull { it.raiz.id == elegido }, 1, { it?.nombre.orEmpty() }) { Opciones.almacen = it?.raiz?.id }
+                explicacion("También es lo que se abre en cada pestaña nueva. Si no está disponible, se abre la página de inicio.")
+            }
+        }
+    }
+}
+
+/** Las cuentas de los servicios en la nube. */
+class PaginaCuentas(panel: PanelOpciones) : Pagina(panel, "Cuentas y servicios") {
+    override val atenta get() = true
+
+    override fun rellenar() {
+        titulo("MEGA")
+        val estado = Mega.estado
+        explicacion(
+            when (estado) {
+                is Mega.Estado.Desconectada -> "No hay ninguna cuenta conectada."
+                is Mega.Estado.Conectando -> estado.detalle
+                is Mega.Estado.Conectada -> estado.correo
+                is Mega.Estado.Fallo -> "Sin conexión: ${estado.motivo}"
+            },
+        )
+        Mega.espacio?.takeIf { estado is Mega.Estado.Conectada }?.let {
+            explicacion("${Formatter.formatShortFileSize(ventana, it.usado)} usados de ${Formatter.formatShortFileSize(ventana, it.total)}")
+        }
+        if (estado is Mega.Estado.Desconectada) {
+            boton("Conectar una cuenta", R.drawable.ic_mas) { DialogoMega.entrar(ventana) {} }
+        } else {
+            if (estado is Mega.Estado.Fallo) boton("Reintentar") { Mega.reanudar() }
+            boton("Cambiar de cuenta") { salir("Cambiar de cuenta") { DialogoMega.entrar(ventana) {} } }
+            boton("Cerrar sesión") { salir("Cerrar sesión") {} }
+        }
+        explicacion("Los archivos de MEGA se abren desde el panel de navegación, en «Almacenamiento externo».")
+    }
+
+    private fun salir(que: String, despues: () -> Unit) {
+        AlertDialog.Builder(ventana)
+            .setTitle(que)
+            .setMessage("Se cerrará en esta tablet la sesión de MEGA. Tus archivos seguirán en MEGA; las copias en marcha con esta cuenta se interrumpirán.")
+            .setPositiveButton(que) { _, _ ->
+                Mega.salir()
+                despues()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+}
+
+class PaginaTema(panel: PanelOpciones) : Pagina(panel, "Tema") {
+    override fun rellenar() = elegir(Tema.Modo.entries, Opciones.tema, 1, { it.titulo }) { Tema.elegir(ventana, it) }
+}
+
+class PaginaPruebas(panel: PanelOpciones) : Pagina(panel, "Pruebas") {
+    override fun rellenar() {
+        fila("Crear archivos de prueba", "En Descargas, dentro de «Prueba Explorador»") { ventana.crearPruebas() }
+        fila("Informe", "Lo que se ha comprobado en esta tablet") { DialogosPrueba.informe(ventana) }
+    }
+}

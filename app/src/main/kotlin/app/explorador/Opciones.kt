@@ -2,6 +2,7 @@ package app.explorador
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
 
 enum class Vista(val titulo: String) { ICONOS("Iconos"), LISTA("Lista"), DETALLES("Detalles") }
 
@@ -92,10 +93,39 @@ object Opciones {
         get() = leer("aparte", Aparte.PESTANA)
         set(valor) = guardar("aparte", valor)
 
-    /** Al abrir la app sin ninguna otra ventana, vuelven las pestañas de la última. */
-    var recuperar: Boolean
-        get() = datos.getBoolean("recuperar", true)
-        set(valor) = datos.edit().putBoolean("recuperar", valor).apply()
+    var arranque: Arranque
+        // Hasta la 0.7.0 solo se elegía si volvían las pestañas; si no, se abría el almacenamiento interno.
+        get() = leer("arranque", if (datos.getBoolean("recuperar", true)) Arranque.RECUPERAR else Arranque.ALMACENAMIENTO)
+        set(valor) = guardar("arranque", valor)
+
+    /** Al recuperar lo último, vuelven todas las pestañas y no solo la carpeta en la que se estaba. */
+    var todasLasPestanas: Boolean
+        get() = datos.getBoolean("todasLasPestanas", true)
+        set(valor) = datos.edit().putBoolean("todasLasPestanas", valor).apply()
+
+    /** La raíz del almacenamiento que se abre al empezar; nulo es el interno. */
+    var almacen: String?
+        get() = datos.getString("almacen", null)
+        set(valor) = datos.edit().putString("almacen", valor).apply()
+
+    private var favoritosLeidos: List<Favorito>? = null
+
+    var favoritos: List<Favorito>
+        get() = favoritosLeidos ?: leerFavoritos().also { favoritosLeidos = it }
+        set(valor) {
+            favoritosLeidos = valor
+            datos.edit().putString("favoritos", JSONArray(valor.map { JSONArray(listOf(it.id, it.nombre)) }).toString()).apply()
+        }
+
+    private fun leerFavoritos() = runCatching {
+        val guardados = JSONArray(datos.getString("favoritos", null)!!)
+        (0 until guardados.length()).map(guardados::getJSONArray).map { Favorito(it.getString(0), it.getString(1)) }
+    }.getOrDefault(Favoritos.normales)
+
+    fun menu(tipo: TipoMenu) = tipo.leer(datos.getString("menu${tipo.name}", null))
+
+    fun ponerMenu(tipo: TipoMenu, acciones: List<AccionMenu>) =
+        datos.edit().putString("menu${tipo.name}", tipo.escribir(acciones)).apply()
 
     var sesion: String?
         get() = datos.getString("sesion", null)

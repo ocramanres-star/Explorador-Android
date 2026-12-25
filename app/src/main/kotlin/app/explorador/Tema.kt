@@ -28,6 +28,15 @@ data class Tema(
 ) {
     val tipografia: Typeface get() = Typeface.create(fuente, Typeface.NORMAL)
 
+    /** Cuánto más grande es la letra que la normal: lo que mide según el texto crece igual. */
+    val escala get() = tamanoTexto / Ajuste.LETRA
+
+    fun con(ajuste: Ajuste) = copy(
+        fuente = ajuste.fuente.familia,
+        tamanoTexto = ajuste.letra.toFloat(),
+        tamanoSecundario = ajuste.letra * CLARO.tamanoSecundario / Ajuste.LETRA,
+    )
+
     enum class Modo(val titulo: String, val noche: Int) {
         SISTEMA("Como el sistema", UiModeManager.MODE_NIGHT_AUTO),
         CLARO("Claro", UiModeManager.MODE_NIGHT_NO),

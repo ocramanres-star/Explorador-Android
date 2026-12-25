@@ -66,6 +66,12 @@ class ListaArchivos(
         alSeleccionar()
     }
 
+    /** Una columna, en píxeles: crece con la letra. */
+    fun ancho(columna: Int) = piezas.dp((columna * tema.escala).toInt())
+
+    /** El icono de la vista de iconos, en dp. */
+    fun ladoGrande() = Opciones.ajuste(Barra.LISTA).iconos * 18 / 7
+
     override fun getCount() = archivos.size
     override fun getItem(posicion: Int) = archivos[posicion]
     override fun getItemId(posicion: Int) = posicion.toLong()
@@ -126,7 +132,7 @@ class ListaArchivos(
         private val fecha = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
         private val tipo = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
         private val tamano = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
-        private val ladoIcono = piezas.dp(if (formato.first == Vista.ICONOS) 72 else 28)
+        private val ladoIcono = piezas.dp(if (formato.first == Vista.ICONOS) ladoGrande() else Opciones.ajuste(Barra.LISTA).iconos)
         private var x0 = 0f
         private var y0 = 0f
         private var pulsado = false
@@ -201,7 +207,7 @@ class ListaArchivos(
         private fun ponerFila() {
             val compacta = formato.first == Vista.DETALLES && formato.second == Columnas.SOLO_NOMBRE
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = piezas.dp(if (compacta) 60 else 44)
+            minimumHeight = maxOf(piezas.dp(if (compacta) 60 else 44), ladoIcono + piezas.dp(16))
             setPadding(piezas.dp(12), 0, piezas.dp(12), 0)
             addView(icono, ladoIcono, ladoIcono)
             val textos = piezas.columna().apply {
@@ -210,10 +216,10 @@ class ListaArchivos(
             }
             addView(textos, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = piezas.dp(12) })
             if (formato.first == Vista.LISTA || compacta) return
-            addView(fecha, piezas.dp(ANCHO_FECHA), LayoutParams.WRAP_CONTENT)
-            if (formato.second == Columnas.TODAS) addView(tipo, piezas.dp(ANCHO_TIPO), LayoutParams.WRAP_CONTENT)
+            addView(fecha, ancho(ANCHO_FECHA), LayoutParams.WRAP_CONTENT)
+            if (formato.second == Columnas.TODAS) addView(tipo, ancho(ANCHO_TIPO), LayoutParams.WRAP_CONTENT)
             tamano.gravity = Gravity.END
-            addView(tamano, piezas.dp(ANCHO_TAMANO), LayoutParams.WRAP_CONTENT)
+            addView(tamano, ancho(ANCHO_TAMANO), LayoutParams.WRAP_CONTENT)
         }
 
         fun enlazar(nuevo: Elemento) {

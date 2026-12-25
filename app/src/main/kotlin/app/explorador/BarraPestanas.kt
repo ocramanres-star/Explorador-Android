@@ -6,9 +6,7 @@ import android.os.SystemClock
 import android.text.TextUtils
 import android.view.DragEvent
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -16,7 +14,6 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import kotlin.math.hypot
 
 /** Pestaña que se está arrastrando. No sale de la app. */
 class ArrastrePestana(val pestana: Pestana, val ventana: MainActivity, val puntero: Puntero) {
@@ -88,10 +85,12 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
         val nuevaPrimero = ajuste.partes(ajuste.barra.grupos[0]).first() == Partes.PESTANA_NUEVA
         val ladoMas = if (vertical) minOf(maxOf(40, icono + 16), grosor - 8) else maxOf(40, icono + 16)
         piezas.medir(mas, icono, ladoMas, alto)
-        fun ponerMas() = fila.addView(mas, piezas.dp(ladoMas), piezas.dp(alto))
+        fun ponerMas() {
+            if (Partes.PESTANA_NUEVA !in ajuste.quitadas) fila.addView(mas, piezas.dp(ladoMas), piezas.dp(alto))
+        }
         if (nuevaPrimero) ponerMas()
         pestanas.forEach { pestana ->
-            val ficha = Ficha(pestana, compacta, icono, alto, ajuste.partes(ajuste.barra.grupos[1])).also { fichas[pestana] = it }
+            val ficha = Ficha(pestana, compacta, icono, alto, ajuste.partes(ajuste.barra.grupos[1]) - ajuste.quitadas).also { fichas[pestana] = it }
             val medida = if (vertical) MATCH_PARENT else ancho
             fila.addView(ficha, LinearLayout.LayoutParams(medida, piezas.dp(alto)).apply {
                 if (vertical) bottomMargin = piezas.dp(4) else marginEnd = piezas.dp(4)
@@ -148,14 +147,9 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
     @SuppressLint("ViewConstructor")
     private inner class Ficha(
         val pestana: Pestana, compacta: Boolean, tamanoIcono: Int, alto: Int, partes: List<String>,
-    ) : LinearLayout(context) {
+    ) : Movible(context) {
         private val icono = ImageView(context)
         private val titulo = piezas.texto()
-        private var puntero = Puntero.DEDO
-        private var x0 = 0f
-        private var y0 = 0f
-        private var pulsada = false
-        private var dosDedos = 0L
 
         init {
             gravity = Gravity.CENTER_VERTICAL
@@ -187,10 +181,9 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
                 horaPulsada = ahora
                 if (doble) oyente.cerrar(pestana) else oyente.elegir(pestana)
             }
-            setOnLongClickListener {
-                oyente.arrastrar(pestana, this, puntero)
-                true
-            }
+            alArrastrar = { oyente.arrastrar(pestana, this, it) }
+            alPedirMenu = { oyente.menu(pestana, this) }
+            alCentral = { oyente.cerrar(pestana) }
             setOnDragListener { _, evento ->
                 // Las pestañas arrastradas las recibe la barra, que sabe entre cuáles caen.
                 ArrastrePestana.actual == null && oyente.archivosSobre(pestana, this, evento, ::resaltar)
@@ -210,6 +203,7 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
             isSelected = esActiva
             val dibujo = when {
                 pestana.carpeta == UnidadPapelera.RAIZ -> R.drawable.ic_papelera
+                pestana.carpeta == UnidadInicio.raiz -> R.drawable.ic_casa
                 pestana.carpeta.id.startsWith("/") -> R.drawable.ic_carpeta
                 else -> R.drawable.ic_nube
             }
@@ -232,57 +226,6 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
         override fun onHoverChanged(encima: Boolean) {
             super.onHoverChanged(encima)
             resaltar(false)
-        }
-
-        // El segundo dedo puede caer sobre la X: se mira antes de repartir el toque.
-        override fun onInterceptTouchEvent(evento: MotionEvent) = evento.pointerCount > 1
-
-        @SuppressLint("ClickableViewAccessibility")
-        override fun onTouchEvent(evento: MotionEvent): Boolean {
-            if (evento.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) return conRaton(evento)
-            puntero = if (evento.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) Puntero.S_PEN else Puntero.DEDO
-            when (evento.actionMasked) {
-                MotionEvent.ACTION_DOWN -> dosDedos = 0
-                MotionEvent.ACTION_POINTER_DOWN -> {
-                    dosDedos = if (evento.pointerCount == 2) evento.eventTime else 0
-                    // Deja de ser un toque o una pulsación larga de un solo dedo.
-                    val anular = MotionEvent.obtain(evento).apply { action = MotionEvent.ACTION_CANCEL }
-                    super.onTouchEvent(anular)
-                    anular.recycle()
-                    return true
-                }
-                MotionEvent.ACTION_UP -> if (dosDedos > 0) {
-                    if (evento.eventTime - dosDedos < 700) oyente.menu(pestana, this)
-                    dosDedos = 0
-                    return true
-                }
-            }
-            return if (evento.pointerCount > 1 || dosDedos > 0) true else super.onTouchEvent(evento)
-        }
-
-        private fun conRaton(evento: MotionEvent): Boolean {
-            when (evento.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    puntero = Puntero.RATON
-                    parent.requestDisallowInterceptTouchEvent(true)
-                    pulsada = evento.buttonState and MotionEvent.BUTTON_PRIMARY != 0
-                    x0 = evento.x
-                    y0 = evento.y
-                    if (evento.buttonState and MotionEvent.BUTTON_SECONDARY != 0) oyente.menu(pestana, this)
-                    if (evento.buttonState and MotionEvent.BUTTON_TERTIARY != 0) post { oyente.cerrar(pestana) }
-                }
-                MotionEvent.ACTION_MOVE ->
-                    if (pulsada && hypot(evento.x - x0, evento.y - y0) > ViewConfiguration.get(context).scaledTouchSlop) {
-                        pulsada = false
-                        oyente.arrastrar(pestana, this, Puntero.RATON)
-                    }
-                MotionEvent.ACTION_UP -> if (pulsada) {
-                    pulsada = false
-                    performClick()
-                }
-                MotionEvent.ACTION_CANCEL -> pulsada = false
-            }
-            return true
         }
     }
 }

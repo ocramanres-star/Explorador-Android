@@ -8,7 +8,7 @@ enum class Visibilidad(val titulo: String) {
 /** Los elementos de una barra que se pueden ordenar entre sí. */
 class Grupito(val titulo: String, vararg val partes: String)
 
-/** Qué se puede configurar de cada barra. Las medidas están en dp. */
+/** Qué se puede configurar de cada elemento de la interfaz. Las medidas están en dp. */
 enum class Barra(
     val titulo: String,
     val lado: Lado,
@@ -38,7 +38,7 @@ enum class Barra(
         "Barra de herramientas", Lado.ARRIBA, 36..88, 46, 44..320, 56, 56, 22,
         Grupito(
             "Elementos", "Nueva carpeta", "Cortar", "Copiar", "Pegar", "Cambiar nombre", "Eliminar", "Restaurar",
-            "Vaciar papelera", "Deshacer", "Rehacer", "Ver", "Ordenar", "Vista doble", "Ventana nueva", "Ventana al lado",
+            "Vaciar papelera", "Deshacer", "Rehacer", "Ver", "Ordenar", "Vista doble", "Ventana nueva", "Cerrar todas las ventanas",
         ),
     ),
     ESTADO(
@@ -47,11 +47,20 @@ enum class Barra(
     ),
     PANEL(
         "Panel de navegación", Lado.IZQUIERDA, 0..0, 0, 140..400, 220, 220, 20,
-        Grupito("Apartados", Partes.RAPIDO, Partes.DISPOSITIVO, Partes.EXTERNO),
-    );
+        Grupito("Apartados", Partes.INICIO, Partes.FAVORITOS, Partes.DISPOSITIVO, Partes.EXTERNO),
+    ),
+    LISTA("Lista de archivos", 28),
+    INICIO("Página de inicio", 28, Grupito("Elementos", Partes.FAVORITOS, Partes.DISPOSITIVO, Partes.EXTERNO));
 
-    /** El panel es una lista larga: solo cabe a los lados. */
-    val lados get() = if (this == PANEL) listOf(Lado.IZQUIERDA, Lado.DERECHA) else Lado.entries
+    /** Lo que ocupa el centro de la ventana: no tiene grosor ni se cambia de sitio. */
+    constructor(titulo: String, iconos: Int, vararg grupos: Grupito) : this(titulo, Lado.ARRIBA, 0..0, 0, 0..0, 0, 0, iconos, *grupos)
+
+    /** Dónde se puede poner. El panel es una lista larga: solo cabe a los lados. */
+    val lados get() = when (this) {
+        PANEL -> listOf(Lado.IZQUIERDA, Lado.DERECHA)
+        LISTA, INICIO -> emptyList()
+        else -> Lado.entries
+    }
 }
 
 /** Nombres de los elementos: se ven en la configuración y así se guardan. */
@@ -70,12 +79,23 @@ object Partes {
     const val CUENTA = "Número de elementos"
     const val QUITAR = "Quitar selección"
     const val LIBRE = "Espacio libre"
-    const val RAPIDO = "Acceso rápido"
+    const val INICIO = "Inicio"
+    const val FAVORITOS = "Favoritos"
     const val DISPOSITIVO = "Este dispositivo"
     const val EXTERNO = "Almacenamiento externo"
+
+    /** Sin ellos la barra no serviría para nada. */
+    val FIJAS = setOf(PESTANAS, NOMBRE, DIRECCION)
 }
 
-/** Cómo quiere ver alguien una barra. Sin dependencias de Android. */
+/** Los tipos de letra que trae Android, con el nombre por el que se piden. */
+enum class Fuente(val titulo: String, val familia: String) {
+    NORMAL("Normal", "sans-serif"), FINA("Fina", "sans-serif-light"), GRUESA("Gruesa", "sans-serif-medium"),
+    ESTRECHA("Estrecha", "sans-serif-condensed"), REMATES("Con remates", "serif"), FIJA("De ancho fijo", "monospace"),
+    INFORMAL("Informal", "casual"), MANUSCRITA("Manuscrita", "cursive")
+}
+
+/** Cómo quiere ver alguien un elemento de la interfaz. Sin dependencias de Android. */
 data class Ajuste(
     val barra: Barra,
     val lado: Lado = barra.lado,
@@ -86,6 +106,11 @@ data class Ajuste(
     val visibilidad: Visibilidad = Visibilidad.FIJA,
     /** Orden de los elementos de todos los grupos. */
     val orden: List<String> = barra.grupos.flatMap { it.partes.toList() },
+    /** Elementos quitados; conservan su puesto en [orden]. */
+    val quitadas: Set<String> = emptySet(),
+    val fuente: Fuente = Fuente.NORMAL,
+    /** Tamaño de la letra, en sp. */
+    val letra: Int = LETRA,
 ) {
     val lateral get() = lado == Lado.IZQUIERDA || lado == Lado.DERECHA
     val grosores get() = if (lateral) barra.anchos else barra.altos
@@ -96,7 +121,7 @@ data class Ajuste(
             estrecho -> barra.anchoEstrecho
             else -> barra.ancho
         }
-        return (if (lateral) ancho else alto) ?: maxOf(normal, iconos + MARGEN)
+        return (if (lateral) ancho else alto) ?: maxOf(normal, iconos + MARGEN, if (lateral || letra == LETRA) 0 else letra * 2 + 14)
     }
 
     /** El icono que cabe en una barra de [grosor]. */
@@ -112,26 +137,44 @@ data class Ajuste(
 
     fun partes(grupo: Grupito) = orden.filter { it in grupo.partes }
 
+    /** Las que se ven, en su orden. */
+    val visibles get() = orden.filter { it !in quitadas }
+
+    fun quitar(parte: String) = if (parte in Partes.FIJAS) this else copy(quitadas = quitadas + parte)
+    fun poner(parte: String) = copy(quitadas = quitadas - parte)
+
     /** Pone [parte] en el puesto [indice] de su grupo. */
     fun mover(parte: String, indice: Int): Ajuste {
         val grupo = barra.grupos.first { parte in it.partes }
-        val nuevas = partes(grupo).toMutableList()
-        nuevas.remove(parte)
-        nuevas.add(indice.coerceIn(0, nuevas.size), parte)
+        val nuevas = partes(grupo).conEn(parte, indice)
         return copy(orden = barra.grupos.flatMap { if (it === grupo) nuevas else partes(it) })
     }
 
-    fun escribir() = listOf(lado.name, alto ?: "", ancho ?: "", iconos, visibilidad.name, orden.joinToString(",")).joinToString(";")
+    /** Como [mover], pero contando solo las que se ven. */
+    fun moverVisible(parte: String, indice: Int): Ajuste {
+        val grupo = barra.grupos.first { parte in it.partes }
+        val resto = partes(grupo) - parte
+        val siguiente = resto.filter { it !in quitadas }.getOrNull(indice)
+        return mover(parte, if (siguiente == null) resto.size else resto.indexOf(siguiente))
+    }
+
+    fun escribir() = listOf(
+        lado.name, alto ?: "", ancho ?: "", iconos, visibilidad.name, orden.joinToString(","),
+        quitadas.joinToString(","), fuente.name, letra,
+    ).joinToString(";")
 
     companion object {
         const val MENOR_ICONO = 14
         const val MAYOR_ICONO = 48
+        const val LETRA = 15
+        val LETRAS = 10..28
         private const val MARGEN = 16
 
         /** Lo guardado puede ser de otra versión, con más o menos elementos: lo que no cuadre toma su valor normal. */
         fun leer(barra: Barra, texto: String?): Ajuste {
             val normal = Ajuste(barra)
-            val campos = texto?.split(";")?.takeIf { it.size == 6 } ?: return normal
+            // Hasta la 0.7.0 no había elementos quitados, fuente ni letra.
+            val campos = texto?.split(";")?.takeIf { it.size == 6 || it.size == 9 } ?: return normal
             return Ajuste(
                 barra,
                 barra.lados.firstOrNull { it.name == campos[0] } ?: normal.lado,
@@ -139,7 +182,10 @@ data class Ajuste(
                 campos[2].toIntOrNull()?.coerceIn(barra.anchos),
                 if (barra.iconos == null) 0 else campos[3].toIntOrNull()?.coerceIn(MENOR_ICONO, MAYOR_ICONO) ?: normal.iconos,
                 Visibilidad.entries.firstOrNull { it.name == campos[4] } ?: normal.visibilidad,
-                completar(campos[5].split(","), barra),
+                completar(campos[5].split(",").map { if (it == "Acceso rápido") Partes.FAVORITOS else it }, barra),
+                campos.getOrNull(6).orEmpty().split(",").filter { it in normal.orden && it !in Partes.FIJAS }.toSet(),
+                Fuente.entries.firstOrNull { it.name == campos.getOrNull(7) } ?: normal.fuente,
+                campos.getOrNull(8)?.toIntOrNull()?.coerceIn(LETRAS) ?: normal.letra,
             )
         }
 

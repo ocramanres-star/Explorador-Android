@@ -11,8 +11,8 @@ android {
         applicationId = "app.explorador.prototipo"
         minSdk = 34
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.7.0-controles"
+        versionCode = 9
+        versionName = "0.8.0-opciones"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

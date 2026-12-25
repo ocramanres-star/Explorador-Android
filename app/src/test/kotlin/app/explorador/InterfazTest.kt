@@ -26,6 +26,31 @@ class InterfazTest {
         assertEquals(listOf("Espacio libre", "Número de elementos", "Quitar selección"), Ajuste.leer(Barra.ESTADO, guardado).orden)
     }
 
+    @Test fun loQuitadoConservaSuSitioYLaLetraSeGuarda() {
+        val barra = Ajuste(Barra.COMANDOS).quitar("Cortar").quitar("Copiar").copy(fuente = Fuente.REMATES, letra = 20)
+        assertEquals(barra, Ajuste.leer(Barra.COMANDOS, barra.escribir()))
+        assertEquals(listOf("Nueva carpeta", "Pegar"), barra.visibles.take(2))
+        assertEquals(Ajuste(Barra.COMANDOS).orden, barra.poner("Cortar").poner("Copiar").visibles)
+        // Entre lo que se ve, «Pegar» pasa a ser lo primero; lo quitado no cuenta.
+        assertEquals(listOf("Pegar", "Nueva carpeta", "Cambiar nombre"), barra.moverVisible("Pegar", 0).visibles.take(3))
+        assertEquals("Pegar", barra.moverVisible("Pegar", 99).visibles.last())
+        assertTrue("La letra grande cabe", barra.copy(letra = 28).grosor() >= 60)
+        assertEquals("Sin pestañas no hay barra", Ajuste(Barra.PESTANAS), Ajuste(Barra.PESTANAS).quitar(Partes.PESTANAS))
+        for (centro in listOf(Barra.LISTA, Barra.INICIO)) {
+            val ajuste = Ajuste(centro).conIconos(40).copy(letra = 12)
+            assertEquals(ajuste, Ajuste.leer(centro, ajuste.escribir()))
+        }
+    }
+
+    @Test fun loGuardadoPorLaVersionAnteriorSigueValiendo() {
+        val antes = "DERECHA;;300;24;AL_PASAR;Este dispositivo,Acceso rápido,Almacenamiento externo"
+        val leido = Ajuste.leer(Barra.PANEL, antes)
+        assertEquals(Ajuste(Barra.PANEL, Lado.DERECHA).conGrosor(300).lado, leido.lado)
+        assertEquals(300, leido.grosor())
+        assertEquals(listOf(Partes.INICIO, Partes.DISPOSITIVO, Partes.FAVORITOS, Partes.EXTERNO), leido.visibles)
+        assertEquals(Ajuste.LETRA, leido.letra)
+    }
+
     @Test fun moverSoloCambiaSuGrupo() {
         val pestanas = Ajuste(Barra.PESTANAS).mover(Partes.CERRAR, 0)
         assertEquals(listOf(Partes.PESTANAS, Partes.PESTANA_NUEVA, Partes.CERRAR, Partes.ICONO, Partes.NOMBRE), pestanas.orden)
