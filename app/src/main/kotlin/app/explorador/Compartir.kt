@@ -3,6 +3,7 @@ package app.explorador
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipDescription
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -33,7 +34,9 @@ object Compartir {
         // El permiso de lectura acompaña a estos datos.
         intencion.clipData = envio
         intencion.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        actividad.startActivity(Intent.createChooser(intencion, null))
+        // Guardar en PiExplorer lo que ya está en PiExplorer es copiar y pegar.
+        val propia = arrayOf(ComponentName(actividad, VentanaEncargo::class.java))
+        actividad.startActivity(Intent.createChooser(intencion, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, propia))
     }
 
     private fun datos(contexto: Context, elementos: List<Elemento>, vararg propios: String): ClipData {

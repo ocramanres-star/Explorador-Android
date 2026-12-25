@@ -44,6 +44,9 @@ class ListaArchivos(
     var extensiones = true
         set(valor) = cambiar(field != valor) { field = valor }
 
+    /** Solo hace falta un archivo: tocar otro lo cambia, en lugar de sumarlo. */
+    var soloUno = false
+
     /** Si no es nulo, cada elemento lleva una X que lo quita de la lista. */
     var alQuitar: ((Elemento) -> Unit)? = null
         set(valor) = cambiar((field == null) != (valor == null)) { field = valor }
@@ -114,7 +117,8 @@ class ListaArchivos(
             }
             abre -> casilla.hacer(AccionGesto.ABRIR)
             else -> {
-                if (gestos.comoRaton) seleccion.clic(archivo, archivos, Teclas.ctrl, Teclas.mayus) else seleccion.toque(archivo)
+                if (soloUno) seleccion.solo(archivo)
+                else if (gestos.comoRaton) seleccion.clic(archivo, archivos, Teclas.ctrl, Teclas.mayus) else seleccion.toque(archivo)
                 avisarSeleccion()
             }
         }

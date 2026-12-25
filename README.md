@@ -42,6 +42,8 @@ para publicar la aplicación.
 - `Previa.kt` y `PanelPrevia.kt`: la vista previa. `Recientes.kt` y `PanelRecientes.kt`: el historial.
 - `Controles.kt`: qué hace cada gesto y cada combinación de teclas.
 - `Compartir.kt`: entrega de archivos a otras aplicaciones.
+- `Encargo.kt` y `BarraEncargo.kt`: al revés, la ventana que otra aplicación abre para adjuntar o para guardar lo que comparte.
+- `ProveedorDocumentos.kt`: PiExplorer dentro del selector de archivos de Android.
 - `MainActivity.kt`: una ventana. `ListaArchivos.kt` y `Cuadricula.kt`: las vistas y sus gestos.
 - `Seleccion.kt`, `Orden.kt`, `Historial.kt`, `Tipos.kt`: reglas sin dependencias de Android.
 - `Tema.kt`: todos los colores. `Fuentes.kt`: los estilos de letra de Android y las fuentes instaladas en el sistema.

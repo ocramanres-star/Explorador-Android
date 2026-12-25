@@ -177,6 +177,14 @@ object Opciones {
     fun ponerMenu(tipo: TipoMenu, acciones: List<AccionMenu>) =
         datos.edit().putString("menu${tipo.name}", tipo.escribir(acciones)).apply()
 
+    /** Las carpetas en las que se eligió y se guardó por última vez desde otra aplicación. */
+    var ultimaAlElegir: Favorito?
+        get() = leerLugares("ultimaAlElegir")?.firstOrNull()
+        set(valor) = guardarLugares("ultimaAlElegir", listOfNotNull(valor))
+    var ultimaAlGuardar: Favorito?
+        get() = leerLugares("ultimaAlGuardar")?.firstOrNull()
+        set(valor) = guardarLugares("ultimaAlGuardar", listOfNotNull(valor))
+
     var sesion: String?
         get() = datos.getString("sesion", null)
         set(valor) = datos.edit().putString("sesion", valor).apply()

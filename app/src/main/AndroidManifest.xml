@@ -47,6 +47,27 @@
                 android:resource="@xml/accesos" />
         </activity>
 
+        <!-- Para elegir archivos o guardarlos desde otra aplicación. Se abre dentro de la tarea de esa aplicación:
+             si fuera una ventana aparte, como las demás, Android no le devolvería lo elegido. -->
+        <activity
+            android:name=".VentanaEncargo"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation"
+            android:exported="true"
+            android:resizeableActivity="true">
+            <intent-filter>
+                <action android:name="android.intent.action.GET_CONTENT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.OPENABLE" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter android:label="@string/guardar_en">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".TraerVentana"
             android:excludeFromRecents="true"
@@ -60,6 +81,18 @@
             android:authorities="${applicationId}.archivos"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <!-- PiExplorer dentro del selector de archivos de Android. Solo lo puede usar el sistema. -->
+        <provider
+            android:name=".ProveedorDocumentos"
+            android:authorities="${applicationId}.documentos"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
 
         <service
             android:name=".ServicioTransferencias"

@@ -180,6 +180,7 @@ class Zona(
 
     init {
         lista.extensiones = Opciones.extensiones
+        lista.soloUno = (ventana.encargo as? Encargo.Elegir)?.varios == false
         // Casi siempre se acierta, y así no hay que hacer las filas dos veces.
         lista.columnas = columnasPara(ventana.windowManager.currentWindowMetrics.bounds.width())
     }
@@ -516,6 +517,8 @@ class Zona(
     private fun contenidoListo() = marcoLista.postOnAnimation { marcoLista.post(ventana::contenidoListo) }
 
     private fun leer(unidad: Unidad, pedida: Elemento, orden: Orden, conOcultos: Boolean): Lectura {
+        // Otra aplicación puede querer solo algunos tipos de archivo.
+        val pedido = ventana.encargo as? Encargo.Elegir
         // Si la han borrado mientras tanto, se vuelve a la raíz de su unidad.
         val actual = unidad.elemento(pedida.id)?.takeIf { it.esCarpeta } ?: unidad.raiz
         val hijos = try {
@@ -524,7 +527,7 @@ class Zona(
             // Las carpetas protegidas de Android se muestran vacías.
             if (unidad is UnidadNube) throw e else emptyList()
         }
-        val visibles = orden.aplicar(hijos.filter { conOcultos || !it.nombre.startsWith(".") })
+        val visibles = orden.aplicar(hijos.filter { (conOcultos || !it.nombre.startsWith(".")) && (pedido?.admite(it) != false) })
         return Lectura(actual, Unidades.cadena(unidad, actual), visibles, unidad.libre(actual))
     }
 

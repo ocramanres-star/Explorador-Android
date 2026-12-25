@@ -48,7 +48,15 @@ import java.util.concurrent.Executors
  * Una ventana del explorador. Cada una es una tarea de Android independiente, con una o dos vistas
  * ([Zona]) y sus pestañas. Los comandos actúan sobre la vista en la que se está trabajando.
  */
-class MainActivity : Activity() {
+open class MainActivity : Activity() {
+    /** Lo que ha pedido otra aplicación, si esta ventana es para eso. */
+    open val encargo: Encargo? get() = null
+
+    /** Si no, la ventana se cierra sin llegar a verse. */
+    protected open fun hayAlgoQueHacer() = true
+    private var barraEncargo: BarraEncargo? = null
+    private var guardando: Tarea? = null
+
     private lateinit var tema: Tema
     private lateinit var piezas: Piezas
     private lateinit var barraComandos: BarraComandos
@@ -133,6 +141,7 @@ class MainActivity : Activity() {
         super.onCreate(guardado)
         Opciones.iniciar(this)
         if (guardado == null && bastaConLaAbierta()) return
+        if (!hayAlgoQueHacer()) return
         Recientes.iniciar(this)
         numero = guardado?.getInt(NUMERO) ?: (ultimoNumero + 1)
         ultimoNumero = maxOf(ultimoNumero, numero)
@@ -191,7 +200,8 @@ class MainActivity : Activity() {
         val otras = getSystemService(ActivityManager::class.java).appTasks.filter {
             it.taskInfo.taskId != taskId && it.taskInfo.baseIntent.component?.className == MainActivity::class.java.name
         }
-        val viva = abiertas.firstOrNull { it.numero == ultimaActiva } ?: abiertas.lastOrNull()
+        val propias = abiertas.filter { it.encargo == null }
+        val viva = propias.firstOrNull { it.numero == ultimaActiva } ?: propias.lastOrNull()
         val tarea = otras.firstOrNull { it.taskInfo.taskId == viva?.taskId } ?: otras.firstOrNull() ?: return false
         if (Opciones.alPulsarIcono == AlPulsarIcono.PESTANA) {
             // Si Android la había cerrado para ahorrar memoria, se añade cuando vuelva.
@@ -216,6 +226,10 @@ class MainActivity : Activity() {
     fun contenidoListo() {
         Cronometro.terminar(this)
         Mega.conectar()
+        if (selectorAvisado || !Environment.isExternalStorageManager()) return
+        // El selector de Android pudo mirar lo que había antes de tener permiso.
+        selectorAvisado = true
+        ProveedorDocumentos.haCambiado(this)
     }
 
     /** Vuelve a hacer toda la interfaz, sin perder las pestañas ni lo elegido: ha cambiado la letra. */
@@ -231,12 +245,20 @@ class MainActivity : Activity() {
     /** Lo que tenía esta ventana, lo que se le ha pedido abrir o las pestañas de la última que hubo. */
     private fun inicial(guardado: Bundle?): Distribucion {
         Sesion.leer(guardado?.getString(DISTRIBUCION) ?: intent.getStringExtra(DISTRIBUCION))?.let { return it }
+        encargo?.let { return una(pestanaEn(carpetaPara(it))) }
         val pedida = intent.getStringExtra(CARPETA)
         if (pedida != null) return una(pestanaEn(Elemento(pedida, File(pedida).name, esCarpeta = true)))
         // Otra ventana puede no estar viva y seguir en la lista de recientes: volverá con sus propias pestañas.
-        val sola = abiertas.isEmpty() && getSystemService(ActivityManager::class.java).appTasks.size <= 1
+        val sola = abiertas.none { it.encargo == null } && getSystemService(ActivityManager::class.java).appTasks.size <= 1
         val anterior = if (guardado == null && sola && Opciones.arranque == Arranque.RECUPERAR) Sesion.leer(Opciones.sesion) else null
         return anterior?.let(::recuperar) ?: una(pestanaEn(primera()))
+    }
+
+    /** La de la última vez, si sigue ahí. */
+    private fun carpetaPara(encargo: Encargo): Elemento {
+        val ultima = if (encargo is Encargo.Elegir) Opciones.ultimaAlElegir else Opciones.ultimaAlGuardar
+        val sinMega = Mega.estado is Mega.Estado.Desconectada
+        return ultima?.destino?.takeIf { disponible(it) && (it.id.startsWith("/") || !sinMega) } ?: interna
     }
 
     private fun una(pestana: Pestana) = Distribucion(listOf(Grupo(listOf(pestana))))
@@ -305,7 +327,7 @@ class MainActivity : Activity() {
         visibles -= this
         zonas.values.forEach(Zona::dejarDeVigilar)
         // Con varias ventanas, lo último abierto es lo de la última en la que se ha estado.
-        if (!distribucion.vacia && ultimaActiva == numero && !cerrandoTodas) Opciones.sesion = Sesion.escribir(distribucion)
+        if (encargo == null && !distribucion.vacia && ultimaActiva == numero && !cerrandoTodas) Opciones.sesion = Sesion.escribir(distribucion)
         getSystemService(StorageManager::class.java).unregisterStorageVolumeCallback(alCambiarUnidades)
         soltarPregunta()
         repartirPreguntas()
@@ -314,7 +336,7 @@ class MainActivity : Activity() {
 
     override fun onTopResumedActivityChanged(encima: Boolean) {
         super.onTopResumedActivityChanged(encima)
-        if (encima) ultimaActiva = numero
+        if (encima && encargo == null) ultimaActiva = numero
     }
 
     override fun onDestroy() {
@@ -363,6 +385,10 @@ class MainActivity : Activity() {
         raiz.addView(piezas.linea(), MATCH_PARENT, dp(1))
         raiz.addView(barraProgreso, MATCH_PARENT, WRAP_CONTENT)
         raiz.addView(pies, MATCH_PARENT, WRAP_CONTENT)
+        barraEncargo = encargo?.let(::hacerBarraEncargo)?.also {
+            raiz.addView(piezas.linea(), MATCH_PARENT, dp(1))
+            raiz.addView(it, MATCH_PARENT, WRAP_CONTENT)
+        }
         colocarComandos()
         raiz.addOnLayoutChangeListener { vista, i, arriba, d, abajo, antesI, antesArriba, antesD, antesAbajo ->
             if (d - i != antesD - antesI || abajo - arriba != antesAbajo - antesArriba) vista.post(::medirAcoplados)
@@ -757,7 +783,7 @@ class MainActivity : Activity() {
     private fun menuPestana(pestana: Pestana, ancla: View) = menu(ancla) {
         orden(this, "Abrir en ventana nueva") { aVentanaNueva(pestana) }
         orden(this, if (distribucion.doble) "Pasar a la otra vista" else "Añadir a vista doble") { cambiar { pasarALaOtra(pestana) } }
-        val otras = abiertas.filter { it !== this@MainActivity }
+        val otras = abiertas.filter { it !== this@MainActivity && it.encargo == null }
         if (otras.isNotEmpty()) {
             val destino = addSubMenu("Pasar a otra ventana")
             otras.forEach { otra ->
@@ -851,7 +877,9 @@ class MainActivity : Activity() {
     private fun megaHaCambiado(archivos: Boolean) {
         panel.rellenar(unidades, principal.carpeta)
         zonas.values.forEach { it.megaHaCambiado(archivos) }
-        if (!archivos) opciones?.alCambiarFuera()
+        if (archivos) return
+        opciones?.alCambiarFuera()
+        ProveedorDocumentos.haCambiado(this)
     }
 
     fun alCambiarCarpeta(zona: Zona) {
@@ -863,6 +891,8 @@ class MainActivity : Activity() {
         val nombre = principal.carpeta.nombre
         if (title == nombre) return
         title = nombre
+        // La tarea es de la otra aplicación.
+        if (encargo != null) return
         setTaskDescription(ActivityManager.TaskDescription.Builder().setLabel(nombre).build())
     }
 
@@ -870,6 +900,7 @@ class MainActivity : Activity() {
         // Mientras se monta la ventana, todavía no hay vista activa.
         if (distribucion.actual !in zonas) return
         barraComandos.actualizar()
+        barraEncargo?.actualizar(lista.seleccion.elementos, carpetaVisible)
         previa.pedir(realesDe(zona, lista.seleccion.elementos).ifEmpty { listOf(carpeta) })
     }
 
@@ -1053,7 +1084,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun abrirReciente(archivo: Elemento) = buscarReciente(archivo) { real, unidad -> apertura.abrir(real, unidad) }
+    private fun abrirReciente(archivo: Elemento) = buscarReciente(archivo) { real, unidad ->
+        if (encargo is Encargo.Elegir) entregar(listOf(real)) else apertura.abrir(real, unidad)
+    }
 
     /** Puede haberse movido o borrado desde otra aplicación. */
     private fun buscarReciente(archivo: Elemento, hacer: (Elemento, Unidad) -> Unit) {
@@ -1319,6 +1352,7 @@ class MainActivity : Activity() {
         when {
             zona.enRecientes && !archivo.esCarpeta -> abrirReciente(archivo)
             esPapelera(archivo) && archivo != UnidadPapelera.RAIZ -> avisar("Restáuralo para poder abrirlo")
+            !archivo.esCarpeta && encargo is Encargo.Elegir -> entregar(listOf(archivo))
             !archivo.esCarpeta -> Unidades.de(unidades, archivo.id)?.let { apertura.abrir(archivo, it) }
             else -> zona.ir(archivo)
         }
@@ -1618,6 +1652,69 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---- Lo que piden otras aplicaciones ----
+
+    private fun hacerBarraEncargo(encargo: Encargo): BarraEncargo {
+        val quien = callingPackage?.takeIf { it != packageName }?.let {
+            runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(it, 0)).toString() }.getOrNull()
+        }
+        return BarraEncargo(
+            this, piezas, encargo, quien,
+            verTodos = {
+                (encargo as? Encargo.Elegir)?.run { todos = !todos }
+                zonas.values.forEach(Zona::refrescar)
+            },
+            cancelar = {
+                guardando?.cancelar()
+                finish()
+            },
+            terminar = { if (encargo is Encargo.Guardar) guardar(encargo) else entregar(realesDe(zona, lista.seleccion.elementos)) },
+        ).also { it.ocupada = guardando != null }
+    }
+
+    /** Da los archivos a la otra aplicación, y esta ventana termina. Los de la nube hay que traerlos antes. */
+    private fun entregar(elegidos: List<Elemento>) {
+        val pedido = encargo as? Encargo.Elegir ?: return
+        if (elegidos.isEmpty() || elegidos.any { it.esCarpeta || esPapelera(it) }) return avisar("Elige archivos, no carpetas")
+        if (!elegidos.all(pedido::admite)) return avisar("La otra aplicación no pide este tipo de archivo. Puedes verlos con «Ver todos los archivos»")
+        fun traer(faltan: List<Elemento>, listos: List<File>) {
+            val siguiente = faltan.firstOrNull()
+            if (siguiente == null) {
+                carpetaVisible?.let { Opciones.ultimaAlElegir = Favorito(it.id, it.nombre) }
+                return VentanaEncargo.responder(this, listos)
+            }
+            val unidad = Unidades.de(unidades, siguiente.id) ?: return
+            apertura.conArchivo(siguiente, unidad) { traer(faltan.drop(1), listos + it) }
+        }
+        traer(elegidos, emptyList())
+    }
+
+    private fun guardar(encargo: Encargo.Guardar) {
+        val destino = carpetaVisible ?: return
+        val hacia = Unidades.de(unidades, destino.id) ?: return
+        val cerca = hacia as? UnidadLocal ?: Unidades.de(unidades, interna.id) as? UnidadLocal ?: return
+        val cuantos = Operaciones.contar(encargo.recibidos.size)
+        val tarea = Tarea("Guardando $cuantos en ${destino.nombre}", conDatos = true, nube = hacia as? UnidadNube)
+        guardando = tarea
+        barraEncargo?.ocupada = true
+        actualizarComandos()
+        val pedida = this
+        lanzar(tarea, { Recepcion(it).guardar(encargo.recibidos, destino, hacia, cerca) }) { resultado ->
+            pedida.guardando = null
+            pedida.barraEncargo?.ocupada = false
+            if (hacia is UnidadNube) Mega.actualizarEspacio()
+            anotar("Guardar $cuantos", resultado)
+            if (this === pedida && !resultado.cancelado && resultado.fallos.isEmpty()) {
+                Opciones.ultimaAlGuardar = Favorito(destino.id, destino.nombre)
+                Toast.makeText(applicationContext, "Guardado en «${destino.nombre}»", Toast.LENGTH_SHORT).show()
+                finish()
+            } else {
+                actualizarComandos()
+                contarResultado("Guardado", resultado, "Algunos archivos no se han podido guardar")
+            }
+        }
+    }
+
     // ---- Operaciones ----
 
     private fun lanzar(tarea: Tarea, trabajo: (Tarea) -> Resultado, alTerminar: MainActivity.(Resultado) -> Unit) {
@@ -1832,6 +1929,7 @@ class MainActivity : Activity() {
         private var traida: Int? = null
         private var pestanaPendiente = false
         private var cerrandoTodas = false
+        private var selectorAvisado = false
 
         // Varios hilos: una lectura lenta de la nube no debe parar las demás ventanas.
         val lector = Executors.newCachedThreadPool()
@@ -1860,6 +1958,7 @@ class MainActivity : Activity() {
 
         fun ponerFavoritos(nuevos: List<Favorito>) {
             Opciones.favoritos = nuevos
+            abiertas.firstOrNull()?.let(ProveedorDocumentos::haCambiado)
             abiertas.forEach {
                 it.panel.rellenar(it.unidades, it.principal.carpeta)
                 it.zonas.values.forEach(Zona::refrescarInicio)

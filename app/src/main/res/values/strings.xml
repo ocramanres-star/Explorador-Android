@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">PiExplorer</string>
     <string name="ventana_nueva">Ventana nueva</string>
+    <string name="guardar_en">Guardar en PiExplorer</string>
 </resources>
