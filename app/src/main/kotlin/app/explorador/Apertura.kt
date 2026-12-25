@@ -21,8 +21,9 @@ class Apertura(private val actividad: Activity, private val hilo: Executor, priv
 
     private fun lanzar(elemento: Elemento, archivo: File, modificable: Boolean, elegir: Boolean) {
         val tipos = TipoReal.paraAbrir(archivo)
-        // Sin saber qué es, Android no encontraría con qué abrirlo.
-        if (elegir && tipos.first() == TipoReal.DESCONOCIDO) return preguntarTipo(elemento, archivo, modificable, NO_SE_SABE)
+        // Sin saber qué es, Android puede dárselo a una aplicación que dice abrirlo todo y se cierra sin avisar:
+        // los servicios de Google lo hacen.
+        if (tipos.first() == TipoReal.DESCONOCIDO) return preguntarTipo(elemento, archivo, modificable, NO_SE_SABE)
         // Lo que lleva varias partes no lo instala Android, aunque lo parezca.
         if (Tipos.extension(archivo.name) in VARIAS_PARTES && !elegir) {
             return preguntarTipo(elemento, archivo, modificable, "Es una aplicación en varias partes. Android solo sabe instalar los .apk; para este archivo hace falta la aplicación de la tienda de donde salió.")
@@ -37,7 +38,7 @@ class Apertura(private val actividad: Activity, private val hilo: Executor, priv
                 false
             }
         }
-        if (!abierto) preguntarTipo(elemento, archivo, modificable, if (tipos.first() == TipoReal.DESCONOCIDO) NO_SE_SABE else NINGUNA)
+        if (!abierto) preguntarTipo(elemento, archivo, modificable, NINGUNA)
     }
 
     private fun empezar(elemento: Elemento, archivo: File, tipo: String, modificable: Boolean, elegir: Boolean) {
