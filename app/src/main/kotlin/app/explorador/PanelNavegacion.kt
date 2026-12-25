@@ -8,7 +8,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
-/** El panel de navegación: página de inicio, favoritos, unidades del dispositivo y almacenamiento externo. */
+/** El panel de navegación: página de inicio, historial, favoritos, unidades del dispositivo y almacenamiento externo. */
 @SuppressLint("ViewConstructor")
 class PanelNavegacion(
     contexto: Context,
@@ -37,6 +37,7 @@ class PanelNavegacion(
         Opciones.ajuste(Barra.PANEL).visibles.forEach { apartado ->
             when (apartado) {
                 Partes.INICIO -> poner(Entrada.inicio, actual)
+                Partes.RECIENTES -> poner(Entrada.recientes, actual)
                 Partes.FAVORITOS -> {
                     val titulo = titulo(Partes.FAVORITOS)
                     titulo.setOnDragListener { vista, evento ->

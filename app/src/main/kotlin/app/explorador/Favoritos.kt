@@ -33,16 +33,11 @@ object Favoritos {
     }
 
     /** Si una carpeta de la tablet cambia de sitio o de nombre desde la app, su favorito va detrás. */
-    fun seguir(lista: List<Favorito>, cambio: Cambio.Movido): List<Favorito> {
-        if (!cambio.ahora.id.startsWith("/")) return lista
-        val antes = File(cambio.carpeta.id, cambio.nombre).path
-        return lista.map { favorito ->
-            when {
-                favorito.id == antes ->
-                    Favorito(cambio.ahora.id, if (favorito.nombre == cambio.nombre) cambio.ahora.nombre else favorito.nombre)
-                favorito.id.startsWith("$antes/") -> favorito.copy(id = cambio.ahora.id + favorito.id.removePrefix(antes))
-                else -> favorito
-            }
-        }.distinctBy { it.id }
-    }
+    fun seguir(lista: List<Favorito>, cambio: Cambio.Movido) = lista.map { favorito ->
+        when (val nuevo = cambio.seguir(favorito.id)) {
+            null -> favorito
+            cambio.ahora.id -> Favorito(nuevo, if (favorito.nombre == cambio.nombre) cambio.ahora.nombre else favorito.nombre)
+            else -> favorito.copy(id = nuevo)
+        }
+    }.distinctBy { it.id }
 }

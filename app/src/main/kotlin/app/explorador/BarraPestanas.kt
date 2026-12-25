@@ -204,6 +204,7 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
             val dibujo = when {
                 pestana.carpeta == UnidadPapelera.RAIZ -> R.drawable.ic_papelera
                 pestana.carpeta == UnidadInicio.raiz -> R.drawable.ic_casa
+                pestana.carpeta == UnidadRecientes.raiz -> R.drawable.ic_recientes
                 pestana.carpeta.id.startsWith("/") -> R.drawable.ic_carpeta
                 else -> R.drawable.ic_nube
             }

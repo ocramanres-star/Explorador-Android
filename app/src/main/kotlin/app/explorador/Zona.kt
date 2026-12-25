@@ -50,6 +50,8 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
     val carpeta get() = pestana.carpeta
     val enPapelera get() = carpeta == UnidadPapelera.RAIZ
     val enInicio get() = carpeta == UnidadInicio.raiz
+    val enRecientes get() = carpeta == UnidadRecientes.raiz
+    val orden get() = if (enRecientes) pestana.ordenRecientes else pestana.orden
 
     private var libres: Long? = null
     private var lectura = 0
@@ -95,7 +97,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
         setPadding(dp(16), dp(48), dp(16), 0)
         visibility = View.GONE
     }
-    private val inicio = PaginaInicio(ventana, piezas.para(Barra.INICIO), ventana.entradas, MainActivity.lector) {
+    private val inicio = PaginaInicio(ventana, piezas.para(Barra.INICIO), ventana.entradas, ventana.gestosRecientes, MainActivity.lector) {
         ventana.abrirOpciones(PaginaInterfaz.TITULO, Barra.INICIO.titulo)
     }.apply { visibility = View.GONE }
     private val marcoLista = FrameLayout(ventana).apply {
@@ -364,6 +366,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
 
     /** Los archivos o la página de inicio. */
     private fun ponerContenido() {
+        lista.alQuitar = if (enRecientes) { archivo -> ventana.quitarRecientes(listOf(archivo)) } else null
         inicio.visibility = if (enInicio) View.VISIBLE else View.GONE
         vistaLista.visibility = if (enInicio) View.GONE else View.VISIBLE
         cabecera.visibility = if (pestana.vista == Vista.DETALLES && !enInicio) View.VISIBLE else View.GONE
@@ -381,7 +384,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
     }
 
     private fun rellenarCabecera() {
-        val orden = pestana.orden
+        val orden = orden
         cabecera.removeAllViews()
         fun columna(criterio: Criterio, titulo: String, parametros: LinearLayout.LayoutParams, alFinal: Boolean = false) {
             val celda = piezas.fila().apply {
@@ -400,19 +403,23 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
         cabecera.addView(View(ventana), dp(12), 1)
         columna(Criterio.NOMBRE, "Nombre", LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         if (lista.columnas != Columnas.SOLO_NOMBRE) {
-            val fecha = if (enPapelera) "Eliminado" else "Modificado"
+            val fecha = if (enPapelera) "Eliminado" else if (enRecientes) "Abierto" else "Modificado"
             columna(Criterio.FECHA, fecha, LinearLayout.LayoutParams(lista.ancho(ListaArchivos.ANCHO_FECHA), MATCH_PARENT))
             if (lista.columnas == Columnas.TODAS) {
                 columna(Criterio.TIPO, "Tipo", LinearLayout.LayoutParams(lista.ancho(ListaArchivos.ANCHO_TIPO), MATCH_PARENT))
             }
             columna(Criterio.TAMANO, "Tamaño", LinearLayout.LayoutParams(lista.ancho(ListaArchivos.ANCHO_TAMANO), MATCH_PARENT), alFinal = true)
         }
-        cabecera.addView(View(ventana), dp(12), 1)
+        cabecera.addView(View(ventana), dp(if (enRecientes) 12 + ListaArchivos.ANCHO_ASPA else 12), 1)
     }
 
     fun ordenarPor(nuevo: Orden) {
-        pestana.orden = nuevo
-        Opciones.orden = nuevo
+        if (enRecientes) {
+            pestana.ordenRecientes = nuevo
+        } else {
+            pestana.orden = nuevo
+            Opciones.orden = nuevo
+        }
         rellenarCabecera()
         refrescar()
     }
@@ -441,7 +448,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
             lista.mostrar(emptyList())
             return
         }
-        val comoOrdenar = leida.orden
+        val comoOrdenar = orden
         val conOcultos = Opciones.ocultos
         MainActivity.lector.execute {
             val resultado = runCatching { leer(unidad, pedida, comoOrdenar, conOcultos) }
@@ -451,7 +458,7 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
                     leida.carpeta = it.carpeta
                     mostrarRuta(it.ruta)
                     libres = it.libres
-                    vacia.text = if (enPapelera) "La papelera está vacía" else "Esta carpeta está vacía"
+                    vacia.text = if (enPapelera) "La papelera está vacía" else if (enRecientes) PanelRecientes.SIN_NADA else "Esta carpeta está vacía"
                     vacia.visibility = if (it.hijos.isEmpty() && aviso.visibility != View.VISIBLE) View.VISIBLE else View.GONE
                     lista.mostrar(it.hijos)
                     if (porRecuperar) recuperar(leida)
@@ -574,6 +581,8 @@ class Zona(private val ventana: MainActivity, val grupo: Grupo, piezasNormales: 
     fun refrescarInicio() {
         if (enInicio) inicio.mostrar(ventana.unidades)
     }
+
+    fun recientesHanCambiado() = if (enRecientes) refrescar() else refrescarInicio()
 
     fun dejarDeVigilar() = vigilante.vigilar(null)
 

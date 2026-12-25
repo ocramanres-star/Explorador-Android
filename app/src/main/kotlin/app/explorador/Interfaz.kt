@@ -38,7 +38,8 @@ enum class Barra(
         "Barra de herramientas", Lado.ARRIBA, 36..88, 46, 44..320, 56, 56, 22,
         Grupito(
             "Elementos", "Nueva carpeta", "Cortar", "Copiar", "Pegar", "Cambiar nombre", "Eliminar", "Restaurar",
-            "Vaciar papelera", "Deshacer", "Rehacer", "Ver", "Ordenar", "Vista doble", "Ventana nueva", "Cerrar todas las ventanas",
+            "Vaciar papelera", "Quitar del historial", "Limpiar historial", "Deshacer", "Rehacer", "Ver", "Ordenar", "Vista previa",
+            "Historial de recientes", "Vista doble", "Ventana nueva", "Cerrar todas las ventanas",
         ),
     ),
     ESTADO(
@@ -47,13 +48,21 @@ enum class Barra(
     ),
     PANEL(
         "Panel de navegación", Lado.IZQUIERDA, 0..0, 0, 140..400, 220, 220, 20,
-        Grupito("Apartados", Partes.INICIO, Partes.FAVORITOS, Partes.DISPOSITIVO, Partes.EXTERNO),
+        Grupito("Apartados", Partes.INICIO, Partes.RECIENTES, Partes.FAVORITOS, Partes.DISPOSITIVO, Partes.EXTERNO),
     ),
+    PREVIA(
+        "Panel de vista previa", Lado.DERECHA, 120..600, 240, 180..700, 300, 300, null,
+        Grupito("Elementos", Partes.MUESTRA, Partes.NOMBRE_ARCHIVO, Partes.DATOS, Partes.ABRIR),
+    ),
+    RECIENTES("Historial de recientes", Lado.DERECHA, 120..600, 200, 180..500, 280, 280, 28),
     LISTA("Lista de archivos", 28),
-    INICIO("Página de inicio", 28, Grupito("Elementos", Partes.FAVORITOS, Partes.DISPOSITIVO, Partes.EXTERNO));
+    INICIO("Página de inicio", 28, Grupito("Elementos", Partes.FAVORITOS, Partes.DISPOSITIVO, Partes.EXTERNO, Partes.RECIENTES));
 
     /** Lo que ocupa el centro de la ventana: no tiene grosor ni se cambia de sitio. */
     constructor(titulo: String, iconos: Int, vararg grupos: Grupito) : this(titulo, Lado.ARRIBA, 0..0, 0, 0..0, 0, 0, iconos, *grupos)
+
+    /** Los paneles que se abren cuando hacen falta empiezan ocultos. */
+    val visibilidad get() = if (this == PREVIA || this == RECIENTES) Visibilidad.OCULTA else Visibilidad.FIJA
 
     /** Dónde se puede poner. El panel es una lista larga: solo cabe a los lados. */
     val lados get() = when (this) {
@@ -80,9 +89,15 @@ object Partes {
     const val QUITAR = "Quitar selección"
     const val LIBRE = "Espacio libre"
     const val INICIO = "Inicio"
+    const val RECIENTES = "Recientes"
     const val FAVORITOS = "Favoritos"
     const val DISPOSITIVO = "Este dispositivo"
     const val EXTERNO = "Almacenamiento externo"
+
+    const val MUESTRA = "Vista previa"
+    const val NOMBRE_ARCHIVO = "Nombre del archivo"
+    const val DATOS = "Datos"
+    const val ABRIR = "Botón de abrir"
 
     /** Sin ellos la barra no serviría para nada. */
     val FIJAS = setOf(PESTANAS, NOMBRE, DIRECCION)
@@ -103,7 +118,7 @@ data class Ajuste(
     val alto: Int? = null,
     val ancho: Int? = null,
     val iconos: Int = barra.iconos ?: 0,
-    val visibilidad: Visibilidad = Visibilidad.FIJA,
+    val visibilidad: Visibilidad = barra.visibilidad,
     /** Orden de los elementos de todos los grupos. */
     val orden: List<String> = barra.grupos.flatMap { it.partes.toList() },
     /** Elementos quitados; conservan su puesto en [orden]. */

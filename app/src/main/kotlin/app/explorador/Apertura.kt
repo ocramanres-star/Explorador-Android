@@ -11,12 +11,12 @@ import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Abre un archivo con la aplicación habitual del dispositivo. */
-class Apertura(private val actividad: Activity, private val hilo: Executor) {
+class Apertura(private val actividad: Activity, private val hilo: Executor, private val alAbrir: (Elemento) -> Unit) {
     fun abrir(elemento: Elemento, unidad: Unidad) {
-        if (unidad is UnidadNube) descargarYAbrir(elemento, unidad) else lanzar(File(elemento.id), modificable = true)
+        if (unidad is UnidadNube) descargarYAbrir(elemento, unidad) else lanzar(elemento, File(elemento.id), modificable = true)
     }
 
-    private fun lanzar(archivo: File, modificable: Boolean) {
+    private fun lanzar(elemento: Elemento, archivo: File, modificable: Boolean) {
         val permisos = Intent.FLAG_GRANT_READ_URI_PERMISSION or
             if (modificable) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0
         val ver = Intent(Intent.ACTION_VIEW)
@@ -25,6 +25,7 @@ class Apertura(private val actividad: Activity, private val hilo: Executor) {
             .addFlags(permisos or Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             actividad.startActivity(ver)
+            alAbrir(elemento)
         } catch (_: ActivityNotFoundException) {
             avisar("No hay ninguna aplicación para abrir este archivo")
         } catch (_: SecurityException) {
@@ -36,7 +37,7 @@ class Apertura(private val actividad: Activity, private val hilo: Executor) {
     private fun descargarYAbrir(elemento: Elemento, nube: UnidadNube) {
         val carpeta = File(raiz(), "${elemento.id.hashCode().toUInt()}-${elemento.modificado}")
         val copia = File(carpeta, elemento.nombre.replace('/', '_'))
-        if (copia.isFile && copia.length() == elemento.tamano) return lanzar(copia, modificable = false)
+        if (copia.isFile && copia.length() == elemento.tamano) return lanzar(elemento, copia, modificable = false)
 
         val parar = AtomicBoolean()
         val dialogo = AlertDialog.Builder(actividad)
@@ -64,7 +65,7 @@ class Apertura(private val actividad: Activity, private val hilo: Executor) {
                 if (actividad.isDestroyed) return@runOnUiThread
                 val cancelada = parar.get()
                 dialogo.dismiss()
-                resultado.onSuccess { if (!cancelada) lanzar(copia, modificable = false) }
+                resultado.onSuccess { if (!cancelada) lanzar(elemento, copia, modificable = false) }
                     .onFailure { if (!cancelada) avisar("No se ha podido abrir: ${it.message}") }
             }
         }

@@ -25,6 +25,8 @@ enum class AccionMenu(val titulo: String) {
     VENTANA_NUEVA("Ventana nueva"),
     VISTA_DOBLE("Vista doble"),
     PANEL("Panel de navegación"),
+    VISTA_PREVIA("Vista previa"),
+    RECIENTES("Historial de recientes"),
     CERRAR_VENTANAS("Cerrar todas las ventanas"),
     OPCIONES("Opciones"),
     ACTUALIZAR("Actualizar"),
@@ -39,7 +41,7 @@ enum class TipoMenu(val titulo: String, val normales: List<AccionMenu>, val otra
             AccionMenu.CORTAR, AccionMenu.COPIAR, AccionMenu.COMPARTIR, AccionMenu.PEGAR, AccionMenu.FAVORITO,
             AccionMenu.RENOMBRAR, AccionMenu.ELIMINAR, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.PROPIEDADES,
         ),
-        listOf(AccionMenu.COPIAR_RUTA, AccionMenu.BORRAR, AccionMenu.REHACER, AccionMenu.CARPETA_NUEVA, AccionMenu.ACTUALIZAR, AccionMenu.OPCIONES),
+        listOf(AccionMenu.COPIAR_RUTA, AccionMenu.BORRAR, AccionMenu.REHACER, AccionMenu.CARPETA_NUEVA, AccionMenu.ACTUALIZAR, AccionMenu.VISTA_PREVIA, AccionMenu.OPCIONES),
     ),
     HUECO(
         "En un hueco de la carpeta",
@@ -49,6 +51,7 @@ enum class TipoMenu(val titulo: String, val normales: List<AccionMenu>, val otra
         listOf(
             AccionMenu.VER, AccionMenu.ORDENAR, AccionMenu.FAVORITO, AccionMenu.COPIAR_RUTA, AccionMenu.REHACER,
             AccionMenu.PESTANA_NUEVA, AccionMenu.VENTANA_NUEVA, AccionMenu.VISTA_DOBLE, AccionMenu.PANEL,
+            AccionMenu.VISTA_PREVIA, AccionMenu.RECIENTES,
             AccionMenu.CERRAR_VENTANAS, AccionMenu.PROPIEDADES,
         ),
     );

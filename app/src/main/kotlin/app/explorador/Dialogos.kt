@@ -2,6 +2,7 @@ package app.explorador
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -47,13 +48,21 @@ class Dialogos(private val actividad: Activity, private val piezas: Piezas) {
         fun escrito() = campo.text.toString().trim()
         fun fallo() = problemaDelNombre(escrito()) ?: "Ya hay un elemento con ese nombre".takeIf { ocupado(escrito()) }
         fun aceptar() {
-            if (fallo() != null) return
+            if (!dialogo.isShowing || fallo() != null) return
             dialogo.dismiss()
             alAceptar(escrito())
         }
         campo.setOnEditorActionListener { _, _, evento ->
             if (evento == null || evento.action == KeyEvent.ACTION_DOWN) aceptar()
             true
+        }
+        // El teclado en pantalla puede quedarse con la pulsación de Intro y dejar pasar solo el final. Ese final no
+        // cuenta si es de una pulsación anterior al diálogo, como la que lo ha abierto desde un menú.
+        val abierto = SystemClock.uptimeMillis()
+        campo.setOnKeyListener { _, codigo, evento ->
+            val esIntro = codigo == KeyEvent.KEYCODE_ENTER || codigo == KeyEvent.KEYCODE_NUMPAD_ENTER
+            if (esIntro && evento.downTime >= abierto) aceptar()
+            esIntro
         }
         campo.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(texto: CharSequence?, inicio: Int, antes: Int, despues: Int) = Unit

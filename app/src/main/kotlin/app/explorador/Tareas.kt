@@ -50,7 +50,14 @@ sealed interface Cambio {
     class Eliminado(val borrado: Borrado) : Cambio
 
     /** [ahora] estaba antes en [carpeta] y se llamaba [nombre]. */
-    class Movido(val ahora: Elemento, val carpeta: Elemento, val nombre: String) : Cambio
+    class Movido(val ahora: Elemento, val carpeta: Elemento, val nombre: String) : Cambio {
+        /** Dónde está ahora lo que tenía ese identificador, o null si no le afecta. En la nube los identificadores no cambian. */
+        fun seguir(id: String): String? {
+            if (!ahora.id.startsWith("/") || !carpeta.id.startsWith("/")) return null
+            val antes = "${carpeta.id.trimEnd('/')}/$nombre"
+            return if (id == antes || id.startsWith("$antes/")) ahora.id + id.removePrefix(antes) else null
+        }
+    }
 }
 
 class Resultado(

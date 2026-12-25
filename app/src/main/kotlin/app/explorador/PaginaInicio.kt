@@ -17,6 +17,7 @@ class PaginaInicio(
     contexto: Context,
     private val piezas: Piezas,
     private val oyente: Entrada.Oyente,
+    private val oyenteRecientes: PanelRecientes.Oyente,
     /** Para lo que puede tardar. */
     private val hilo: Executor,
     private val alPersonalizar: () -> Unit,
@@ -55,10 +56,36 @@ class PaginaInicio(
                     tarjetas(Entrada.externo(), "Todavía no has añadido ninguno.")
                     columna.addView(piezas.boton("Añadir…", R.drawable.ic_mas) { oyente.anadirAlmacenamiento() }, WRAP_CONTENT, WRAP_CONTENT)
                 }
+                Partes.RECIENTES -> ponerRecientes()
             }
         }
         val personalizar = piezas.boton("Personalizar esta página") { alPersonalizar() }
         columna.addView(personalizar, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = piezas.dp(16) })
+    }
+
+    /** Hay que mirar cuáles siguen en su sitio: se rellena en cuanto se sabe. */
+    private fun ponerRecientes() {
+        titulo(Partes.RECIENTES)
+        val sitio = piezas.columna()
+        columna.addView(sitio, MATCH_PARENT, WRAP_CONTENT)
+        val letra = piezas.para(Barra.RECIENTES)
+        hilo.execute {
+            val todos = Recientes.disponibles()
+            post {
+                todos.take(Opciones.recientesEnInicio).forEach {
+                    sitio.addView(PanelRecientes.fila(context, letra, Recientes.elemento(it), oyenteRecientes), MATCH_PARENT, WRAP_CONTENT)
+                }
+                if (todos.isEmpty()) sitio.addView(nada(PanelRecientes.SIN_NADA))
+                if (todos.size > Opciones.recientesEnInicio) {
+                    sitio.addView(piezas.boton("Ver todo el historial") { oyente.abrir(Entrada.recientes) }, WRAP_CONTENT, WRAP_CONTENT)
+                }
+            }
+        }
+    }
+
+    private fun nada(texto: String) = piezas.texto(texto, tema.tamanoSecundario, tema.textoSecundario).apply {
+        maxLines = 4
+        setPadding(piezas.dp(4), 0, 0, piezas.dp(6))
     }
 
     private fun titulo(contenido: String) = columna.addView(
@@ -66,12 +93,7 @@ class PaginaInicio(
     )
 
     private fun tarjetas(entradas: List<Entrada>, siNoHay: String) {
-        if (entradas.isEmpty()) {
-            columna.addView(piezas.texto(siNoHay, tema.tamanoSecundario, tema.textoSecundario).apply {
-                maxLines = 4
-                setPadding(piezas.dp(4), 0, 0, piezas.dp(6))
-            })
-        }
+        if (entradas.isEmpty()) columna.addView(nada(siNoHay))
         entradas.chunked(porFila).forEach { linea ->
             val fila = LinearLayout(context)
             for (i in 0 until porFila) {

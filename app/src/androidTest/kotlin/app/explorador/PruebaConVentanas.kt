@@ -45,6 +45,10 @@ abstract class PruebaConVentanas {
             Opciones.todasLasPestanas = true
             Opciones.almacen = null
             Opciones.favoritos = Favoritos.normales
+            Opciones.maximoRecientes = Recientes.MAXIMO
+            Opciones.recientesEnInicio = 6
+            Recientes.iniciar(contexto)
+            Recientes.poner(emptyList())
             TipoMenu.entries.forEach { Opciones.ponerMenu(it, it.normales) }
             Barra.entries.forEach { Opciones.ajustar(Ajuste(it)) }
             Opciones.ponerEnPila(estrecha = false, valor = false)

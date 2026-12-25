@@ -8,7 +8,7 @@ class InterfazTest {
     @Test fun loGuardadoVuelveIgual() {
         for (barra in Barra.entries) for (lado in barra.lados) {
             val ajuste = Ajuste(barra, lado, visibilidad = Visibilidad.AL_PASAR).conGrosor(Ajuste(barra, lado).grosores.last)
-                .mover(barra.grupos[0].partes.last(), 0)
+                .let { ajuste -> barra.grupos.firstOrNull()?.let { ajuste.mover(it.partes.last(), 0) } ?: ajuste }
             assertEquals(ajuste, Ajuste.leer(barra, ajuste.escribir()))
         }
         assertEquals(Ajuste(Barra.COMANDOS), Ajuste.leer(Barra.COMANDOS, Ajuste(Barra.COMANDOS).escribir()))
@@ -47,7 +47,7 @@ class InterfazTest {
         val leido = Ajuste.leer(Barra.PANEL, antes)
         assertEquals(Ajuste(Barra.PANEL, Lado.DERECHA).conGrosor(300).lado, leido.lado)
         assertEquals(300, leido.grosor())
-        assertEquals(listOf(Partes.INICIO, Partes.DISPOSITIVO, Partes.FAVORITOS, Partes.EXTERNO), leido.visibles)
+        assertEquals(listOf(Partes.INICIO, Partes.RECIENTES, Partes.DISPOSITIVO, Partes.FAVORITOS, Partes.EXTERNO), leido.visibles)
         assertEquals(Ajuste.LETRA, leido.letra)
     }
 

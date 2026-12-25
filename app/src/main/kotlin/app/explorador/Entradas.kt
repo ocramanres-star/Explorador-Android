@@ -36,6 +36,8 @@ class Entrada(
     companion object {
         val inicio = Entrada(Partes.INICIO, R.drawable.ic_casa, UnidadInicio.raiz, admiteArrastre = false)
 
+        val recientes = Entrada(Partes.RECIENTES, R.drawable.ic_recientes, UnidadRecientes.raiz, admiteArrastre = false)
+
         fun favoritos() = Opciones.favoritos.map { Entrada(it.nombre, Favoritos.icono(it), it.destino, it) }
 
         fun dispositivo(unidades: List<Unidad>) = unidades.filterIsInstance<UnidadLocal>().map {

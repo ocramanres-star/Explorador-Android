@@ -19,6 +19,9 @@ class Pestana(
     var elegidos: Set<String> = emptySet()
     var primera = 0
 
+    /** El historial tiene su propio orden: lo último abierto, primero. */
+    var ordenRecientes = Orden(Criterio.FECHA, descendente = true)
+
     /** Otra en la misma carpeta, como si se acabara de abrir. */
     fun duplicar(en: Elemento = carpeta) = Pestana(en, vista = vista, orden = orden)
 }

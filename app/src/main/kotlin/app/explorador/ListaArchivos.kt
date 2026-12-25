@@ -43,6 +43,10 @@ class ListaArchivos(
     var extensiones = true
         set(valor) = cambiar(field != valor) { field = valor }
 
+    /** Si no es nulo, cada elemento lleva una X que lo quita de la lista. */
+    var alQuitar: ((Elemento) -> Unit)? = null
+        set(valor) = cambiar((field == null) != (valor == null)) { field = valor }
+
     private var ultimoClic: Elemento? = null
     private var horaUltimoClic = 0L
 
@@ -76,8 +80,11 @@ class ListaArchivos(
     override fun getItem(posicion: Int) = archivos[posicion]
     override fun getItemId(posicion: Int) = posicion.toLong()
 
+    /** Las casillas con otra forma no se pueden reaprovechar. */
+    private val formato get() = Triple(vista, columnas, alQuitar != null)
+
     override fun getView(posicion: Int, reciclada: View?, padre: ViewGroup): View {
-        val casilla = (reciclada as? Casilla)?.takeIf { it.formato == vista to columnas } ?: Casilla(vista to columnas)
+        val casilla = (reciclada as? Casilla)?.takeIf { it.formato == formato } ?: Casilla(formato)
         casilla.enlazar(archivos[posicion])
         return casilla
     }
@@ -124,7 +131,7 @@ class ListaArchivos(
     }
 
     @SuppressLint("ViewConstructor")
-    private inner class Casilla(val formato: Pair<Vista, Columnas>) : LinearLayout(contexto) {
+    private inner class Casilla(val formato: Triple<Vista, Columnas, Boolean>) : LinearLayout(contexto) {
         lateinit var archivo: Elemento
         private val icono = ImageView(contexto)
         private val nombre = piezas.texto()
@@ -194,6 +201,7 @@ class ListaArchivos(
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(piezas.dp(4), piezas.dp(8), piezas.dp(4), piezas.dp(4))
+            if (formato.third) addView(aspa(), LayoutParams(piezas.dp(36), piezas.dp(36)).apply { gravity = Gravity.END })
             addView(icono, ladoIcono, ladoIcono)
             nombre.maxLines = 2
             nombre.setLines(2)
@@ -215,12 +223,18 @@ class ListaArchivos(
                 if (compacta) addView(segunda)
             }
             addView(textos, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = piezas.dp(12) })
-            if (formato.first == Vista.LISTA || compacta) return
+            if (formato.first == Vista.LISTA || compacta) {
+                if (formato.third) addView(aspa(), piezas.dp(ANCHO_ASPA), piezas.dp(ANCHO_ASPA))
+                return
+            }
             addView(fecha, ancho(ANCHO_FECHA), LayoutParams.WRAP_CONTENT)
             if (formato.second == Columnas.TODAS) addView(tipo, ancho(ANCHO_TIPO), LayoutParams.WRAP_CONTENT)
             tamano.gravity = Gravity.END
             addView(tamano, ancho(ANCHO_TAMANO), LayoutParams.WRAP_CONTENT)
+            if (formato.third) addView(aspa(), piezas.dp(ANCHO_ASPA), piezas.dp(ANCHO_ASPA))
         }
+
+        private fun aspa() = piezas.botonIcono(R.drawable.ic_cerrar, "Quitar del historial") { alQuitar?.invoke(archivo) }
 
         fun enlazar(nuevo: Elemento) {
             archivo = nuevo
@@ -312,5 +326,6 @@ class ListaArchivos(
         const val ANCHO_FECHA = 136
         const val ANCHO_TIPO = 150
         const val ANCHO_TAMANO = 84
+        const val ANCHO_ASPA = 40
     }
 }

@@ -10,7 +10,7 @@ arrastre entre ellas, entre ventanas y hacia otras aplicaciones. Se usa con rat�
 
 Cada barra se puede configurar: posición, grosor, tamaño y orden de sus elementos, y cuándo se ve.
 También la letra de cada elemento, el menú contextual, los favoritos, lo que se abre al empezar (con una página de
-inicio propia) y los controles: atajos de teclado y gestos del ratón, de los dedos y del lápiz.
+inicio propia), el panel de vista previa, el historial de archivos abiertos y los controles: atajos de teclado y gestos del ratón, de los dedos y del lápiz.
 
 Además permite añadir una cuenta de **MEGA** como almacenamiento externo y usarla como una unidad más: navegar, y copiar o mover
 archivos arrastrándolos en los dos sentidos.
@@ -39,6 +39,7 @@ para publicar la aplicación.
   `PaginasOpciones.kt` y `PaginasControles.kt`: los apartados.
 - `MenuPropio.kt`: qué puede llevar el menú contextual. `Favoritos.kt`: las carpetas favoritas.
 - `Inicio.kt` y `PaginaInicio.kt`: la página de inicio. `Entradas.kt`: lo que comparte con el panel de navegación.
+- `Previa.kt` y `PanelPrevia.kt`: la vista previa. `Recientes.kt` y `PanelRecientes.kt`: el historial.
 - `Controles.kt`: qué hace cada gesto y cada combinación de teclas.
 - `Compartir.kt`: entrega de archivos a otras aplicaciones.
 - `MainActivity.kt`: una ventana. `ListaArchivos.kt` y `Cuadricula.kt`: las vistas y sus gestos.

@@ -108,6 +108,16 @@ object Opciones {
         get() = datos.getString("almacen", null)
         set(valor) = datos.edit().putString("almacen", valor).apply()
 
+    /** Cuántos archivos guarda el historial; con 0, ninguno. */
+    var maximoRecientes: Int
+        get() = datos.getInt("maximoRecientes", Recientes.MAXIMO)
+        set(valor) = datos.edit().putInt("maximoRecientes", valor).apply()
+
+    /** Cuántos se ven en la página de inicio. */
+    var recientesEnInicio: Int
+        get() = datos.getInt("recientesEnInicio", 6)
+        set(valor) = datos.edit().putInt("recientesEnInicio", valor).apply()
+
     private var favoritosLeidos: List<Favorito>? = null
 
     var favoritos: List<Favorito>

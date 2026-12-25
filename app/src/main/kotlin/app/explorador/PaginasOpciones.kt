@@ -56,6 +56,7 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
         medida("Tamaño de la letra", Ajuste.LETRAS, ajuste.letra, alSoltar = true) { cambiar(ajuste.copy(letra = it)) }
         titulo("Fuente")
         elegir(Fuente.entries, ajuste.fuente, 2, { it.titulo }, { tema.copy(fuente = it.familia).tipografia }) { cambiar(ajuste.copy(fuente = it)) }
+        if (barra == Barra.RECIENTES) historial()
         barra.grupos.forEach { grupo ->
             titulo(if (barra.grupos.size == 1) "Elementos y su orden" else grupo.titulo)
             val (quitadas, puestas) = ajuste.partes(grupo).partition { it in ajuste.quitadas }
@@ -67,11 +68,31 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
         }
     }
 
+    private fun historial() {
+        titulo("Cuántos archivos se guardan")
+        elegir(listOf(0, 100, 250, 500, 1000, 2000), Opciones.maximoRecientes, 3, { if (it == 0) "Ninguno" else "$it" }) {
+            Opciones.maximoRecientes = it
+            MainActivity.ponerRecientes(Recientes.lista.take(it))
+        }
+        titulo("Cuántos se ven en la página de inicio")
+        elegir(listOf(3, 6, 12, 24), Opciones.recientesEnInicio, 4, { "$it" }) {
+            Opciones.recientesEnInicio = it
+            MainActivity.ponerRecientes(Recientes.lista)
+        }
+        explicacion("Solo se guardan los archivos que abres desde PiExplorer. Quitar uno del historial no borra el archivo.")
+        boton("Limpiar historial") { ventana.limpiarRecientes() }
+        explicacion("Que salga en el panel de navegación o en la página de inicio se elige en el apartado de cada uno.")
+    }
+
     private fun comoVolver() = when (barra) {
+        Barra.PREVIA -> "Se muestra y se oculta con el botón «Vista previa» de la barra de herramientas o con ${atajo(AccionTecla.VISTA_PREVIA)}."
+        Barra.RECIENTES -> "Este panel se muestra y se oculta con el botón «Historial de recientes» de la barra de herramientas o con ${atajo(AccionTecla.RECIENTES)}."
         Barra.PANEL -> "Se abre con el botón ☰ de la barra de direcciones. Las opciones están también en el menú de un hueco de la carpeta: botón derecho o dos dedos."
         else -> "Para volver a verla, cambia aquí esta opción."
     }
 }
+
+private fun atajo(accion: AccionTecla) = Opciones.atajos.de(accion).firstOrNull()?.nombre ?: "un atajo de teclado"
 
 class PaginaFavoritos(panel: PanelOpciones) : Pagina(panel, Partes.FAVORITOS) {
     override val atenta get() = true
