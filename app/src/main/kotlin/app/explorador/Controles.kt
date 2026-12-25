@@ -48,7 +48,7 @@ data class Gestos(
             AccionGesto.PROPIEDADES, AccionGesto.RENOMBRAR, AccionGesto.ELIMINAR, AccionGesto.NADA,
         )
         val AL_TOCAR = listOf(AccionGesto.SELECCIONAR, AccionGesto.ABRIR)
-        val AL_DOBLE = SOBRE_UNO - AccionGesto.SELECCIONAR
+        val AL_DOBLE = SOBRE_UNO
         val AL_MANTENER = listOf(AccionGesto.ARRASTRAR, AccionGesto.SELECCIONAR, AccionGesto.MENU, AccionGesto.NADA)
         val AL_SECUNDARIO = SOBRE_UNO
         val AL_ARRASTRAR = listOf(AccionGesto.RECUADRO, AccionGesto.ARRASTRAR)

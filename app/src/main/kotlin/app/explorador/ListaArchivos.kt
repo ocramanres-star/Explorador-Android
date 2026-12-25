@@ -96,7 +96,9 @@ class ListaArchivos(
     /** Un clic o un toque, o el segundo si llega enseguida al mismo elemento. */
     private fun pulsar(casilla: Casilla, gestos: Gestos, hora: Long) {
         val archivo = casilla.archivo
-        val doble = gestos.doble != AccionGesto.NADA && ultimoClic == archivo && hora - horaUltimoClic < gestos.tiempoDoble
+        // Si los dos seleccionan, cada toque va por su cuenta.
+        val hayDoble = gestos.doble != AccionGesto.NADA && !(gestos.doble == AccionGesto.SELECCIONAR && gestos.toque == AccionGesto.SELECCIONAR)
+        val doble = hayDoble && ultimoClic == archivo && hora - horaUltimoClic < gestos.tiempoDoble
         ultimoClic = if (doble) null else archivo
         horaUltimoClic = hora
         espera.removeCallbacksAndMessages(null)
@@ -106,17 +108,20 @@ class ListaArchivos(
             // El primer toque ya lo ha abierto.
             doble && abre && gestos.doble == AccionGesto.ABRIR -> Unit
             doble -> casilla.hacer(gestos.doble)
-            abre && gestos.esperaAlSegundo -> {
-                seleccion.solo(archivo)
-                avisarSeleccion()
-                espera.postAtTime({ if (archivo in archivos) alAbrir(archivo) }, hora + gestos.tiempoDoble)
-            }
+            // Mientras tanto no se toca la selección: el segundo puede querer añadirlo a ella.
+            abre && gestos.esperaAlSegundo -> espera.postAtTime({ if (archivo in archivos) abrir(archivo) }, hora + gestos.tiempoDoble)
             abre -> casilla.hacer(AccionGesto.ABRIR)
             else -> {
                 if (gestos.comoRaton) seleccion.clic(archivo, archivos, Teclas.ctrl, Teclas.mayus) else seleccion.toque(archivo)
                 avisarSeleccion()
             }
         }
+    }
+
+    private fun abrir(archivo: Elemento) {
+        seleccion.solo(archivo)
+        avisarSeleccion()
+        alAbrir(archivo)
     }
 
     // ---- Recuadro ----
@@ -200,13 +205,7 @@ class ListaArchivos(
         }
 
         fun hacer(accion: AccionGesto) {
-            if (accion == AccionGesto.ABRIR) {
-                seleccion.solo(archivo)
-                avisarSeleccion()
-                alAbrir(archivo)
-            } else {
-                alPedir(accion, this, x0, y0)
-            }
+            if (accion == AccionGesto.ABRIR) abrir(archivo) else alPedir(accion, this, x0, y0)
         }
 
         private fun ponerIcono() {

@@ -141,6 +141,18 @@ class ControlesEnPantallaTest : PruebaConVentanas() {
             esperar("de vuelta") { v.hasWindowFocus() }
             SystemClock.sleep(700)
         }
+        // También puede seleccionar, y los siguientes se suman.
+        enPrincipal { Opciones.ponerGestos(Puntero.RATON, Opciones.gestos(Puntero.RATON).copy(doble = AccionGesto.SELECCIONAR)) }
+        enPrincipal { (lista(v).adapter as ListaArchivos).run { seleccion.vaciar(); avisarSeleccion() } }
+        for (nombre in listOf("a.txt", "b.txt")) {
+            val archivo = centro(casilla(v, nombre))
+            repeat(2) {
+                clic(archivo, MotionEvent.BUTTON_PRIMARY)
+                SystemClock.sleep(100)
+            }
+            SystemClock.sleep(900)
+        }
+        esperar("los dos elegidos") { marcados(v) == setOf("a.txt", "b.txt") }
         // Uno solo sí abre.
         toques.first()()
         esperar("la carpeta") { enPrincipal { v.title.toString() } == "carpeta" }
