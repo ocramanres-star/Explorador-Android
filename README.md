@@ -88,6 +88,8 @@ para publicar la aplicación.
 - `nube/`: los servicios web de archivos. `Servicio.kt` dice qué debe saber hacer cada uno, `Drive.kt` es Google Drive,
   `UnidadServicio.kt` los convierte en unidades y `LlaveGoogle.kt` pide el permiso. Google reconoce la app por su nombre de
   paquete y su firma, que hay que registrar en su consola; no hay ninguna clave en el código.
+- `nube/Copias.kt`: los archivos de una nube que se mantienen en el dispositivo y cómo se ponen al día en los dos sentidos.
+  `UnidadConCopias.kt` los enseña y los abre sin conexión, y `SinConexion.kt` decide cuándo mirar, descargar y subir
 - `red/`: los servidores de la red local (`Redes.kt`, `UnidadRed.kt`), cómo se encuentran (`Buscador.kt`) y el diálogo
   para añadirlos. La contraseña se guarda cifrada.
 - `Pruebas.kt`: informe de resultados en la tablet.
