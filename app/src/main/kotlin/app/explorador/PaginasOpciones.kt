@@ -143,6 +143,16 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
         }
         explicacion("Solo se guardan los archivos que abres desde PiExplorer. Lo que se ve en el visor se elige en «${PaginaVisor.TITULO}». Quitar uno del historial no borra el archivo.")
         boton("Limpiar historial") { ventana.limpiarRecientes() }
+        titulo("Lo que se busca")
+        elegir(listOf(true, false), Opciones.guardarBusquedas, 2, { if (it) "Guardarlo" else "No guardarlo" }) {
+            Opciones.guardarBusquedas = it
+            if (!it) Opciones.busquedas = emptyList()
+        }
+        explicacion("Sale debajo de donde se escribe al buscar. Ahí se puede quitar cada búsqueda o borrarlas todas.")
+        boton("Borrar el historial de búsquedas") {
+            Opciones.busquedas = emptyList()
+            Aviso.mostrar(ventana, "Historial de búsquedas borrado")
+        }
         explicacion("Que salga en el panel de navegación o en la página de inicio se elige en el apartado de cada uno.")
     }
 

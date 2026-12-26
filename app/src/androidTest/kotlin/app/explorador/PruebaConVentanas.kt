@@ -51,6 +51,8 @@ abstract class PruebaConVentanas {
             Opciones.maximoRecientes = Recientes.MAXIMO
             Opciones.recientesEnInicio = 6
             Opciones.recientesOcultos = false
+            Opciones.busquedas = emptyList()
+            Opciones.guardarBusquedas = true
             Opciones.unidadesInicio = listOf(Favorito(MainActivity.interna.id, "Interno"))
             Opciones.altoUnidades = 420
             Recientes.iniciar(contexto)
@@ -229,7 +231,10 @@ abstract class PruebaConVentanas {
         var pulsado = false
         esperar("opción «$texto»") {
             pulsado = automatizacion.windows.any { ventana ->
-                val nodo = ventana.root?.findAccessibilityNodeInfosByText(texto)?.firstOrNull()
+                // Un diálogo puede llevar en el título las mismas palabras que en el botón.
+                val nodos = ventana.root?.findAccessibilityNodeInfosByText(texto).orEmpty()
+                val iguales = nodos.filter { it.text?.toString().equals(texto, ignoreCase = true) }
+                val nodo = iguales.firstOrNull { it.isClickable } ?: iguales.firstOrNull() ?: nodos.firstOrNull()
                 val zona = android.graphics.Rect().also { nodo?.getBoundsInScreen(it) }
                 if (nodo != null) {
                     val punto = zona.exactCenterX() to zona.exactCenterY()

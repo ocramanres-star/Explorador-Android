@@ -373,7 +373,9 @@ class Zona(
         val donde = if (antes == null && enCarpeta) "en «${carpeta.nombre}»" else if (consulta.carpeta.isEmpty()) "en todo" else "otra cosa"
         cajones[Barra.DIRECCIONES]?.asomar()
         direccion.buscar(consulta.texto, "Buscar $donde") { escrito ->
-            if (escrito.isNotBlank()) buscar(consulta.copy(texto = escrito.trim()))
+            if (escrito.isBlank()) return@buscar
+            if (Opciones.guardarBusquedas) Opciones.busquedas = Busquedas.con(Opciones.busquedas, escrito)
+            buscar(consulta.copy(texto = escrito.trim()))
         }
     }
 
@@ -882,6 +884,16 @@ class Zona(
         return anclaMenu
     }
 
+    /** Como en Windows, un menú largo sube lo que haga falta para verse entero, aunque se abra cerca del final. */
+    fun subirAncla(entradas: Int) {
+        val raiz = marcoLista.rootView
+        val alto = (entradas * ENTRADA_MENU * ventana.resources.configuration.fontScale.coerceAtLeast(1f) + ENTRADA_MENU / 2) * ventana.resources.displayMetrics.density
+        val arriba = IntArray(2).also(marcoLista::getLocationInWindow)[1]
+        val abajo = raiz.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemBars())?.bottom ?: 0
+        // Si no cabe de ninguna manera, desde lo más alto de la ventana.
+        anclaMenu.y = minOf(anclaMenu.y, raiz.height - abajo - alto - arriba).coerceAtLeast(-arriba.toFloat())
+    }
+
     /** El archivo que hay en un punto de la lista. */
     fun en(punto: Pair<Float, Float>) =
         lista.archivos.getOrNull(vistaLista.pointToPosition(punto.first.toInt(), punto.second.toInt()))
@@ -899,6 +911,9 @@ class Zona(
     private companion object {
         /** Cada cuánto se enseña lo que se va encontrando. */
         const val CADA_PUBLICACION = 300L
+
+        /** Lo que ocupa cada entrada de un menú de Android, en dp. */
+        const val ENTRADA_MENU = 48
     }
 
     private fun ViewGroup.children() = (0 until childCount).map(::getChildAt)

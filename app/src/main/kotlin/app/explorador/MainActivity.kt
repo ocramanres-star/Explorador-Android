@@ -150,6 +150,7 @@ open class MainActivity : Activity() {
         Cronometro.marcar("onCreate")
         super.onCreate(guardado)
         Opciones.iniciar(this)
+        Miniaturas.iniciar(applicationContext)
         if (guardado == null && bastaConLaAbierta()) return
         if (!hayAlgoQueHacer()) return
         Recientes.iniciar(this)
@@ -974,6 +975,7 @@ open class MainActivity : Activity() {
         val tipo = if (elegidos.isEmpty()) TipoMenu.HUECO else TipoMenu.ARCHIVOS
         val puestas = Opciones.menu(tipo).mapNotNull { accion -> hacer(accion, elegidos, ancla)?.let { accion to it } }
         if (puestas.isEmpty()) return avisar("El menú está vacío: elige qué lleva en Opciones > Menú contextual")
+        zona.subirAncla(puestas.size + if (zona.enBusqueda) 1 else 0)
         menu(ancla) {
             if (zona.enBusqueda) elegidos.singleOrNull()?.let { unico -> orden(this, "Abrir la ubicación") { abrirUbicacion(unico) } }
             puestas.forEach { (accion, hacer) ->
@@ -1021,7 +1023,7 @@ open class MainActivity : Activity() {
             AccionMenu.COPIAR_RUTA -> ({ copiarRuta(unico ?: aqui!!) })
             AccionMenu.FAVORITO -> ({ alternarFavoritos(elegidos.ifEmpty { listOf(aqui!!) }) })
             AccionMenu.ASPECTO -> ({ DialogoAspecto.abrir(this, piezas, elegidos.ifEmpty { listOf(aqui!!) }) })
-            AccionMenu.PANTALLA_INICIO -> ({ aPantallaInicio(carpetaElegida ?: aqui!!) })
+            AccionMenu.PANTALLA_INICIO -> ({ aPantallaInicio(elegidos.ifEmpty { listOf(aqui!!) }.single()) })
             AccionMenu.CARPETA_NUEVA -> ::nuevaCarpeta
             AccionMenu.RENOMBRAR -> ::renombrar
             AccionMenu.OCULTAR -> ({ ocultar(elegidos) })
@@ -1059,7 +1061,7 @@ open class MainActivity : Activity() {
             AccionMenu.COPIAR_RUTA -> (unico ?: aqui) != null
             AccionMenu.FAVORITO -> elegidos.ifEmpty { listOfNotNull(aqui) }.let { todos -> todos.isNotEmpty() && todos.all { it.esCarpeta } }
             AccionMenu.ASPECTO -> !zona.enZip && elegidos.ifEmpty { listOfNotNull(aqui) }.let { todos -> todos.isNotEmpty() && todos.all { it.esCarpeta } }
-            AccionMenu.PANTALLA_INICIO -> (carpetaElegida ?: aqui)?.id?.startsWith("/") == true
+            AccionMenu.PANTALLA_INICIO -> elegidos.ifEmpty { listOfNotNull(aqui) }.singleOrNull()?.let { it.esCarpeta && it.id.startsWith("/") } == true
             AccionMenu.CARPETA_NUEVA -> !sinCarpeta
             AccionMenu.OCULTAR -> elegidos.isNotEmpty() && !sinCambios
             AccionMenu.DESHACER -> Registro.ultimo != null

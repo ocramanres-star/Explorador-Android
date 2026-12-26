@@ -8,7 +8,7 @@ object Respaldo {
     private const val CABECERA = "PiExplorer: opciones, formato 1"
 
     /** Lo que solo sirve en su momento: las pestañas abiertas y las últimas carpetas usadas. */
-    val DEL_MOMENTO = setOf("sesion", "ultimaAlElegir", "ultimaAlGuardar")
+    val DEL_MOMENTO = setOf("sesion", "ultimaAlElegir", "ultimaAlGuardar", "busquedas")
 
     fun es(elemento: Elemento) = !elemento.esCarpeta && Tipos.extension(elemento.nombre) == EXTENSION
 

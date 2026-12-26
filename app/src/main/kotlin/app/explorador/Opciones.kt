@@ -160,6 +160,15 @@ object Opciones {
         set(valor) = datos.edit().putInt("maximoRecientes", valor).apply()
 
     /** También los archivos ocultos y lo que está dentro de carpetas ocultas. */
+    /** El historial de búsquedas, una en cada línea. */
+    var busquedas: List<String>
+        get() = datos.getString("busquedas", null).orEmpty().split('\n').filter { it.isNotEmpty() }
+        set(valor) = datos.edit().putString("busquedas", valor.joinToString("\n")).apply()
+
+    var guardarBusquedas: Boolean
+        get() = datos.getBoolean("guardarBusquedas", true)
+        set(valor) = datos.edit().putBoolean("guardarBusquedas", valor).apply()
+
     var recientesOcultos: Boolean
         get() = datos.getBoolean("recientesOcultos", false)
         set(valor) = datos.edit().putBoolean("recientesOcultos", valor).apply()
@@ -307,7 +316,7 @@ object Opciones {
     private fun comprobar() {
         listOf(
             tema, vista, orden, ocultos, extensiones, opcionesFijas, sitioOpciones, atajos, preguntar, encerrar, esperaPestana, alPulsarIcono,
-            pestanaNueva, ventanaNueva, aparte, arranque, todasLasPestanas, almacen, maximoRecientes, recientesOcultos, recientesEnInicio,
+            pestanaNueva, ventanaNueva, aparte, arranque, todasLasPestanas, almacen, maximoRecientes, recientesOcultos, guardarBusquedas, recientesEnInicio,
             unidadesInicio, altoUnidades, favoritos, aspectos, abreImagenes, abreVideos, abreZip, visorAparte, saltoVideo, videoSiguiente, visorEnRecientes,
             temasPropios,
         )

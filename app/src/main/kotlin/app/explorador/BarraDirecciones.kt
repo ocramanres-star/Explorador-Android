@@ -2,7 +2,9 @@ package app.explorador
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -46,6 +48,16 @@ class BarraDirecciones(
     /** Si no es nulo, lo que se escribe es lo que se busca. */
     private var alBuscar: ((String) -> Unit)? = null
 
+    private val historial by lazy {
+        ListaBusquedas(this, piezas) { elegida ->
+            campo.setText(elegida)
+            aceptar()
+        }
+    }
+
+    /** Al recorrer el historial con las flechas cambia el texto, pero no la lista. */
+    private var recorriendo = false
+
     val editando get() = campo.visibility == View.VISIBLE
 
     init {
@@ -69,9 +81,17 @@ class BarraDirecciones(
                     if (evento.action == KeyEvent.ACTION_UP) cerrar()
                     true
                 }
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP -> alBuscar != null && recorrer(evento)
                 else -> false
             }
         }
+        campo.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(texto: CharSequence?, desde: Int, antes: Int, ahora: Int) = Unit
+            override fun onTextChanged(texto: CharSequence?, desde: Int, antes: Int, ahora: Int) = Unit
+            override fun afterTextChanged(texto: Editable?) {
+                if (alBuscar != null && editando && !recorriendo) historial.mostrar(texto.toString())
+            }
+        })
         campo.setOnFocusChangeListener { _, conFoco ->
             if (!conFoco && editando) {
                 Pruebas.anotar("dirección: ha perdido el foco")
@@ -144,9 +164,28 @@ class BarraDirecciones(
 
     /** Usa el mismo sitio para escribir qué se busca. */
     fun buscar(antes: String, pista: String, accion: (String) -> Unit) {
+        // Con algo ya escrito, volver a pulsar la lupa es buscarlo; sin nada, seguir escribiendo.
+        if (editando && alBuscar != null) {
+            if (campo.text.isNotBlank()) return aceptar()
+            campo.requestFocus()
+            teclado.showSoftInput(campo, 0)
+            return
+        }
         cerrar()
         alBuscar = accion
         escribir(antes, pista, InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_SEARCH)
+        // Se ven todas hasta que se escribe algo distinto de lo que ya había.
+        post { if (editando && alBuscar != null) historial.mostrar("") }
+    }
+
+    private fun recorrer(evento: KeyEvent): Boolean {
+        if (evento.action != KeyEvent.ACTION_DOWN) return true
+        val texto = historial.mover(if (evento.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) 1 else -1) ?: return false
+        recorriendo = true
+        campo.setText(texto)
+        campo.setSelection(texto.length)
+        recorriendo = false
+        return true
     }
 
     private fun escribir(antes: String, pista: String, clase: Int, accion: Int) {
@@ -175,10 +214,16 @@ class BarraDirecciones(
 
     fun cerrar() {
         if (!editando) return
+        if (alBuscar != null) historial.quitar()
         teclado.hideSoftInputFromWindow(windowToken, 0)
         campo.visibility = View.GONE
         desplazable.visibility = View.VISIBLE
     }
 
     private val teclado get() = context.getSystemService(InputMethodManager::class.java)
+
+    override fun onDetachedFromWindow() {
+        if (alBuscar != null) historial.quitar()
+        super.onDetachedFromWindow()
+    }
 }
