@@ -11,8 +11,8 @@ android {
         applicationId = "app.explorador.prototipo"
         minSdk = 34
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3.1-explorar"
+        versionCode = 22
+        versionName = "0.16.1-previa"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -27,6 +27,15 @@ android {
         }
     }
 
+    buildTypes {
+        // La que se entrega: Android ejecuta mucho más despacio las compilaciones de depuración. Lleva la misma
+        // clave, así que se instala encima. Sin reducir el código: el SDK de MEGA lo llama por su nombre.
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -35,6 +44,9 @@ android {
 
 dependencies {
     implementation(project(":mega"))
+
+    // Los vídeos del visor.
+    implementation("androidx.media3:media3-exoplayer:1.11.2")
 
     // Solo para pruebas: nada de esto se incluye en el APK.
     testImplementation("junit:junit:4.13.2")

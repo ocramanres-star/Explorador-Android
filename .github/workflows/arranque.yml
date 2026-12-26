@@ -1,0 +1,56 @@
+# Mide en un móvil simulado cuánto tarda en abrirse la aplicación cuando no está en memoria, y lo compara con otra versión.
+name: Arranque
+on:
+  workflow_dispatch:
+    inputs:
+      antes:
+        description: Con qué versión se compara
+        default: 29cd45f043bed6294d7c83226fe823929f1dd248
+  push:
+    paths: [.github/workflows/arranque.yml, .github/medir-arranque.sh]
+
+permissions:
+  contents: read
+
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/cache/restore@v6
+        with:
+          path: mega/sdk/x86_64
+          key: mega-sdk-x86_64-${{ hashFiles('mega/compilar-sdk.sh') }}
+          fail-on-cache-miss: true
+      - name: Activar la aceleración del emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Compilar las dos versiones
+        env:
+          ANTES: ${{ inputs.antes || '29cd45f043bed6294d7c83226fe823929f1dd248' }}
+        run: |
+          ahora=$(git rev-parse HEAD)
+          git checkout -q --detach "$ANTES"
+          ./gradlew :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk antes.apk
+          git checkout -q --detach "$ahora"
+          ./gradlew :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ahora.apk
+      - uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: bash .github/medir-arranque.sh

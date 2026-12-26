@@ -16,11 +16,24 @@ import android.widget.TextView
 
 fun Context.dp(valor: Int) = (valor * resources.displayMetrics.density).toInt()
 
+/**
+ * Alinear por la línea base, que es lo normal en Android, obliga a medir dos veces lo que ocupa el sitio
+ * sobrante. Con unas filas dentro de otras, la lista de archivos se medía decenas de veces.
+ */
+open class Horizontal(contexto: Context) : LinearLayout(contexto) {
+    init {
+        isBaselineAligned = false
+    }
+}
+
 /** Controles con los colores y las fuentes del tema. */
 class Piezas(private val contexto: Context, val tema: Tema) {
     fun dp(valor: Int) = contexto.dp(valor)
 
-    fun fila() = LinearLayout(contexto).apply { gravity = Gravity.CENTER_VERTICAL }
+    /** Las mismas, con la letra elegida para [barra]. */
+    fun para(barra: Barra) = Piezas(contexto, tema.con(Opciones.ajuste(barra)))
+
+    fun fila() = Horizontal(contexto).apply { gravity = Gravity.CENTER_VERTICAL }
 
     fun columna() = LinearLayout(contexto).apply { orientation = LinearLayout.VERTICAL }
 
@@ -41,12 +54,13 @@ class Piezas(private val contexto: Context, val tema: Tema) {
         imageTintList = ColorStateList.valueOf(color)
     }
 
+    /** Se ve atenuado lo que ahora no se puede pulsar. */
+    private fun atenuable(color: Int) =
+        ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(tema.borde, color))
+
     fun botonIcono(recurso: Int, descripcion: String, accion: (View) -> Unit) = ImageButton(contexto).apply {
         tenir(recurso, tema.texto)
-        imageTintList = ColorStateList(
-            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-            intArrayOf(tema.borde, tema.texto),
-        )
+        imageTintList = atenuable(tema.texto)
         contentDescription = descripcion
         tooltipText = descripcion
         background = pulsable()
@@ -61,7 +75,7 @@ class Piezas(private val contexto: Context, val tema: Tema) {
         isAllCaps = false
         textSize = tema.tamanoTexto
         typeface = tema.tipografia
-        setTextColor(if (recurso == null) tema.acento else tema.texto)
+        setTextColor(atenuable(if (recurso == null) tema.acento else tema.texto))
         background = pulsable()
         stateListAnimator = null
         minWidth = 0
@@ -73,7 +87,7 @@ class Piezas(private val contexto: Context, val tema: Tema) {
         if (recurso != null) {
             val dibujo = contexto.getDrawable(recurso)!!.apply { setBounds(0, 0, dp(20), dp(20)) }
             setCompoundDrawablesRelative(dibujo, null, null, null)
-            compoundDrawableTintList = ColorStateList.valueOf(tema.texto)
+            compoundDrawableTintList = atenuable(tema.texto)
             compoundDrawablePadding = dp(8)
         }
         // Que Intro no pulse un botón tras hacer clic con el ratón en la lista.
@@ -81,9 +95,21 @@ class Piezas(private val contexto: Context, val tema: Tema) {
         setOnClickListener(accion)
     }
 
-    fun separadorVertical() = View(contexto).apply {
-        setBackgroundColor(tema.borde)
-        layoutParams = LinearLayout.LayoutParams(dp(1), dp(24)).apply { setMargins(dp(6), 0, dp(6), 0) }
+    /** Medidas en dp. El icono queda centrado en el botón. */
+    fun medir(boton: ImageButton, icono: Int, ancho: Int, alto: Int) = boton.run {
+        minimumWidth = dp(ancho)
+        minimumHeight = dp(alto)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        val (x, y) = dp((ancho - icono).coerceAtLeast(0)) / 2 to dp((alto - icono).coerceAtLeast(0)) / 2
+        setPadding(x, y, x, y)
+    }
+
+    fun medir(boton: Button, icono: Int, alto: Int) = boton.run {
+        minHeight = dp(alto)
+        minimumHeight = dp(alto)
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        val dibujo = compoundDrawablesRelative[0]?.apply { setBounds(0, 0, dp(icono), dp(icono)) }
+        setCompoundDrawablesRelative(dibujo, null, null, null)
     }
 
     fun linea() = View(contexto).apply { setBackgroundColor(tema.borde) }
@@ -94,8 +120,9 @@ class Piezas(private val contexto: Context, val tema: Tema) {
         if (conBorde) setStroke(dp(1), tema.borde)
     }
 
-    fun pulsable() = RippleDrawable(
-        ColorStateList.valueOf(tema.seleccion), null, fondo(tema.texto),
+    /** Un botón [marcado] tiene activado lo que hace. */
+    fun pulsable(marcado: Boolean = false) = RippleDrawable(
+        ColorStateList.valueOf(tema.seleccion), if (marcado) fondo(tema.seleccion) else null, fondo(tema.texto),
     )
 
     val transparente get() = ColorDrawable(0)

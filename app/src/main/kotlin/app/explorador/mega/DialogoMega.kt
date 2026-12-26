@@ -3,14 +3,13 @@ package app.explorador.mega
 import android.app.Activity
 import android.app.AlertDialog
 import android.text.InputType
-import android.text.format.Formatter
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.explorador.dp
 
-/** Entrar en MEGA y ver la cuenta conectada. */
+/** Entrar en MEGA y ver sus licencias. */
 object DialogoMega {
     fun entrar(actividad: Activity, alEntrar: () -> Unit) {
         val correo = campo(
@@ -67,26 +66,6 @@ object DialogoMega {
                 }
             }
         }
-    }
-
-    fun cuenta(actividad: Activity) {
-        val detalle = when (val estado = Mega.estado) {
-            is Mega.Estado.Conectada -> estado.correo
-            is Mega.Estado.Conectando -> estado.detalle
-            is Mega.Estado.Fallo -> "Sin conexión: ${estado.motivo}"
-            is Mega.Estado.Desconectada -> return
-        }
-        val espacio = Mega.espacio?.let {
-            fun tamano(bytes: Long) = Formatter.formatShortFileSize(actividad, bytes)
-            "\n${tamano(it.usado)} usados de ${tamano(it.total)}"
-        }.orEmpty()
-        AlertDialog.Builder(actividad)
-            .setTitle("Cuenta de MEGA")
-            .setMessage(detalle + espacio)
-            .setPositiveButton("Aceptar", null)
-            .setNeutralButton("Licencias") { _, _ -> licencias(actividad) }
-            .setNegativeButton("Cerrar sesión") { _, _ -> Mega.salir() }
-            .show()
     }
 
     /** Las licencias del SDK y de sus componentes piden incluir su aviso en la app. */

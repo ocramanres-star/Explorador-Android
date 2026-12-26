@@ -49,6 +49,6 @@ class ProveedorArchivos : ContentProvider() {
             Uri.Builder().scheme("content").authority("${contexto.packageName}.archivos").path(archivo.path).build()
 
         fun tipoMime(nombre: String): String =
-            MimeTypeMap.getSingleton().getMimeTypeFromExtension(Tipos.extension(nombre)) ?: "application/octet-stream"
+            MimeTypeMap.getSingleton().getMimeTypeFromExtension(Tipos.extension(nombre)) ?: TipoReal.DESCONOCIDO
     }
 }

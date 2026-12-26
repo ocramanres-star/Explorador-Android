@@ -36,9 +36,10 @@ object Pruebas {
         registro.clear()
     }
 
+    fun version(contexto: Context) = contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName
+
     fun informe(contexto: Context): String = buildString {
-        val version = contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName
-        appendLine("Prototipo $version")
+        appendLine("Prototipo ${version(contexto)}")
         appendLine("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         val tipos = Unidades.locales(contexto).joinToString { if (it.extraible) "extraíble" else "interna" }
         appendLine("Unidades: $tipos")

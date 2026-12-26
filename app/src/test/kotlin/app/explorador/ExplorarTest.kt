@@ -11,6 +11,19 @@ import java.io.File
 import kotlin.math.pow
 
 class ExplorarTest {
+    @Test fun averiguaQueHayEnUnArchivoSinTipo() {
+        fun tipos(porNombre: String, vararg bytes: Int) = TipoReal.paraAbrir(porNombre, ByteArray(bytes.size) { bytes[it].toByte() }, completo = true)
+        fun tipos(porNombre: String, texto: String) = TipoReal.paraAbrir(porNombre, texto.toByteArray(), completo = true)
+        val nada = TipoReal.DESCONOCIDO
+        assertEquals(listOf("text/plain"), tipos(nada, "hola"))
+        assertEquals(listOf("application/pdf"), tipos(nada, "%PDF-1.7"))
+        assertEquals(listOf("image/jpeg"), tipos(nada, 0xFF, 0xD8, 0xFF, 0xE0, 0))
+        assertEquals(listOf(nada), tipos(nada, 1, 0, 2))
+        // El nombre manda, y un texto se puede abrir siempre como texto.
+        assertEquals(listOf("text/markdown", "text/plain"), tipos("text/markdown", "# Hola"))
+        assertEquals(listOf("application/vnd.android.package-archive"), tipos("application/vnd.android.package-archive", "PK\u0003\u0004"))
+    }
+
     @get:Rule val temporal = TemporaryFolder()
 
     private fun archivo(nombre: String, tamano: Long = 0, modificado: Long = 0) =

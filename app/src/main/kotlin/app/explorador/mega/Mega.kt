@@ -69,12 +69,25 @@ object Mega {
         { api }, { estado is Estado.Conectada }, { espacio?.let { (it.total - it.usado).coerceAtLeast(0) } },
     )
 
-    /** Recupera la sesión guardada, si la hay. Se puede llamar desde cada ventana. */
+    /** Hay una sesión guardada y todavía no se ha empezado a abrir. */
+    private var porConectar = false
+
+    /** Mira si hay una sesión guardada, que se abre con [conectar]. Se puede llamar desde cada ventana. */
     fun iniciar(contextoCualquiera: Context) {
         if (::contexto.isInitialized) return
         contexto = contextoCualquiera.applicationContext
         caja = CajaFuerte(contexto)
-        if (caja.contiene(SESION)) reanudar()
+        if (!caja.contiene(SESION)) return
+        estado = Estado.Conectando("Conectando con MEGA…")
+        porConectar = true
+        principal.postDelayed(::conectar, ESPERA)
+    }
+
+    /** Cargar el SDK ocupa mucho al procesador: la ventana avisa cuando ya ha enseñado los archivos. */
+    fun conectar() {
+        if (!porConectar) return
+        porConectar = false
+        reanudar()
     }
 
     fun reanudar() {
@@ -236,4 +249,5 @@ object Mega {
     }
 
     private const val SESION = "mega-sesion"
+    private const val ESPERA = 3000L
 }

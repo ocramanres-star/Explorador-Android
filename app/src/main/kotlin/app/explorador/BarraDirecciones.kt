@@ -11,6 +11,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
 
 /** La ruta en tramos que se pueden pulsar. Al pulsar en el hueco se puede escribir, como en Windows. */
 @SuppressLint("ViewConstructor")
@@ -23,14 +25,13 @@ class BarraDirecciones(
     private val admitirArrastre: (View, Elemento) -> Unit,
 ) : FrameLayout(contexto) {
     private val tramos = piezas.fila().apply {
-        setPadding(piezas.dp(4), 0, piezas.dp(40), 0)
         setOnClickListener { editar() }
     }
-    private val desplazable = HorizontalScrollView(contexto).apply {
-        isHorizontalScrollBarEnabled = false
-        isFillViewport = true
-        addView(tramos, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
-    }
+    private var desplazable = FrameLayout(contexto)
+
+    /** A un lado de la ventana, cada tramo va en su línea, debajo de la carpeta que lo contiene. */
+    private var vertical = false
+    private var ruta: List<Elemento> = emptyList()
     private val campo = EditText(contexto).apply {
         background = null
         setPadding(piezas.dp(12), 0, piezas.dp(12), 0)
@@ -43,15 +44,14 @@ class BarraDirecciones(
         visibility = View.GONE
         contentDescription = "Escribir la dirección"
     }
-    private var ruta: List<Elemento> = emptyList()
 
     val editando get() = campo.visibility == View.VISIBLE
 
     init {
         background = piezas.fondo(piezas.tema.fondoCampo, radio = 6, conBorde = true)
         contentDescription = "Barra de direcciones"
-        addView(desplazable, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         addView(campo, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        orientar(false)
         campo.setOnEditorActionListener { _, _, _ ->
             aceptar()
             true
@@ -79,25 +79,60 @@ class BarraDirecciones(
         }
     }
 
+    fun orientar(enVertical: Boolean) {
+        if (enVertical == vertical && desplazable.childCount > 0) return
+        vertical = enVertical
+        desplazable.removeAllViews()
+        removeView(desplazable)
+        tramos.orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        tramos.gravity = if (vertical) Gravity.TOP else Gravity.CENTER_VERTICAL
+        // El hueco del final es donde se pulsa para escribir.
+        tramos.setPadding(piezas.dp(4), 0, if (vertical) piezas.dp(4) else piezas.dp(40), if (vertical) piezas.dp(40) else 0)
+        desplazable = if (vertical) {
+            ScrollView(context).apply {
+                isFillViewport = true
+                addView(tramos, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            }
+        } else {
+            HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                isFillViewport = true
+                addView(tramos, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+            }
+        }
+        if (editando) desplazable.visibility = View.INVISIBLE
+        addView(desplazable, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        campo.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, if (vertical) piezas.dp(44) else LayoutParams.MATCH_PARENT)
+        mostrar(ruta)
+    }
+
     fun mostrar(nueva: List<Elemento>) {
         ruta = nueva
         tramos.removeAllViews()
         nueva.forEachIndexed { i, elemento ->
-            if (i > 0) {
+            if (i > 0 && !vertical) {
                 tramos.addView(piezas.icono(R.drawable.ic_flecha, piezas.tema.textoSecundario), piezas.dp(16), piezas.dp(16))
             }
             val tramo = piezas.texto(elemento.nombre).apply {
                 background = piezas.pulsable()
                 gravity = Gravity.CENTER_VERTICAL
-                minHeight = piezas.dp(36)
+                if (vertical) minHeight = piezas.dp(40)
                 setPadding(piezas.dp(8), 0, piezas.dp(8), 0)
                 setOnClickListener { alElegir(elemento) }
             }
             admitirArrastre(tramo, elemento)
-            tramos.addView(tramo)
+            if (vertical) {
+                val sangria = LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+                tramos.addView(tramo, sangria.apply { marginStart = piezas.dp(8 * minOf(i, 6)) })
+            } else {
+                tramos.addView(tramo, LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+            }
         }
         // Lo último de la ruta es lo que más interesa ver.
-        desplazable.post { desplazable.fullScroll(View.FOCUS_RIGHT) }
+        when (val vista = desplazable) {
+            is ScrollView -> vista.post { vista.fullScroll(View.FOCUS_DOWN) }
+            is HorizontalScrollView -> vista.post { vista.fullScroll(View.FOCUS_RIGHT) }
+        }
     }
 
     fun editar() {

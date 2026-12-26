@@ -5,7 +5,7 @@ import org.junit.Test
 
 class ReglaArrastreTest {
     private fun raton(ctrl: Boolean = false, mayus: Boolean = false, misma: Boolean) =
-        decidirAccion(ctrl, mayus, misma, conDedo = false)
+        decidirAccion(ctrl, mayus, misma, preguntar = false)
 
     @Test fun sinTeclasDependeDeLaUnidad() {
         assertEquals(Accion.MOVER, raton(misma = true))
@@ -18,7 +18,7 @@ class ReglaArrastreTest {
     }
 
     @Test fun conElDedoSePreguntaSalvoTecla() {
-        assertEquals(Accion.PREGUNTAR, decidirAccion(ctrl = false, mayus = false, mismaUnidad = true, conDedo = true))
-        assertEquals(Accion.COPIAR, decidirAccion(ctrl = true, mayus = false, mismaUnidad = true, conDedo = true))
+        assertEquals(Accion.PREGUNTAR, decidirAccion(ctrl = false, mayus = false, mismaUnidad = true, preguntar = true))
+        assertEquals(Accion.COPIAR, decidirAccion(ctrl = true, mayus = false, mismaUnidad = true, preguntar = true))
     }
 }

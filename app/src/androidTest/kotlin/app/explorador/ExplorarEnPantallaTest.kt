@@ -68,7 +68,7 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         abrirEn(dentro)
         ventanaEstable()
         // La ventana es nueva: no hay historial, así que solo puede estar subiendo.
-        for (esperada in listOf("dos", "uno", "ci-origen", "Download", "Interno")) {
+        for (esperada in listOf("dos", "uno", "ci-origen", "Download", "Interno", "Inicio")) {
             esperar("estar en $esperada") { enPrincipal { MainActivity.visibles.singleOrNull()?.let(::rutaDe) } == esperada }
             SystemClock.sleep(500)
             teclaDe(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
@@ -129,6 +129,45 @@ class ExplorarEnPantallaTest : PruebaConVentanas() {
         val uri: Uri = ProveedorArchivos.uri(contexto, File(origen, "a.txt"))
         assertEquals("text/plain", contexto.contentResolver.getType(uri))
         assertEquals("hola", contexto.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() })
+    }
+
+    @Test fun unApkLlegaAlInstalador() {
+        File(contexto.packageCodePath).copyTo(File(origen, "app.apk"))
+        val v = unaVentana(2)
+        enPrincipal { v.abrir(Elemento.de(File(origen, "app.apk"))) }
+        esperar("el instalador de Android") { automatizacion.windows.any { it.root?.packageName?.contains("packageinstaller") == true } }
+        capturar("instalador")
+        teclaDe(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
+        teclaDe(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)
+        esperar("volver") { enPrincipal { v.hasWindowFocus() } }
+    }
+
+    @Test fun losAvisosSeCierranAlTocarlos() {
+        val v = unaVentana(1)
+        fun aviso() = enPrincipal { v.window.decorView.buscar { it is TextView && it.text == "Hola, aviso" && it.width > 0 } }
+        enPrincipal { v.avisar("Hola, aviso") }
+        esperar("el aviso") { aviso() != null }
+        capturar("aviso")
+        tocar(centro(aviso()!!))
+        // Solo tarda más de esto en irse si el toque no hace nada.
+        SystemClock.sleep(600)
+        assertTrue("Se ha cerrado", aviso() == null)
+        assertEquals("El toque no llega a la lista", emptySet<String>(), marcados(v))
+    }
+
+    @Test fun loQueNadieAbreSeExplica() {
+        File(origen, "raro.zzz").writeBytes(byteArrayOf(1, 0, 2, 0))
+        File(origen, "partes.xapk").writeBytes(byteArrayOf(1, 0, 2, 0))
+        val v = unaVentana(3)
+        for (nombre in listOf("raro.zzz", "partes.xapk")) {
+            enPrincipal { v.abrir(Elemento.de(File(origen, nombre))) }
+            pulsarTexto(Apertura.ABRIR_COMO)
+            esperar("los tipos") { automatizacion.windows.any { it.root?.findAccessibilityNodeInfosByText("Comprimido")?.isNotEmpty() == true } }
+            capturar("abrir-como")
+            pulsarTexto("Cancelar")
+            esperar("volver") { enPrincipal { v.hasWindowFocus() } }
+        }
+        assertEquals("No se ha abierto", 0, enPrincipal { Recientes.lista.size })
     }
 
     @Test fun cambiaATemaOscuroSinPerderLaCarpeta() {

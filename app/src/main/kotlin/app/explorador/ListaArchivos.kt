@@ -2,18 +2,20 @@ package app.explorador
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.text.TextUtils
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.ImageView
-import android.widget.LinearLayout
 import kotlin.math.hypot
 
 /** Qué columnas caben en la vista de detalles. */
@@ -25,6 +27,8 @@ class ListaArchivos(
     private val piezas: Piezas,
     private val alAbrir: (Elemento) -> Unit,
     private val alSeleccionar: () -> Unit,
+    /** Cualquier otra acción, pedida en un punto de la casilla. */
+    private val alPedir: (AccionGesto, View, Float, Float) -> Unit,
     private val alArrastrar: (View, List<Elemento>, Puntero) -> Unit,
 ) : BaseAdapter() {
     private val tema = piezas.tema
@@ -40,12 +44,22 @@ class ListaArchivos(
     var extensiones = true
         set(valor) = cambiar(field != valor) { field = valor }
 
-    private var ultimoClic: Elemento? = null
-    private var horaUltimoClic = 0L
-    private var ultimoPuntero = Puntero.DEDO
+    /** Solo hace falta un archivo: tocar otro lo cambia, en lugar de sumarlo. */
+    var soloUno = false
 
-    /** Cuándo se levantó el dedo: si la app va lenta, el aviso del toque llega más tarde. */
-    private var horaUltimoToque = 0L
+    /** Si no es nulo, cada elemento lleva una X que lo quita de la lista. */
+    var alQuitar: ((Elemento) -> Unit)? = null
+        set(valor) = cambiar((field == null) != (valor == null)) { field = valor }
+
+    private val toques = DosToques()
+
+    /** Un toque que abrirá su archivo si no llega el segundo. */
+    private val espera = Handler(Looper.getMainLooper())
+    private var porAbrir: Elemento? = null
+    private var horaDeAbrir = 0L
+
+    /** Cuándo bajó y se levantó el dedo: si la app va lenta, el aviso del toque llega más tarde. */
+    private var horasDelToque: Pair<Long, Long>? = null
 
     private inline fun cambiar(distinto: Boolean, accion: () -> Unit) {
         if (!distinto) return
@@ -64,36 +78,97 @@ class ListaArchivos(
         alSeleccionar()
     }
 
+    /** Una columna, en píxeles: crece con la letra. */
+    fun ancho(columna: Int) = piezas.dp((columna * tema.escala).toInt())
+
+    /** El icono de la vista de iconos, en dp. */
+    fun ladoGrande() = Opciones.ajuste(Barra.LISTA).iconos * 18 / 7
+
     override fun getCount() = archivos.size
     override fun getItem(posicion: Int) = archivos[posicion]
     override fun getItemId(posicion: Int) = posicion.toLong()
 
+    /** Las casillas con otra forma no se pueden reaprovechar. */
+    private val formato get() = Triple(vista, columnas, alQuitar != null)
+
     override fun getView(posicion: Int, reciclada: View?, padre: ViewGroup): View {
-        val casilla = (reciclada as? Casilla)?.takeIf { it.formato == vista to columnas } ?: Casilla(vista to columnas)
+        val casilla = (reciclada as? Casilla)?.takeIf { it.formato == formato } ?: Casilla(formato)
         casilla.enlazar(archivos[posicion])
         return casilla
     }
 
-    /** Clic de ratón o toque: dos seguidos en el mismo elemento lo abren. */
-    private fun pulsar(archivo: Elemento, conRaton: Boolean, hora: Long) {
-        val doble = ultimoClic == archivo && hora - horaUltimoClic < ViewConfiguration.getDoubleTapTimeout()
-        ultimoClic = if (doble) null else archivo
-        horaUltimoClic = hora
+    /** Un clic o un toque, o el segundo si llega enseguida al mismo elemento. */
+    private fun pulsar(casilla: Casilla, gestos: Gestos, bajada: Long, subida: Long) {
+        val archivo = casilla.archivo
+        // Si los dos seleccionan, cada toque va por su cuenta.
+        val hayDoble = gestos.doble != AccionGesto.NADA && !(gestos.doble == AccionGesto.SELECCIONAR && gestos.toque == AccionGesto.SELECCIONAR)
+        val doble = hayDoble && toques.esElSegundo(archivo, bajada, subida, gestos.tiempoDoble)
+        // Con Ctrl o Mayús se está seleccionando, aunque un clic abra.
+        val abre = gestos.toque == AccionGesto.ABRIR && !Teclas.ctrl && !Teclas.mayus
         when {
-            doble -> {
-                seleccion.solo(archivo)
-                avisarSeleccion()
-                alAbrir(archivo)
-                return
+            // El primer toque ya lo ha abierto.
+            doble && abre && gestos.doble == AccionGesto.ABRIR -> Unit
+            doble -> casilla.hacer(gestos.doble)
+            // Mientras tanto no se toca la selección: el segundo puede querer añadirlo a ella.
+            abre && gestos.esperaAlSegundo -> {
+                porAbrir = archivo
+                horaDeAbrir = subida + gestos.tiempoDoble
+                espera.postAtTime(::abrirPendiente, horaDeAbrir)
             }
-            conRaton -> seleccion.clic(archivo, archivos, Teclas.ctrl, Teclas.mayus)
-            else -> seleccion.toque(archivo)
+            abre -> casilla.hacer(AccionGesto.ABRIR)
+            else -> {
+                if (soloUno) seleccion.solo(archivo)
+                else if (gestos.comoRaton) seleccion.clic(archivo, archivos, Teclas.ctrl, Teclas.mayus) else seleccion.toque(archivo)
+                avisarSeleccion()
+            }
         }
+    }
+
+    private fun abrirPendiente() {
+        val archivo = porAbrir ?: return
+        porAbrir = null
+        toques.olvidar()
+        if (archivo in archivos) abrir(archivo)
+    }
+
+    /** Ha bajado otro toque. Si llega tarde, el anterior ya era uno solo aunque la app no lo haya abierto todavía. */
+    private fun vieneOtroToque(hora: Long) {
+        espera.removeCallbacksAndMessages(null)
+        if (hora >= horaDeAbrir) abrirPendiente()
+        porAbrir = null
+    }
+
+    private fun abrir(archivo: Elemento) {
+        seleccion.solo(archivo)
+        avisarSeleccion()
+        alAbrir(archivo)
+    }
+
+    // ---- Recuadro ----
+
+    private var antesDelRecuadro = emptyList<Elemento>()
+
+    /** Con Ctrl se suma a lo que ya estaba elegido. */
+    fun empezarRecuadro() {
+        antesDelRecuadro = if (Teclas.ctrl) seleccion.elementos else emptyList()
+    }
+
+    fun recuadro(posiciones: Set<Int>) {
+        seleccion.vaciar()
+        seleccion.todo(antesDelRecuadro + posiciones.sorted().mapNotNull(archivos::getOrNull))
         avisarSeleccion()
     }
 
+    /** Empieza a arrastrar el elemento de [vista] y, si está elegido, los demás elegidos. */
+    fun arrastrar(vista: View, puntero: Puntero) {
+        val archivo = (vista as? Casilla)?.archivo ?: return
+        if (archivo !in seleccion) seleccion.solo(archivo)
+        avisarSeleccion()
+        alArrastrar(vista, seleccion.elementos, puntero)
+    }
+
     @SuppressLint("ViewConstructor")
-    private inner class Casilla(val formato: Pair<Vista, Columnas>) : LinearLayout(contexto) {
+    private inner class Casilla(val formato: Triple<Vista, Columnas, Boolean>) : Horizontal(contexto) {
         lateinit var archivo: Elemento
         private val icono = ImageView(contexto)
         private val nombre = piezas.texto()
@@ -101,32 +176,63 @@ class ListaArchivos(
         private val fecha = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
         private val tipo = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
         private val tamano = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
-        private val ladoIcono = piezas.dp(if (formato.first == Vista.ICONOS) 72 else 28)
+        private val ladoIcono = piezas.dp(if (formato.first == Vista.ICONOS) ladoGrande() else Opciones.ajuste(Barra.LISTA).iconos)
         private var x0 = 0f
         private var y0 = 0f
         private var pulsado = false
+        private var puntero = Puntero.DEDO
+        private var gestos = Opciones.gestos(Puntero.DEDO)
+        private val alMantener = Runnable {
+            // Ya no es un toque: que Android no lo cuente al levantar el dedo.
+            pulsado = false
+            val ahora = SystemClock.uptimeMillis()
+            val anular = MotionEvent.obtain(ahora, ahora, MotionEvent.ACTION_CANCEL, x0, y0, 0)
+            super.onTouchEvent(anular)
+            anular.recycle()
+            mantener()
+        }
 
         init {
             nombre.ellipsize = TextUtils.TruncateAt.MIDDLE
             if (formato.first == Vista.ICONOS) ponerIcono() else ponerFila()
             setOnClickListener {
                 // Sin toque previo, el clic viene de una herramienta de accesibilidad.
-                val tocado = horaUltimoToque.takeIf { it > 0 } ?: SystemClock.uptimeMillis()
-                horaUltimoToque = 0
-                pulsar(archivo, conRaton = false, hora = tocado)
+                val (bajada, subida) = horasDelToque ?: SystemClock.uptimeMillis().let { it to it }
+                horasDelToque = null
+                pulsar(this, gestos, bajada, subida)
             }
             setOnLongClickListener {
-                val arrastrar = seleccion.pulsacionLarga(archivo, archivos)
-                avisarSeleccion()
-                if (arrastrar) alArrastrar(this, seleccion.elementos, ultimoPuntero)
+                mantener()
                 true
             }
+        }
+
+        private fun mantener() {
+            when (gestos.mantener) {
+                AccionGesto.ARRASTRAR -> {
+                    val arrastrar = seleccion.pulsacionLarga(archivo, archivos)
+                    avisarSeleccion()
+                    if (arrastrar) alArrastrar(this, seleccion.elementos, puntero)
+                }
+                AccionGesto.SELECCIONAR -> {
+                    seleccion.toque(archivo)
+                    avisarSeleccion()
+                }
+                AccionGesto.NADA -> return
+                else -> hacer(gestos.mantener)
+            }
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+
+        fun hacer(accion: AccionGesto) {
+            if (accion == AccionGesto.ABRIR) abrir(archivo) else alPedir(accion, this, x0, y0)
         }
 
         private fun ponerIcono() {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(piezas.dp(4), piezas.dp(8), piezas.dp(4), piezas.dp(4))
+            if (formato.third) addView(aspa(), LayoutParams(piezas.dp(36), piezas.dp(36)).apply { gravity = Gravity.END })
             addView(icono, ladoIcono, ladoIcono)
             nombre.maxLines = 2
             nombre.setLines(2)
@@ -140,7 +246,7 @@ class ListaArchivos(
         private fun ponerFila() {
             val compacta = formato.first == Vista.DETALLES && formato.second == Columnas.SOLO_NOMBRE
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = piezas.dp(if (compacta) 60 else 44)
+            minimumHeight = maxOf(piezas.dp(if (compacta) 60 else 44), ladoIcono + piezas.dp(16))
             setPadding(piezas.dp(12), 0, piezas.dp(12), 0)
             addView(icono, ladoIcono, ladoIcono)
             val textos = piezas.columna().apply {
@@ -148,12 +254,18 @@ class ListaArchivos(
                 if (compacta) addView(segunda)
             }
             addView(textos, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = piezas.dp(12) })
-            if (formato.first == Vista.LISTA || compacta) return
-            addView(fecha, piezas.dp(ANCHO_FECHA), LayoutParams.WRAP_CONTENT)
-            if (formato.second == Columnas.TODAS) addView(tipo, piezas.dp(ANCHO_TIPO), LayoutParams.WRAP_CONTENT)
+            if (formato.first == Vista.LISTA || compacta) {
+                if (formato.third) addView(aspa(), piezas.dp(ANCHO_ASPA), piezas.dp(ANCHO_ASPA))
+                return
+            }
+            addView(fecha, ancho(ANCHO_FECHA), LayoutParams.WRAP_CONTENT)
+            if (formato.second == Columnas.TODAS) addView(tipo, ancho(ANCHO_TIPO), LayoutParams.WRAP_CONTENT)
             tamano.gravity = Gravity.END
-            addView(tamano, piezas.dp(ANCHO_TAMANO), LayoutParams.WRAP_CONTENT)
+            addView(tamano, ancho(ANCHO_TAMANO), LayoutParams.WRAP_CONTENT)
+            if (formato.third) addView(aspa(), piezas.dp(ANCHO_ASPA), piezas.dp(ANCHO_ASPA))
         }
+
+        private fun aspa() = piezas.botonIcono(R.drawable.ic_cerrar, "Quitar del historial") { alQuitar?.invoke(archivo) }
 
         fun enlazar(nuevo: Elemento) {
             archivo = nuevo
@@ -169,6 +281,8 @@ class ListaArchivos(
             tipo.text = Tipos.descripcion(nuevo)
             segunda.text = listOf(cuando, cuanto).filter { it.isNotEmpty() }.joinToString("  ·  ")
             ponerDibujo(nuevo)
+            // Como en Windows, lo oculto se distingue cuando se ve.
+            icono.alpha = if (estaOculto(nuevo.nombre)) 0.5f else 1f
             pintarFondo()
         }
 
@@ -199,29 +313,42 @@ class ListaArchivos(
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(evento: MotionEvent): Boolean {
-            if (evento.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE) {
-                ultimoPuntero = if (evento.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) Puntero.S_PEN else Puntero.DEDO
-                if (evento.actionMasked == MotionEvent.ACTION_UP) horaUltimoToque = evento.eventTime
-                return super.onTouchEvent(evento)
+            val empieza = evento.actionMasked == MotionEvent.ACTION_DOWN
+            if (empieza) {
+                vieneOtroToque(evento.eventTime)
+                puntero = Puntero.de(evento)
+                gestos = Opciones.gestos(puntero)
+                x0 = evento.x
+                y0 = evento.y
+                removeCallbacks(alMantener)
+                if (puntero != Puntero.RATON && gestos.mantener != AccionGesto.NADA) postDelayed(alMantener, gestos.tiempoMantener.toLong())
             }
+            val lejos = hypot(evento.x - x0, evento.y - y0)
+            val termina = evento.actionMasked == MotionEvent.ACTION_UP || evento.actionMasked == MotionEvent.ACTION_CANCEL
+            if (termina || lejos > ViewConfiguration.get(contexto).scaledTouchSlop) removeCallbacks(alMantener)
+            if (gestos.comoRaton) return conRaton(evento, lejos)
+            // Mantener pulsado se mide aquí, con el tiempo elegido, y no lo mide Android.
+            if (empieza) isLongClickable = false
+            if (termina) isLongClickable = true
+            if (evento.actionMasked == MotionEvent.ACTION_UP) horasDelToque = evento.downTime to evento.eventTime
+            return super.onTouchEvent(evento)
+        }
+
+        private fun conRaton(evento: MotionEvent, lejos: Float): Boolean {
             when (evento.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     // El ratón arrastra archivos; la lista se desplaza con la rueda.
                     parent.requestDisallowInterceptTouchEvent(true)
-                    pulsado = evento.buttonState and MotionEvent.BUTTON_PRIMARY != 0
-                    x0 = evento.x
-                    y0 = evento.y
+                    pulsado = puntero != Puntero.RATON || evento.buttonState and MotionEvent.BUTTON_PRIMARY != 0
                 }
                 MotionEvent.ACTION_MOVE ->
-                    if (pulsado && hypot(evento.x - x0, evento.y - y0) > ViewConfiguration.get(contexto).scaledTouchSlop) {
+                    if (pulsado && lejos > piezas.dp(gestos.distancia)) {
                         pulsado = false
-                        if (archivo !in seleccion) seleccion.solo(archivo)
-                        avisarSeleccion()
-                        alArrastrar(this, seleccion.elementos, Puntero.RATON)
+                        arrastrar(this, puntero)
                     }
                 MotionEvent.ACTION_UP -> if (pulsado) {
                     pulsado = false
-                    pulsar(archivo, conRaton = true, hora = evento.eventTime)
+                    pulsar(this, gestos, evento.downTime, evento.eventTime)
                 }
                 MotionEvent.ACTION_CANCEL -> pulsado = false
             }
@@ -233,5 +360,6 @@ class ListaArchivos(
         const val ANCHO_FECHA = 136
         const val ANCHO_TIPO = 150
         const val ANCHO_TAMANO = 84
+        const val ANCHO_ASPA = 40
     }
 }

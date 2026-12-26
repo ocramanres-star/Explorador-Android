@@ -16,11 +16,16 @@ import android.os.PowerManager
 class ServicioTransferencias : Service() {
     private var bloqueo: PowerManager.WakeLock? = null
     private var ultimoAviso = 0L
+    private var ultimaSituacion: Any? = null
 
     override fun onBind(intencion: Intent?): IBinder? = null
 
     override fun onStartCommand(intencion: Intent?, marcas: Int, id: Int): Int {
         activo = this
+        when (intencion?.action) {
+            PAUSAR -> actual()?.let { it.pausar(!it.enPausa) }
+            CANCELAR -> actual()?.cancelar()
+        }
         try {
             startForeground(AVISO, notificacion(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } catch (_: ForegroundServiceStartNotAllowedException) {
@@ -34,7 +39,7 @@ class ServicioTransferencias : Service() {
                 .apply { acquire(LIMITE) }
         }
         // La operación pudo terminar antes de que arrancase el servicio.
-        if (Operaciones.pendientes == 0) stopSelf()
+        if (actual() == null) stopSelf()
         return START_NOT_STICKY
     }
 
@@ -48,10 +53,13 @@ class ServicioTransferencias : Service() {
     }
 
     private fun refrescar() {
-        if (Operaciones.pendientes == 0) return stopSelf()
+        val tarea = actual() ?: return stopSelf()
         val ahora = System.currentTimeMillis()
-        if (ahora - ultimoAviso < 1000) return
+        // Pausar o preguntar algo se tiene que ver enseguida; el avance puede esperar.
+        val situacion = Triple(tarea, tarea.enPausa, tarea.pregunta)
+        if (ahora - ultimoAviso < 1000 && situacion == ultimaSituacion) return
         ultimoAviso = ahora
+        ultimaSituacion = situacion
         getSystemService(NotificationManager::class.java).notify(AVISO, notificacion())
     }
 
@@ -59,24 +67,43 @@ class ServicioTransferencias : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CANAL, "Copias y transferencias", NotificationManager.IMPORTANCE_LOW),
         )
-        val estado = Operaciones.estado
+        val tarea = actual()
         val abrir = PendingIntent.getActivity(
             this, 0, Intent(this, TraerVentana::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        val porcentaje = if (estado != null && estado.total > 0) (estado.hecho * 100 / estado.total).toInt() else 0
-        return Notification.Builder(this, CANAL)
+        val texto = when {
+            tarea == null -> null
+            tarea.pregunta != null -> "Necesita que elijas qué hacer con «${tarea.pregunta?.conflicto?.origen?.nombre}»"
+            tarea.enPausa -> "En pausa"
+            else -> tarea.porcentaje?.let { "$it %" }
+        }
+        val aviso = Notification.Builder(this, CANAL)
             .setSmallIcon(R.drawable.ic_documentos)
-            .setContentTitle(estado?.titulo ?: "Preparando…")
-            .setProgress(100, porcentaje, estado == null || estado.total == 0L)
+            .setContentTitle(tarea?.titulo ?: "Preparando…")
+            .setContentText(texto)
+            .setProgress(100, tarea?.porcentaje ?: 0, tarea?.porcentaje == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(abrir)
-            .build()
+        if (tarea != null) {
+            aviso.addAction(boton(if (tarea.enPausa) "Reanudar" else "Pausar", PAUSAR))
+            aviso.addAction(boton("Cancelar", CANCELAR))
+        }
+        return aviso.build()
     }
+
+    private fun boton(titulo: String, accion: String): Notification.Action {
+        val pedir = Intent(this, ServicioTransferencias::class.java).setAction(accion)
+        return Notification.Action.Builder(null, titulo, PendingIntent.getService(this, 0, pedir, PendingIntent.FLAG_IMMUTABLE)).build()
+    }
+
+    private fun actual() = Operaciones.tareas.firstOrNull { it.conDatos }
 
     companion object {
         private const val AVISO = 1
         private const val CANAL = "transferencias"
+        private const val PAUSAR = "app.explorador.PAUSAR"
+        private const val CANCELAR = "app.explorador.CANCELAR"
         private const val LIMITE = 6 * 60 * 60 * 1000L
         private var activo: ServicioTransferencias? = null
 

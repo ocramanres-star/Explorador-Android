@@ -2,6 +2,7 @@ package app.explorador
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
 
 enum class Vista(val titulo: String) { ICONOS("Iconos"), LISTA("Lista"), DETALLES("Detalles") }
 
@@ -35,6 +36,195 @@ object Opciones {
     var extensiones: Boolean
         get() = datos.getBoolean("extensiones", true)
         set(valor) = datos.edit().putBoolean("extensiones", valor).apply()
+
+    private val gestos = HashMap<Puntero, Gestos>()
+
+    fun gestos(puntero: Puntero) = gestos.getOrPut(puntero) { Gestos.leer(puntero, datos.getString("gestos${puntero.name}", null)) }
+
+    fun ponerGestos(puntero: Puntero, nuevos: Gestos) {
+        gestos[puntero] = nuevos
+        datos.edit().putString("gestos${puntero.name}", nuevos.escribir()).apply()
+    }
+
+    private var leidos: Atajos? = null
+
+    var atajos: Atajos
+        get() = leidos ?: Atajos.leer(datos.getString("atajos", null)).also { leidos = it }
+        set(valor) {
+            leidos = valor
+            datos.edit().putString("atajos", valor.escribir()).apply()
+        }
+
+    var preguntar: Preguntar
+        get() = leer("preguntar", Preguntar.DEDO)
+        set(valor) = guardar("preguntar", valor)
+
+    /** El recuadro solo selecciona lo que encierra por completo. */
+    var encerrar: Boolean
+        get() = datos.getBoolean("encerrar", false)
+        set(valor) = datos.edit().putBoolean("encerrar", valor).apply()
+
+    /** Milisegundos con un archivo encima de una pestaña hasta que se abre. */
+    var esperaPestana: Int
+        get() = datos.getInt("esperaPestana", ESPERA_PESTANA)
+        set(valor) = datos.edit().putInt("esperaPestana", valor).apply()
+    const val ESPERA_PESTANA = 700
+
+    private val ajustes = HashMap<Barra, Ajuste>()
+
+    fun ajuste(barra: Barra): Ajuste = ajustes.getOrPut(barra) {
+        val guardado = datos.getString("barra${barra.name}", null)
+        // Hasta la 0.5.0 solo se podía elegir el lado de las pestañas.
+        if (guardado == null && barra == Barra.PESTANAS) Ajuste(barra, leer("ladoPestanas", barra.lado)) else Ajuste.leer(barra, guardado)
+    }
+
+    fun ajustar(nuevo: Ajuste) {
+        ajustes[nuevo.barra] = nuevo
+        datos.edit().putString("barra${nuevo.barra.name}", nuevo.escribir()).apply()
+    }
+
+    /** Si se dejó abierto el panel de navegación; nulo si nunca se ha abierto ni cerrado a mano. */
+    fun panelAbierto(estrecha: Boolean): Boolean? = clavePanel(estrecha).let { if (datos.contains(it)) datos.getBoolean(it, true) else null }
+
+    fun ponerPanelAbierto(estrecha: Boolean, valor: Boolean) = datos.edit().putBoolean(clavePanel(estrecha), valor).apply()
+
+    fun olvidarPanel() = datos.edit().remove(clavePanel(true)).remove(clavePanel(false)).apply()
+
+    private fun clavePanel(estrecha: Boolean) = if (estrecha) "panelEstrecha" else "panelAncha"
+
+    /** La vista doble, con una vista encima de la otra. Se recuerda aparte para las ventanas estrechas. */
+    fun enPila(estrecha: Boolean) = datos.getBoolean(if (estrecha) "pilaEstrecha" else "pilaAncha", estrecha)
+
+    fun ponerEnPila(estrecha: Boolean, valor: Boolean) =
+        datos.edit().putBoolean(if (estrecha) "pilaEstrecha" else "pilaAncha", valor).apply()
+
+    var alPulsarIcono: AlPulsarIcono
+        get() = leer("alPulsarIcono", AlPulsarIcono.VENTANA)
+        set(valor) = guardar("alPulsarIcono", valor)
+
+    var pestanaNueva: AlAbrirNueva
+        get() = leer("pestanaNueva", AlAbrirNueva.ARRANQUE)
+        set(valor) = guardar("pestanaNueva", valor)
+
+    var ventanaNueva: AlAbrirNueva
+        get() = leer("ventanaNueva", AlAbrirNueva.MISMA)
+        set(valor) = guardar("ventanaNueva", valor)
+
+    var aparte: Aparte
+        get() = leer("aparte", Aparte.PESTANA)
+        set(valor) = guardar("aparte", valor)
+
+    var arranque: Arranque
+        // Hasta la 0.7.0 solo se elegía si volvían las pestañas; si no, se abría el almacenamiento interno.
+        get() = leer("arranque", if (datos.getBoolean("recuperar", true)) Arranque.RECUPERAR else Arranque.ALMACENAMIENTO)
+        set(valor) = guardar("arranque", valor)
+
+    /** Al recuperar lo último, vuelven todas las pestañas y no solo la carpeta en la que se estaba. */
+    var todasLasPestanas: Boolean
+        get() = datos.getBoolean("todasLasPestanas", true)
+        set(valor) = datos.edit().putBoolean("todasLasPestanas", valor).apply()
+
+    /** La raíz del almacenamiento que se abre al empezar; nulo es el interno. */
+    var almacen: String?
+        get() = datos.getString("almacen", null)
+        set(valor) = datos.edit().putString("almacen", valor).apply()
+
+    /** Cuántos archivos guarda el historial; con 0, ninguno. */
+    var maximoRecientes: Int
+        get() = datos.getInt("maximoRecientes", Recientes.MAXIMO)
+        set(valor) = datos.edit().putInt("maximoRecientes", valor).apply()
+
+    /** También los archivos ocultos y lo que está dentro de carpetas ocultas. */
+    var recientesOcultos: Boolean
+        get() = datos.getBoolean("recientesOcultos", false)
+        set(valor) = datos.edit().putBoolean("recientesOcultos", valor).apply()
+
+    /** Cuántos se ven en la página de inicio. */
+    var recientesEnInicio: Int
+        get() = datos.getInt("recientesEnInicio", 6)
+        set(valor) = datos.edit().putInt("recientesEnInicio", valor).apply()
+
+    /** Las unidades que se ven abiertas en la página de inicio, si se ha añadido ese elemento. */
+    var unidadesInicio: List<Favorito>
+        get() = leerLugares("unidadesInicio") ?: listOf(MainActivity.interna.let { Favorito(it.id, "Interno") })
+        set(valor) = guardarLugares("unidadesInicio", valor)
+
+    /** Lo que ocupa cada una, en dp. */
+    var altoUnidades: Int
+        get() = datos.getInt("altoUnidades", 420)
+        set(valor) = datos.edit().putInt("altoUnidades", valor).apply()
+
+    private var favoritosLeidos: List<Favorito>? = null
+
+    var favoritos: List<Favorito>
+        get() = favoritosLeidos ?: (leerLugares("favoritos") ?: Favoritos.normales).also { favoritosLeidos = it }
+        set(valor) {
+            favoritosLeidos = valor
+            guardarLugares("favoritos", valor)
+        }
+
+    private fun guardarLugares(clave: String, valor: List<Favorito>) =
+        datos.edit().putString(clave, JSONArray(valor.map { JSONArray(listOf(it.id, it.nombre)) }).toString()).apply()
+
+    /** Null si no se ha guardado nada. */
+    private fun leerLugares(clave: String): List<Favorito>? = runCatching {
+        val guardados = JSONArray(datos.getString(clave, null)!!)
+        (0 until guardados.length()).map(guardados::getJSONArray).map { Favorito(it.getString(0), it.getString(1)) }
+    }.getOrNull()
+
+    fun menu(tipo: TipoMenu): List<AccionMenu> {
+        val guardado = tipo.leer(datos.getString("menu${tipo.name}", null))
+        // Quien ya había cambiado su menú también tiene que encontrar lo que se ha añadido después.
+        val nuevas = buildSet {
+            if (!datos.getBoolean("menu${tipo.name}ConOcultos", false)) addAll(setOf(AccionMenu.OCULTAR, AccionMenu.VER_OCULTOS))
+            if (!datos.getBoolean("menu${tipo.name}ConAbrirCon", false)) add(AccionMenu.ABRIR_CON)
+        }
+        return tipo.conNuevas(guardado, nuevas)
+    }
+
+    fun ponerMenu(tipo: TipoMenu, acciones: List<AccionMenu>) =
+        datos.edit().putString("menu${tipo.name}", tipo.escribir(acciones))
+            .putBoolean("menu${tipo.name}ConOcultos", true).putBoolean("menu${tipo.name}ConAbrirCon", true).apply()
+
+    var abreImagenes: AbreCon
+        get() = leer("abreImagenes", AbreCon.VISOR)
+        set(valor) = guardar("abreImagenes", valor)
+    var abreVideos: AbreCon
+        get() = leer("abreVideos", AbreCon.VISOR)
+        set(valor) = guardar("abreVideos", valor)
+
+    /** El visor se abre en otra ventana, para seguir con los archivos mientras tanto. */
+    var visorAparte: Boolean
+        get() = datos.getBoolean("visorAparte", false)
+        set(valor) = datos.edit().putBoolean("visorAparte", valor).apply()
+
+    /** Segundos que avanza o retrocede un vídeo con un doble toque; con 0, nada. */
+    var saltoVideo: Int
+        get() = datos.getInt("saltoVideo", SALTO_VIDEO)
+        set(valor) = datos.edit().putInt("saltoVideo", valor).apply()
+    const val SALTO_VIDEO = 10
+
+    /** Al acabar un vídeo empieza el siguiente de la carpeta. */
+    var videoSiguiente: Boolean
+        get() = datos.getBoolean("videoSiguiente", false)
+        set(valor) = datos.edit().putBoolean("videoSiguiente", valor).apply()
+
+    /** Lo que se ve en el visor también pasa a Recientes. */
+    var visorEnRecientes: Boolean
+        get() = datos.getBoolean("visorEnRecientes", true)
+        set(valor) = datos.edit().putBoolean("visorEnRecientes", valor).apply()
+
+    /** Las carpetas en las que se eligió y se guardó por última vez desde otra aplicación. */
+    var ultimaAlElegir: Favorito?
+        get() = leerLugares("ultimaAlElegir")?.firstOrNull()
+        set(valor) = guardarLugares("ultimaAlElegir", listOfNotNull(valor))
+    var ultimaAlGuardar: Favorito?
+        get() = leerLugares("ultimaAlGuardar")?.firstOrNull()
+        set(valor) = guardarLugares("ultimaAlGuardar", listOfNotNull(valor))
+
+    var sesion: String?
+        get() = datos.getString("sesion", null)
+        set(valor) = datos.edit().putString("sesion", valor).apply()
 
     private inline fun <reified T : Enum<T>> leer(clave: String, defecto: T): T =
         enumValues<T>().firstOrNull { it.name == datos.getString(clave, null) } ?: defecto

@@ -34,7 +34,7 @@ class TrasladoTest {
     @Test fun moverALaNubeBorraElOriginalTrasComprobar() {
         val carpeta = carpetaConDosArchivos(tablet)
         val resultado = Traslado().transferir(listOf(Elemento.de(carpeta)), local, nube.raiz, nube, mover = true)
-        assertEquals(emptyList<String>(), resultado.errores)
+        assertEquals(emptyList<String>(), resultado.fallos.map { it.toString() })
         assertEquals("b", File(nube.carpeta, "Viaje/dentro/b.txt").readText())
         assertFalse(carpeta.exists())
     }
@@ -44,7 +44,7 @@ class TrasladoTest {
         nube.pierdeArchivos = true
         val resultado = Traslado().transferir(listOf(Elemento.de(carpeta)), local, nube.raiz, nube, mover = true)
         assertEquals(0, resultado.hechos)
-        assertEquals(1, resultado.errores.size)
+        assertEquals(1, resultado.fallos.map { it.toString() }.size)
         assertTrue(File(carpeta, "dentro/b.txt").exists())
         assertFalse(File(nube.carpeta, "Viaje").exists())
     }
@@ -62,7 +62,7 @@ class TrasladoTest {
         val nota = File(nube.carpeta, "nota.txt").apply { writeText("nueva") }
         val resultado = Traslado().transferir(listOf(nube.de(nota)), nube, local.raiz, local, mover = false)
         assertEquals(1, resultado.hechos)
-        assertEquals(setOf("nota.txt", "nota (2).txt"), tablet.list()!!.toSet())
+        assertEquals(setOf("nota.txt", "nota (2).txt"), enLaTablet().toSet())
         assertEquals("nueva", File(tablet, "nota (2).txt").readText())
         assertTrue(nota.exists())
     }
@@ -81,7 +81,7 @@ class TrasladoTest {
         val resultado = Traslado().transferir(listOf(nube.de(carpeta)), nube, local.raiz, local, mover = true)
         assertEquals(0, resultado.hechos)
         assertTrue(File(carpeta, "dentro/b.txt").exists())
-        assertEquals(0, tablet.list()!!.size)
+        assertEquals(0, enLaTablet().size)
     }
 
     @Test fun dentroDeLaNubeMueveSinDescargar() {
@@ -97,7 +97,7 @@ class TrasladoTest {
         val carpeta = carpetaConDosArchivos(nube.carpeta)
         val dentro = nube.de(File(carpeta, "dentro"))
         val resultado = Traslado().transferir(listOf(nube.de(carpeta)), nube, dentro, nube, mover = true)
-        assertEquals(1, resultado.errores.size)
+        assertEquals(1, resultado.fallos.map { it.toString() }.size)
         assertTrue(File(carpeta, "dentro/b.txt").exists())
     }
 
@@ -112,18 +112,69 @@ class TrasladoTest {
 
     @Test fun cancelarSePuedeEntreArchivos() {
         val notas = (1..3).map { File(tablet, "$it.txt").apply { writeText("x") } }
-        val traslado = Traslado(cancelado = { nube.carpeta.list()!!.isNotEmpty() })
+        val traslado = Traslado(object : GuiaAutomatica() {
+            override val cancelado get() = nube.carpeta.list()!!.isNotEmpty()
+        })
         val resultado = traslado.transferir(notas.map(Elemento::de), local, nube.raiz, nube, mover = true)
         assertTrue(resultado.cancelado)
         assertEquals(1, resultado.hechos)
-        assertEquals(listOf("2.txt", "3.txt"), tablet.list()!!.sorted())
+        assertEquals(listOf("2.txt", "3.txt"), enLaTablet().sorted())
     }
 
     @Test fun losNombresDeLaNubeNoSalenDeLaCarpetaDeDestino() {
-        assertEquals("_", Traslado.nombreValido(".."))
-        assertEquals(".._.._datos", Traslado.nombreValido("../../datos"))
-        assertEquals("10_30 acta_.txt", Traslado.nombreValido("10:30 acta?.txt"))
-        assertEquals("niño.txt", Traslado.nombreValido("niño.txt"))
+        assertEquals("_", nombreValido(".."))
+        assertEquals(".._.._datos", nombreValido("../../datos"))
+        assertEquals("10_30 acta_.txt", nombreValido("10:30 acta?.txt"))
+        assertEquals("niño.txt", nombreValido("niño.txt"))
+    }
+
+    @Test fun reemplazarEnLaNubeConservaElAntiguoEnSuPapelera() {
+        File(nube.carpeta, "nota.txt").writeText("vieja")
+        val nota = File(tablet, "nota.txt").apply { writeText("nueva") }
+        val resultado = Traslado(Contesta(Decision.REEMPLAZAR)).transferir(listOf(Elemento.de(nota)), local, nube.raiz, nube, mover = false)
+        assertEquals(emptyList<Fallo>(), resultado.fallos)
+        assertEquals("nueva", File(nube.carpeta, "nota.txt").readText())
+        assertEquals(listOf("nota.txt"), nube.carpeta.list()!!.toList())
+        assertEquals("vieja", File(nube.papelera, "nota.txt").readText())
+    }
+
+    @Test fun siFallaLaSubidaNoSePierdeLoQueSeIbaAReemplazar() {
+        File(nube.carpeta, "nota.txt").writeText("vieja")
+        val nota = File(tablet, "nota.txt").apply { writeText("nueva") }
+        nube.pierdeArchivos = true
+        val resultado = Traslado(Contesta(Decision.REEMPLAZAR)).transferir(listOf(Elemento.de(nota)), local, nube.raiz, nube, mover = true)
+        assertEquals(1, resultado.fallos.size)
+        assertEquals("vieja", File(nube.carpeta, "nota.txt").readText())
+        assertTrue(nota.exists())
+    }
+
+    @Test fun deshacerUnaBajadaLaSacaDeLaPapeleraDeLaNube() {
+        val nota = File(nube.carpeta, "nota.txt").apply { writeText("n") }
+        val resultado = Traslado().transferir(listOf(nube.de(nota)), nube, local.raiz, local, mover = true)
+        val vuelta = Edicion(listOf(local, nube)).deshacer(resultado.cambios)
+        assertEquals(emptyList<Fallo>(), vuelta.fallos)
+        assertEquals("n", nota.readText())
+        assertEquals(emptyList<String>(), enLaTablet().toList())
+    }
+
+    @Test fun deshacerUnaSubidaTraeDeVueltaElArchivo() {
+        val nota = File(tablet, "nota.txt").apply { writeText("n") }
+        val resultado = Traslado().transferir(listOf(Elemento.de(nota)), local, nube.raiz, nube, mover = true)
+        assertFalse(nota.exists())
+        val vuelta = Edicion(listOf(local, nube)).deshacer(resultado.cambios)
+        assertEquals(emptyList<Fallo>(), vuelta.fallos)
+        assertEquals("n", nota.readText())
+        assertEquals(0, nube.carpeta.list()!!.size)
+    }
+
+    private class Contesta(private val decision: Decision) : GuiaAutomatica() {
+        override fun preguntar(conflicto: Conflicto) = Respuesta(decision, paraTodos = false)
+    }
+
+    /** Sin la carpeta oculta de la papelera, que debe estar siempre sin copias a medias. */
+    private fun enLaTablet(): Array<String> {
+        assertEquals(0, File(tablet, "${Papelera.CARPETA}/parcial").list().orEmpty().size)
+        return tablet.list()!!.filter { it != Papelera.CARPETA }.toTypedArray()
     }
 
     private fun carpetaConDosArchivos(donde: File) = File(donde, "Viaje").apply {
@@ -148,11 +199,12 @@ class TrasladoTest {
             elemento.id.removePrefix("nube:").let { if (it.isEmpty()) carpeta else File(carpeta, it) }
 
         override fun contiene(id: String) = id.startsWith("nube:")
-        override fun elemento(id: String) = de(File(carpeta, id.removePrefix("nube:")))
+        override fun elemento(id: String) = File(carpeta, id.removePrefix("nube:")).takeIf { it.exists() }?.let(::de)
         override fun listar(carpeta: Elemento) = archivo(carpeta).listFiles()!!.map(::de)
         override fun padre(elemento: Elemento) = if (elemento == raiz) null else de(archivo(elemento).parentFile!!)
         override fun libre(carpeta: Elemento) = espacio
-        override fun contenido(elemento: Elemento) = Traslado.contenido(archivo(elemento))
+        override fun contenido(elemento: Elemento) =
+            archivo(elemento).walkTopDown().filter { it.isFile }.toList().let { Contenido(it.size, it.sumOf(File::length)) }
 
         private fun copiar(origen: File, copia: File) {
             origen.copyRecursively(copia)
@@ -169,15 +221,33 @@ class TrasladoTest {
             return de(copia)
         }
 
-        override fun copiar(origen: Elemento, destino: Elemento, nombre: String) =
-            copiar(archivo(origen), File(archivo(destino), nombre))
-
-        override fun mover(origen: Elemento, destino: Elemento, nombre: String) {
-            check(archivo(origen).renameTo(File(archivo(destino), nombre)))
+        override fun copiar(origen: Elemento, destino: Elemento, nombre: String): Elemento {
+            val copia = File(archivo(destino), nombre)
+            copiar(archivo(origen), copia)
+            return de(copia)
         }
 
-        override fun aPapelera(elemento: Elemento) {
-            check(archivo(elemento).renameTo(File(papelera, elemento.nombre)))
+        override fun mover(origen: Elemento, destino: Elemento, nombre: String): Elemento {
+            val nuevo = File(archivo(destino), nombre)
+            check(!nuevo.exists() && archivo(origen).renameTo(nuevo))
+            return de(nuevo)
         }
+
+        override fun renombrar(elemento: Elemento, nombre: String) = mover(elemento, padre(elemento)!!, nombre)
+
+        override fun crearCarpeta(padre: Elemento, nombre: String) = de(File(archivo(padre), nombre).apply { check(mkdir()) })
+
+        /** La papelera está al lado de la carpeta: «nube:../papelera/…». */
+        override fun aPapelera(elemento: Elemento): Borrado {
+            val guardado = File(papelera, elemento.nombre)
+            check(archivo(elemento).renameTo(guardado))
+            return Borrado(de(guardado), padre(elemento)!!, elemento.nombre)
+        }
+
+        override fun restaurar(borrado: Borrado) = mover(borrado.guardado, borrado.carpeta, borrado.nombre)
+
+        override fun borrar(elemento: Elemento) = check(archivo(elemento).deleteRecursively())
+
+        override fun pausar(pausa: Boolean) = Unit
     }
 }

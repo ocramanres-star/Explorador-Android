@@ -2,18 +2,24 @@
 
 Explorador de archivos para Android con la forma de trabajar del Explorador de Windows. Hermano de PiWord.
 
-**Estado:** fase 1, explorar. Ventanas independientes con aspecto de Windows 11, panel de navegación,
+**Estado:** fase 4, opciones y vista previa. Ventanas independientes con aspecto de Windows 11, panel de navegación,
 barra de direcciones en la que se puede escribir, vistas de detalles, lista e iconos, temas claro y
-oscuro, y copia segura al arrastrar o al pegar. Se usa con ratón y teclado o solo con los dedos.
+oscuro, y copia segura al arrastrar o al pegar. Carpetas nuevas, cambio de nombre, papelera, deshacer y
+rehacer, elección cuando un nombre se repite, y copias que se pueden pausar. Pestañas y vista doble, con
+arrastre entre ellas, entre ventanas y hacia otras aplicaciones. Se usa con ratón y teclado o solo con los dedos.
 
-Además permite conectar una cuenta de **MEGA** y usarla como una unidad más: navegar, y copiar o mover
+Cada barra se puede configurar: posición, grosor, tamaño y orden de sus elementos, y cuándo se ve.
+También la letra de cada elemento, el menú contextual, los favoritos, lo que se abre al empezar (con una página de
+inicio propia), el panel de vista previa, el historial de archivos abiertos y los controles: atajos de teclado y gestos del ratón, de los dedos y del lápiz.
+
+Además permite añadir una cuenta de **MEGA** como almacenamiento externo y usarla como una unidad más: navegar, y copiar o mover
 archivos arrastrándolos en los dos sentidos.
 
 ## Compilar
 
 1. `mega/compilar-sdk.sh arm64-v8a` compila el SDK oficial de MEGA (una sola vez; tarda bastante).
    Necesita el NDK 27, cmake y swig.
-2. `./gradlew assembleDebug` (JDK 17 o posterior y SDK de Android 36).
+2. `./gradlew assembleRelease` (JDK 17 o posterior y SDK de Android 36).
 
 GitHub Actions compila cada
 cambio, lo prueba en una tablet simulada y guarda el APK como artefacto.
@@ -25,13 +31,38 @@ para publicar la aplicación.
 
 - `ReglaArrastre.kt`: cuándo se copia, se mueve o se pregunta.
 - `Arrastre.kt`: teclas y arrastre en curso, compartidos entre ventanas.
+- `Pestanas.kt`: qué vistas y pestañas tiene una ventana, sin dependencias de Android. `Sesion.kt` las guarda.
+- `Zona.kt`: una vista en pantalla. `BarraPestanas.kt`: sus pestañas, en cualquier borde.
+- `Interfaz.kt`: qué se puede configurar de cada barra, sin dependencias de Android. `Cajon.kt` coloca
+  cada barra y la esconde o la asoma.
+- `PanelOpciones.kt`: el panel de opciones y sus niveles. `Pagina.kt`: las piezas de cada apartado.
+  `PaginasOpciones.kt` y `PaginasControles.kt`: los apartados.
+- `MenuPropio.kt`: qué puede llevar el menú contextual. `Favoritos.kt`: las carpetas favoritas.
+- `Inicio.kt` y `PaginaInicio.kt`: la página de inicio. Las unidades abiertas en ella son otras `Zona` dentro de la suya. `Entradas.kt`: lo que comparte con el panel de navegación.
+- `Previa.kt` y `PanelPrevia.kt`: la vista previa. `Recientes.kt` y `PanelRecientes.kt`: el historial.
+- `Visor.kt` y `VentanaVisor.kt`: el visor de imágenes y vídeos. `LienzoVisor.kt`: sus gestos.
+  `HojaVisor.kt`: cada foto o vídeo. `Encuadre.kt`: ampliar y mover, sin dependencias de Android. `Reproductor.kt`: lo que
+  se le pide al motor de vídeo; `ReproductorMedia3.kt` es el que hay.
+- `Controles.kt`: qué hace cada gesto y cada combinación de teclas.
+- `Aviso.kt`: un texto breve que se cierra al tocarlo. `Mensaje.kt`: el que ofrece deshacer.
+- `Apertura.kt`: abrir con otra aplicación, o explicar por qué no se puede. `TipoReal.kt`: qué hay en un archivo cuando su nombre no lo dice.
+- `Compartir.kt`: entrega de archivos a otras aplicaciones.
+- `Encargo.kt` y `BarraEncargo.kt`: al revés, la ventana que otra aplicación abre para adjuntar o para guardar lo que comparte.
+- `ProveedorDocumentos.kt`: PiExplorer dentro del selector de archivos de Android.
 - `MainActivity.kt`: una ventana. `ListaArchivos.kt` y `Cuadricula.kt`: las vistas y sus gestos.
+- `Nombres.kt`: qué nombres sirven, y qué está oculto.
 - `Seleccion.kt`, `Orden.kt`, `Historial.kt`, `Tipos.kt`: reglas sin dependencias de Android.
-- `Tema.kt`: todos los colores y fuentes.
+- `Tema.kt`: todos los colores. `Fuentes.kt`: los estilos de letra de Android y las fuentes instaladas en el sistema.
 - `Unidades.kt`: qué es una unidad, sea de la tablet o de la nube. Añadir otro servicio consiste en
   escribir otra `UnidadNube`.
-- `Copiador.kt`: copia segura entre unidades de la tablet, sin dependencias de Android.
-- `Traslado.kt`: copia segura desde y hacia la nube.
+- `Traslado.kt`: copiar y mover entre dos unidades cualesquiera, con los nombres repetidos. `Copiador.kt`:
+  la copia comprobada de cada archivo dentro de la tablet.
+- `Edicion.kt`: crear, renombrar, eliminar, restaurar y deshacer. Cada operación devuelve una lista de
+  `Cambio`, y darle la vuelta produce otra: así funcionan deshacer y rehacer.
+- `Papelera.kt`: cada unidad guarda la suya en la carpeta oculta `.piexplorer`, junto con las copias a medias.
+- `Operaciones.kt`: las tareas en marcha, comunes a todas las ventanas, con pausa y preguntas.
+- `BarraComandos.kt`, `BarraProgreso.kt`, `BarraDirecciones.kt`, `PanelNavegacion.kt`: cada barra es una pieza
+  independiente, que se monta en horizontal o en vertical.
 - `ServicioTransferencias.kt`: mantiene las copias en marcha sin ninguna ventana a la vista.
 - `mega/`: la cuenta de MEGA (`Mega.kt`), sus archivos (`UnidadMega.kt`) y la sesión cifrada
   (`CajaFuerte.kt`). La contraseña no se guarda.
@@ -41,5 +72,5 @@ para publicar la aplicación.
 ## Componentes de otros autores
 
 Todos con licencia permisiva y con su aviso dentro del APK: el SDK de MEGA (BSD de 2 cláusulas) y sus
-dependencias (OpenSSL, curl, Crypto++, libsodium, SQLite, ICU, libuv…), la biblioteca estándar de Kotlin y
-AndroidX ExifInterface (Apache 2.0), y los iconos de Lucide (ISC y MIT). El SDK se compila sin FreeImage, FFmpeg ni PDFium.
+dependencias (OpenSSL, curl, Crypto++, libsodium, SQLite, ICU, libuv…), la biblioteca estándar de Kotlin,
+AndroidX ExifInterface, AndroidX Media3 (los vídeos del visor) y Guava (Apache 2.0), y los iconos de Lucide (ISC y MIT). El SDK se compila sin FreeImage, FFmpeg ni PDFium.

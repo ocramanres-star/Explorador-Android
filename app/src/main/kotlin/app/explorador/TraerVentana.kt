@@ -8,7 +8,7 @@ import android.os.Bundle
 class TraerVentana : Activity() {
     override fun onCreate(guardado: Bundle?) {
         super.onCreate(guardado)
-        val ventana = MainActivity.abiertas.lastOrNull()
+        val ventana = MainActivity.abiertas.lastOrNull { it.encargo == null }
         val tarea = getSystemService(android.app.ActivityManager::class.java).appTasks
             .firstOrNull { it.taskInfo.taskId == ventana?.taskId }
         if (tarea != null) tarea.moveToFront() else startActivity(Intent(this, MainActivity::class.java))

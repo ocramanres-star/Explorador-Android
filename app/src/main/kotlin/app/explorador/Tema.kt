@@ -22,11 +22,20 @@ data class Tema(
     val texto: Int,
     val textoSecundario: Int,
     val acento: Int,
-    val fuente: String = "sans-serif",
+    val fuente: Fuente = Fuente.NORMAL,
     val tamanoTexto: Float = 15f,
     val tamanoSecundario: Float = 13f,
 ) {
-    val tipografia: Typeface get() = Typeface.create(fuente, Typeface.NORMAL)
+    val tipografia: Typeface get() = Fuentes.tipografia(fuente)
+
+    /** Cuánto más grande es la letra que la normal: lo que mide según el texto crece igual. */
+    val escala get() = tamanoTexto / Ajuste.LETRA
+
+    fun con(ajuste: Ajuste) = copy(
+        fuente = ajuste.fuente,
+        tamanoTexto = ajuste.letra.toFloat(),
+        tamanoSecundario = ajuste.letra * CLARO.tamanoSecundario / Ajuste.LETRA,
+    )
 
     enum class Modo(val titulo: String, val noche: Int) {
         SISTEMA("Como el sistema", UiModeManager.MODE_NIGHT_AUTO),
