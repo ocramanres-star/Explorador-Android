@@ -2476,6 +2476,8 @@ open class MainActivity : Activity() {
             }
         }
 
+        fun refrescarTodas() = abiertas.forEach(MainActivity::refrescar)
+
         /** Se ha elegido otra vista u otro orden, para una carpeta o para todas. */
         fun formasHanCambiado() {
             abiertas.firstOrNull()?.let(WidgetCarpeta::haCambiado)

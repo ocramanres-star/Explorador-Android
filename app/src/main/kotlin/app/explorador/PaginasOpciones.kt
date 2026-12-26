@@ -21,7 +21,7 @@ class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
         enlace(PaginaVisor.TITULO, "Con qué se abren y cómo se manejan") { PaginaVisor(panel) }
         enlace(PaginaAudio.TITULO, "Con qué se abre la música, y su cola") { PaginaAudio(panel) }
         enlace(PaginaPrivacidad.TITULO, "Archivos ocultos, historiales y miniaturas guardadas") { PaginaPrivacidad(panel) }
-        enlace(PaginaCache.TITULO, "Borrar miniaturas, historiales y lo que se recuerda de las carpetas") { PaginaCache(panel) }
+        enlace(PaginaCache.TITULO, "Borrar miniaturas, historiales, papelera o cuentas, y restaurar de fábrica") { PaginaCache(panel) }
         enlace(PaginaTema.TITULO, "Claro, oscuro y tus propios colores") { PaginaTema(panel) }
         enlace("Controles", "Teclado, ratón, dedos y lápiz") { PaginaControles(panel) }
         enlace("Menú contextual", "Qué lleva y en qué orden") { PaginaMenus(panel) }
@@ -476,20 +476,32 @@ class PaginaPrivacidad(panel: PanelOpciones) : Pagina(panel, TITULO) {
     }
 }
 
-/** Todo lo que la aplicación guarda por su cuenta y se puede borrar, junto. */
+/** Todo lo que la aplicación guarda y se puede borrar, junto. */
 class PaginaCache(panel: PanelOpciones) : Pagina(panel, TITULO) {
     /** Cuánto hay de cada cosa, o null mientras se mira. */
     private var medidas: Map<Guardado, String>? = null
 
     override fun rellenar() {
-        explicacion("Es lo que PiExplorer guarda para ir más rápido o para recordar lo que has hecho. Toca una cosa para borrarla.")
-        Guardado.entries.forEach { cual -> fila(cual.titulo, medidas?.get(cual) ?: "Mirando cuánto hay…") { preguntar(cual) } }
-        boton("Borrar todo lo anterior", R.drawable.ic_papelera) { preguntar(null) }
-        explicacion(
-            "Nada de esto toca tus archivos, la papelera, las cuentas y los servidores, los favoritos, los temas ni las demás opciones. " +
-                "Algunas cosas se pueden borrar también en «${PaginaPrivacidad.TITULO}» y en el apartado de cada una.",
-        )
+        explicacion("Aquí está todo lo que guarda PiExplorer. Toca una cosa para borrarla.")
+        titulo("Caché e historiales")
+        poner(Guardado.deCache)
+        boton("Borrar toda la caché", R.drawable.ic_papelera) {
+            preguntar("¿Borrar toda la caché?", Guardado.deCache.joinToString("\n") { "• ${it.titulo}" }, "Borrar") { Guardado.borrarCache(ventana, acabado("la caché")) }
+        }
+        titulo("Datos y opciones")
+        explicacion("Antes de borrar cada una se explica qué se pierde.")
+        poner(Guardado.entries - Guardado.deCache.toSet())
+        titulo("Empezar de cero")
+        fila(DE_FABRICA, "Como si se acabara de instalar", R.drawable.ic_restaurar) { restaurarDeFabrica() }
         if (medidas == null) medir()
+    }
+
+    private fun poner(cosas: List<Guardado>) = cosas.forEach { cual ->
+        fila(cual.titulo, medidas?.get(cual) ?: "Mirando cuánto hay…") {
+            preguntar(cual.titulo, cual.alBorrar, if (cual == Guardado.PAPELERA) "Borrar para siempre" else "Borrar") {
+                cual.borrar(ventana, acabado(cual.titulo.replaceFirstChar(Char::lowercase)))
+            }
+        }
     }
 
     private fun medir() = MainActivity.lector.execute {
@@ -501,24 +513,46 @@ class PaginaCache(panel: PanelOpciones) : Pagina(panel, TITULO) {
         }
     }
 
-    /** Null, todo. */
-    private fun preguntar(cual: Guardado?) {
-        val acabado = {
-            if (!ventana.isDestroyed) {
-                Aviso.mostrar(ventana, if (cual == null) "Caché borrada" else "Borrado: ${cual.titulo.replaceFirstChar(Char::lowercase)}")
-                medir()
-            }
-        }
+    private fun preguntar(pregunta: String, quePasa: String, si: String, hacer: () -> Unit) {
         AlertDialog.Builder(ventana)
-            .setTitle(cual?.titulo ?: "¿Borrar toda la caché?")
-            .setMessage(cual?.alBorrar ?: Guardado.entries.joinToString("\n") { "• ${it.titulo}" })
-            .setPositiveButton(if (cual == null) "Borrar todo" else "Borrar") { _, _ -> if (cual == null) Guardado.borrarTodo(ventana, acabado) else cual.borrar(ventana, acabado) }
+            .setTitle(pregunta)
+            .setMessage(quePasa)
+            .setPositiveButton(si) { _, _ -> hacer() }
             .setNegativeButton("Cancelar", null)
             .show()
     }
 
+    private fun acabado(que: String) = { fallo: String? ->
+        if (!ventana.isDestroyed) {
+            Aviso.mostrar(ventana, if (fallo == null) "Borrado: $que" else "No se ha podido borrar $que: $fallo")
+            medir()
+        }
+    }
+
+    private fun restaurarDeFabrica() {
+        if (Operaciones.tareas.isNotEmpty()) return Aviso.mostrar(ventana, "Espera a que terminen las copias en marcha, o cancélalas")
+        preguntar(
+            "¿Restaurar de fábrica?",
+            "PiExplorer queda como recién instalado. Se borran para siempre los archivos de la papelera de este dispositivo y de las tarjetas que estén puestas, " +
+                "y se pierden las opciones, los favoritos, las pestañas, los historiales, las cuentas y los servidores.\n\n" +
+                "El resto de tus archivos no se toca, tampoco los de MEGA y Google Drive.\n\n" +
+                "Al terminar, la aplicación se cierra. Cuando la abras te volverá a pedir permiso para ver los archivos.",
+            DE_FABRICA,
+        ) {
+            // Mientras se preguntaba ha podido empezar alguna.
+            if (Operaciones.tareas.isNotEmpty()) return@preguntar Aviso.mostrar(ventana, "Espera a que terminen las copias en marcha, o cancélalas")
+            val espera = AlertDialog.Builder(ventana).setTitle("Restaurando…").setMessage("La aplicación se cerrará sola.").setCancelable(false).show()
+            Guardado.restaurarDeFabrica(ventana) { fallo ->
+                if (ventana.isDestroyed) return@restaurarDeFabrica
+                espera.dismiss()
+                AlertDialog.Builder(ventana).setTitle("No se ha podido restaurar").setMessage("$fallo.").setPositiveButton("Cerrar", null).show()
+            }
+        }
+    }
+
     companion object {
-        const val TITULO = "Caché"
+        const val TITULO = "Caché y datos guardados"
+        const val DE_FABRICA = "Restaurar de fábrica"
     }
 }
 

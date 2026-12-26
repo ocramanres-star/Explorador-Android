@@ -62,15 +62,36 @@ class FormasEnPantallaTest : PruebaConVentanas() {
             Recientes.poner(Recientes.con(emptyList(), Reciente(File(origen, "a.txt").path, "a.txt", 4, 1, 1), 10))
         }
         assertEquals("1 carpeta", Guardado.FORMAS.cuanto(contexto))
-        enPrincipal { Guardado.borrarTodo(v) { fin.countDown() } }
+        enPrincipal { Guardado.borrarCache(v) { fin.countDown() } }
         assertTrue("Termina", fin.await(10, TimeUnit.SECONDS))
-        Guardado.entries.filter { it != Guardado.MINIATURAS }.forEach { assertEquals("$it", Guardado.NADA, it.cuanto(contexto)) }
+        Guardado.deCache.filter { it != Guardado.MINIATURAS && it != Guardado.REGISTRO }.forEach { assertEquals("$it", Guardado.NADA, it.cuanto(contexto)) }
         esperarLista("como al principio", Vista.DETALLES, "a.txt")
         assertTrue(!copia.exists() && File(origen, "a.txt").exists())
         assertEquals(listOf(Favorito(origen.path, "mío")), enPrincipal { Opciones.favoritos })
         enPrincipal { v.abrirOpciones(PaginaCache.TITULO) }
         SystemClock.sleep(1500)
         capturar("cache")
+    }
+
+    /** Restaurar de fábrica cerraría también la prueba: solo se comprueba lo que pregunta. */
+    @Test fun laPapeleraYLasOpcionesSeBorranDesdeLaCache() {
+        val v = abierta()
+        File(origen, "fuera.txt").writeText("fuera")
+        val interna = Unidades.locales(contexto).first { !it.extraible }
+        interna.papelera.meter(File(origen, "fuera.txt"))
+        assertTrue(Guardado.PAPELERA.cuanto(contexto) != Guardado.NADA)
+        enPrincipal { v.abrirOpciones(PaginaCache.TITULO) }
+        SystemClock.sleep(1500)
+        capturar("cache-y-datos")
+        enPrincipal { Guardado.PAPELERA.borrar(v) {} }
+        esperar("vacía") { Guardado.PAPELERA.cuanto(contexto) == Guardado.NADA }
+        assertTrue("Lo demás sigue", File(origen, "a.txt").exists())
+        enPrincipal {
+            Opciones.favoritos = listOf(Favorito(origen.path, "mío"))
+            Guardado.OPCIONES.borrar(v) {}
+        }
+        assertEquals(Favoritos.normales, enPrincipal { Opciones.favoritos })
+        esperar("la ventana, otra vez") { enPrincipal { MainActivity.visibles.singleOrNull()?.let { it !== v } == true } }
     }
 
     private fun abierta(): MainActivity {

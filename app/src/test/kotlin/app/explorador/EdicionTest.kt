@@ -56,6 +56,20 @@ class EdicionTest {
         deshacerYRehacer(r, antes)
     }
 
+    @Test fun vaciarLaPapeleraSoloBorraLoQueHayEnElla() {
+        val (a, b) = archivo("a.txt") to archivo("b.txt")
+        edicion.aPapelera(listOf(Elemento.de(a)))
+        assertEquals(1, interna.papelera.listar().size)
+        assertTrue(interna.papelera.ocupa() > 0)
+        interna.papelera.vaciar()
+        assertEquals(0, interna.papelera.listar().size)
+        edicion.aPapelera(listOf(Elemento.de(archivo("c.txt"))))
+        interna.papelera.quitarDelTodo()
+        assertEquals(listOf("b.txt"), tablet.list()!!.toList())
+        assertEquals("b.txt", b.readText())
+        interna.papelera.quitarDelTodo()
+    }
+
     @Test fun cambiaNombresQueSePisanEntreSi() {
         val archivos = listOf("1", "2", "3").map { archivo("n/$it.txt", it) }
         val antes = foto()
