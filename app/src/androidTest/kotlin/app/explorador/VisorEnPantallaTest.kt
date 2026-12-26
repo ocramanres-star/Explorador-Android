@@ -1,5 +1,6 @@
 package app.explorador
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -31,6 +32,8 @@ class VisorEnPantallaTest : PruebaConVentanas() {
     @Test fun pasaDeUnaFotoAOtraYSeAmplia() {
         listOf("foto1.png", "foto2.png", "foto10.jpg").forEachIndexed { i, nombre -> foto(nombre, i) }
         File(origen, "foto3").mkdirs()
+        // Como quien viene de una versión en la que esta opción no existía.
+        contexto.getSharedPreferences("opciones", Context.MODE_PRIVATE).edit().remove("visorEnRecientes").commit()
         val v = unaVentana(5)
         enPrincipal { v.abrir(elemento("foto2.png")) }
         val visor = esperarVisor("foto2.png")
@@ -71,6 +74,9 @@ class VisorEnPantallaTest : PruebaConVentanas() {
         tecla(KeyEvent.KEYCODE_BACK)
         esperar("la carpeta otra vez") { enPrincipal { visor.isDestroyed && v in MainActivity.visibles } }
         esperar("en Recientes, con lo último primero") { enPrincipal { Recientes.lista }.map { it.nombre }.take(2) == listOf("foto2.png", "foto10.jpg") }
+        enPrincipal { MainActivity::class.java.getDeclaredMethod("ir", Elemento::class.java).apply { isAccessible = true }.invoke(v, UnidadRecientes.raiz) }
+        esperar("la foto en la carpeta de Recientes") { enPrincipal { v.window.decorView.buscar { it.contentDescription == "foto2.png" && it.isShown } } != null }
+        capturar("recientes-tras-el-visor")
     }
 
     @Test fun reproduceUnVideoConGestos() {
