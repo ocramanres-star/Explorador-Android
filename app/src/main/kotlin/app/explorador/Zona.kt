@@ -72,7 +72,11 @@ class Zona(
     val enRecientes get() = carpeta == UnidadRecientes.raiz
     val enZip get() = carpeta.id.startsWith(UnidadZip.PREFIJO)
     val enBusqueda get() = carpeta.id.startsWith(Consulta.PREFIJO)
-    val orden get() = if (enRecientes) pestana.ordenRecientes else pestana.orden
+    val forma get() = Opciones.forma(carpeta.id)
+    val orden get() = forma.orden
+
+    /** La que tiene la lista; puede no ser todavía la de la carpeta. */
+    private var puesta: Forma? = null
 
     private var libres: Long? = null
     @Volatile private var lectura = 0
@@ -415,6 +419,8 @@ class Zona(
         val pedida = leida.carpeta
         val consulta = Consulta.leer(pedida.id) ?: return
         val deNuevo = buscada != pedida.id
+        puesta = puesta?.copy(orden = orden)
+        if (puesta?.vista != forma.vista) aplicarVista()
         val (comoOrdenar, conOcultos) = orden to Opciones.ocultos
         buscando = true
         libres = null
@@ -498,12 +504,24 @@ class Zona(
     }
 
     fun ponerVista(nueva: Vista) {
-        pestana.vista = nueva
-        aplicarVista()
+        Opciones.ponerForma(carpeta.id, forma.copy(vista = nueva))
+        MainActivity.formasHanCambiado()
+    }
+
+    /** Se ha elegido otra vista u otro orden, aquí o en otro sitio en el que se ve la misma carpeta. */
+    fun formaHaCambiado() {
+        val antes = puesta ?: return
+        if (enInicio || forma == antes) return
+        if (forma.vista != antes.vista) aplicarVista()
+        if (forma.orden == antes.orden) return
+        puesta = forma
+        rellenarCabecera()
+        refrescar()
     }
 
     private fun aplicarVista() {
-        val nueva = pestana.vista
+        val nueva = forma.vista
+        puesta = Forma(nueva, puesta?.orden ?: orden)
         lista.vista = nueva
         vistaLista.stretchMode = GridView.STRETCH_COLUMN_WIDTH
         when (nueva) {
@@ -526,7 +544,7 @@ class Zona(
         mostrarFiltros()
         inicio.visibility = if (enInicio) View.VISIBLE else View.GONE
         vistaLista.visibility = if (enInicio) View.GONE else View.VISIBLE
-        cabecera.visibility = if (pestana.vista == Vista.DETALLES && !enInicio) View.VISIBLE else View.GONE
+        cabecera.visibility = if (lista.vista == Vista.DETALLES && !enInicio) View.VISIBLE else View.GONE
     }
 
     private fun ajustarColumnas() {
@@ -575,14 +593,8 @@ class Zona(
     }
 
     fun ordenarPor(nuevo: Orden) {
-        if (enRecientes) {
-            pestana.ordenRecientes = nuevo
-        } else {
-            pestana.orden = nuevo
-            Opciones.orden = nuevo
-        }
-        rellenarCabecera()
-        refrescar()
+        Opciones.ponerForma(carpeta.id, forma.copy(orden = nuevo))
+        MainActivity.formasHanCambiado()
     }
 
     /** Lo que se ve de una carpeta, leído fuera del hilo principal. */
@@ -615,6 +627,7 @@ class Zona(
         if (unidad is UnidadBusqueda) return leerBusqueda(unidad, leida, turno)
         buscada = null
         val comoOrdenar = orden
+        puesta = puesta?.copy(orden = comoOrdenar)
         val conOcultos = Opciones.ocultos
         MainActivity.lector.execute {
             val resultado = runCatching { leer(unidad, pedida, comoOrdenar, conOcultos) }
@@ -623,6 +636,8 @@ class Zona(
                 if (ventana.isDestroyed || turno != lectura || leida !== pestana || pedida != leida.carpeta) return@runOnUiThread
                 resultado.onSuccess {
                     leida.carpeta = it.carpeta
+                    // Cada carpeta tiene su vista: se cambia al llegar sus archivos, no antes.
+                    if (puesta?.vista != forma.vista) aplicarVista()
                     mostrarRuta(it.ruta)
                     libres = it.libres
                     vacia.text = if (enPapelera) "La papelera está vacía" else if (enRecientes) PanelRecientes.SIN_NADA else "Esta carpeta está vacía"
@@ -632,6 +647,8 @@ class Zona(
                     if (porRecuperar) recuperar(leida)
                     seleccionarPorVer()
                     if (it.carpeta != pedida) ventana.alCambiarCarpeta(this)
+                    // La pedida ya no existía, y esta otra tiene su propio orden.
+                    if (orden != comoOrdenar) refrescar()
                 }.onFailure { ventana.avisar("No se puede abrir la carpeta: ${it.message}") }
             }
         }
@@ -782,7 +799,7 @@ class Zona(
     /** La de esa unidad, tal como quedó la última vez que se vio en esta pestaña. */
     private fun interior(unidad: Unidad): Zona = interiores.getOrPut(unidad.raiz.id) {
         val suyo = pestana.interiores.getOrPut(unidad.raiz.id) {
-            Grupo(listOf(Pestana(unidad.raiz, vista = Opciones.vista, orden = Opciones.orden)))
+            Grupo(listOf(Pestana(unidad.raiz)))
         }
         Zona(ventana, suyo, piezasNormales, this, unidad.raiz).apply {
             vistaLista.isNestedScrollingEnabled = true

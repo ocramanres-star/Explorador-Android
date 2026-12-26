@@ -8,25 +8,17 @@ enum class Aparte(val titulo: String) {
     PESTANA("Una pestaña nueva"), OTRA_VISTA("Una pestaña en la otra vista"), VENTANA("Una ventana nueva")
 }
 
-/** Una carpeta abierta, con su historial y su forma de verla. */
-class Pestana(
-    var carpeta: Elemento,
-    var historial: Historial<Elemento> = Historial(),
-    var vista: Vista = Vista.DETALLES,
-    var orden: Orden = Orden(),
-) {
+/** Una carpeta abierta, con su historial. Cómo se ve depende de la carpeta: está en [Opciones.forma]. */
+class Pestana(var carpeta: Elemento, var historial: Historial<Elemento> = Historial()) {
     /** Lo que estaba elegido y por dónde iba la lista cuando dejó de verse. */
     var elegidos: Set<String> = emptySet()
     var primera = 0
 
-    /** Las unidades abiertas en la página de inicio, por su raíz: cada una con su vista, su orden y lo elegido. */
+    /** Las unidades abiertas en la página de inicio, por su raíz: cada una con lo elegido. */
     val interiores = HashMap<String, Grupo>()
 
-    /** El historial tiene su propio orden: lo último abierto, primero. */
-    var ordenRecientes = Orden(Criterio.FECHA, descendente = true)
-
     /** Otra en la misma carpeta, como si se acabara de abrir. */
-    fun duplicar(en: Elemento = carpeta) = Pestana(en, vista = vista, orden = orden)
+    fun duplicar(en: Elemento = carpeta) = Pestana(en)
 }
 
 /** Las pestañas de una vista. Siempre hay una activa, salvo que no quede ninguna. */

@@ -137,7 +137,7 @@ class WidgetCarpeta : AppWidgetProvider() {
                 R.id.widget_lista,
                 PendingIntent.getActivity(contexto, cual, Intent(contexto, AbrirDeFuera::class.java).setAction("$cual"), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
             )
-            vistas.setRemoteAdapter(R.id.widget_lista, filas(contexto, carpeta, Opciones.orden.aplicar(archivos.orEmpty()), claro, oscuro))
+            vistas.setRemoteAdapter(R.id.widget_lista, filas(contexto, carpeta, Opciones.forma(carpeta?.path.orEmpty()).orden.aplicar(archivos.orEmpty()), claro, oscuro))
             gestor(contexto).updateAppWidget(cual, RemoteViews(mapOf(PEQUENO to pequeno(contexto, cual, carpeta), GRANDE to vistas)))
         }
 

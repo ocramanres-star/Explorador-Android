@@ -31,15 +31,10 @@ object Sesion {
         .put("carpeta", carpeta(p.carpeta))
         .put("atras", JSONArray(p.historial.atras.takeLast(MAXIMO_HISTORIAL).map(::carpeta)))
         .put("adelante", JSONArray(p.historial.adelante.takeLast(MAXIMO_HISTORIAL).map(::carpeta)))
-        .put("vista", p.vista.name)
-        .put("criterio", p.orden.criterio.name)
-        .put("descendente", p.orden.descendente)
 
     private fun pestana(o: JSONObject) = Pestana(
         carpeta(o.getJSONObject("carpeta")),
         Historial(o.getJSONArray("atras").objetos().map(::carpeta), o.getJSONArray("adelante").objetos().map(::carpeta)),
-        Vista.valueOf(o.getString("vista")),
-        Orden(Criterio.valueOf(o.getString("criterio")), o.getBoolean("descendente")),
     )
 
     private fun carpeta(e: Elemento) = JSONObject().put("id", e.id).put("nombre", e.nombre)

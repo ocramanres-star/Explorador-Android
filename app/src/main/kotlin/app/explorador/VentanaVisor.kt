@@ -442,10 +442,11 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private fun buscarCarpeta() {
         val archivo = peticion.elementos.single()
         val unidad = peticion.unidad
-        val (orden, conOcultos) = Opciones.orden to Opciones.ocultos
+        val conOcultos = Opciones.ocultos
         lector.execute {
-            val carpeta = runCatching { unidad.padre(archivo)?.let(unidad::listar) }.getOrNull() ?: return@execute
-            val todos = orden.aplicar(carpeta.filter { Visor.puede(it) && (conOcultos || it == archivo || !estaOculto(it.nombre)) })
+            val suya = runCatching { unidad.padre(archivo) }.getOrNull() ?: return@execute
+            val carpeta = runCatching { unidad.listar(suya) }.getOrNull() ?: return@execute
+            val todos = Opciones.forma(suya.id).orden.aplicar(carpeta.filter { Visor.puede(it) && (conOcultos || it == archivo || !estaOculto(it.nombre)) })
             runOnUiThread {
                 val indice = todos.indexOf(archivo)
                 if (isDestroyed || indice < 0) return@runOnUiThread

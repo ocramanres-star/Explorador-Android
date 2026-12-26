@@ -336,7 +336,7 @@ open class MainActivity : Activity() {
         AlAbrirNueva.MISMA -> carpeta
     }
 
-    private fun pestanaEn(destino: Elemento) = Pestana(destino, vista = Opciones.vista, orden = Opciones.orden)
+    private fun pestanaEn(destino: Elemento) = Pestana(destino)
 
     override fun onStart() {
         super.onStart()
@@ -1012,15 +1012,25 @@ open class MainActivity : Activity() {
     // ---- Menús ----
 
     private fun menuVer(boton: View) = menu(boton) {
-        opciones(this, 1, Vista.entries, zona.pestana.vista, { it.titulo }) {
-            Opciones.vista = it
-            ponerVista(it)
-        }
+        opciones(this, 1, Vista.entries, zona.forma.vista, { it.titulo }, ::ponerVista)
+        if (Opciones.formaPorCarpeta && !zona.enRecientes) orden(this, "Usar esta vista y este orden en todas") { usarEnTodas(zona.forma) }
         marca(this, "Extensiones de los archivos", Opciones.extensiones) {
             Opciones.extensiones = it
             abiertas.forEach { ventana -> ventana.zonas.values.flatMap(Zona::todas).forEach { zona -> zona.lista.extensiones = it } }
         }
         marca(this, Partes.OCULTOS, Opciones.ocultos) { alternarOcultos() }
+    }
+
+    private fun usarEnTodas(forma: Forma) {
+        val (general, suyas) = Forma(Opciones.vista, Opciones.orden) to Opciones.formas
+        fun poner(nueva: Forma, propias: Map<String, Forma>) {
+            Opciones.vista = nueva.vista
+            Opciones.orden = nueva.orden
+            Opciones.formas = propias
+            formasHanCambiado()
+        }
+        poner(forma, suyas.filterKeys { it == UnidadRecientes.raiz.id })
+        mensaje.mostrar("Todas las carpetas se ven como esta") { poner(general, suyas) }
     }
 
     private fun menuOrdenar(boton: View) = menu(boton) {
@@ -1236,9 +1246,11 @@ open class MainActivity : Activity() {
             Audio.poner(if (conocida >= 0) alrededor else Audio.canciones(listOf(archivo), unidad), maxOf(conocida, 0))
             return Audio.ver(this)
         }
-        val (orden, conOcultos) = Opciones.orden to Opciones.ocultos
+        val conOcultos = Opciones.ocultos
         lector.execute {
-            val otras = runCatching { unidad.padre(archivo)?.let(unidad::listar) }.getOrNull().orEmpty()
+            val suya = runCatching { unidad.padre(archivo) }.getOrNull()
+            val orden = Opciones.forma(suya?.id.orEmpty()).orden
+            val otras = runCatching { suya?.let(unidad::listar) }.getOrNull().orEmpty()
             val todas = Audio.canciones(orden.aplicar(otras.filter { it == archivo || conOcultos || !estaOculto(it.nombre) }), unidad)
                 .takeIf { suyas -> suyas.any { it.elemento == archivo } } ?: Audio.canciones(listOf(archivo), unidad)
             runOnUiThread {
@@ -1251,14 +1263,14 @@ open class MainActivity : Activity() {
     /** Las canciones elegidas y las de las carpetas elegidas, con las de dentro. */
     private fun aLaCola(elegidos: List<Elemento>, aContinuacion: Boolean) {
         val unidad = Unidades.de(unidades, elegidos.first().id) ?: return
-        val (orden, conOcultos) = zona.orden to Opciones.ocultos
+        val conOcultos = Opciones.ocultos
         lector.execute {
             val encontradas = mutableListOf<Elemento>()
             fun buscar(elementos: List<Elemento>) {
                 for (elemento in elementos) when {
                     encontradas.size >= MAXIMO_COLA -> return
                     elemento.esCarpeta -> buscar(
-                        orden.aplicar(runCatching { unidad.listar(elemento) }.getOrDefault(emptyList()).filter { conOcultos || !estaOculto(it.nombre) }),
+                        Opciones.forma(elemento.id).orden.aplicar(runCatching { unidad.listar(elemento) }.getOrDefault(emptyList()).filter { conOcultos || !estaOculto(it.nombre) }),
                     )
                     Audio.puede(elemento) -> encontradas += elemento
                 }
@@ -2154,6 +2166,8 @@ open class MainActivity : Activity() {
             if (movidos != Opciones.favoritos) ponerFavoritos(movidos)
             val vestidas = resultado.cambios.filterIsInstance<Cambio.Movido>().fold(Opciones.aspectos, Aspecto::seguir)
             if (vestidas != Opciones.aspectos) ponerAspectos(vestidas)
+            val formas = resultado.cambios.filterIsInstance<Cambio.Movido>().fold(Opciones.formas, Formas::seguir)
+            if (formas != Opciones.formas) Opciones.formas = formas
             WidgetCarpeta.seguir(this, resultado.cambios.filterIsInstance<Cambio.Movido>())
             WidgetCarpeta.haCambiado(this)
             Miniaturas.limpiarZip()
@@ -2460,6 +2474,12 @@ open class MainActivity : Activity() {
                     zona.refrescarInicio()
                 }
             }
+        }
+
+        /** Se ha elegido otra vista u otro orden, para una carpeta o para todas. */
+        fun formasHanCambiado() {
+            abiertas.firstOrNull()?.let(WidgetCarpeta::haCambiado)
+            abiertas.forEach { ventana -> ventana.zonas.values.flatMap(Zona::todas).forEach(Zona::formaHaCambiado) }
         }
 
         /** Las opciones han cambiado enteras: todas las ventanas se vuelven a hacer, con sus pestañas. */

@@ -42,6 +42,8 @@ abstract class PruebaConVentanas {
             Opciones.iniciar(contexto)
             Opciones.vista = Vista.DETALLES
             Opciones.orden = Orden()
+            Opciones.formaPorCarpeta = true
+            Opciones.formas = emptyMap()
             Opciones.ocultos = false
             Opciones.sesion = null
             Opciones.arranque = Arranque.RECUPERAR

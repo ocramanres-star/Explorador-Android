@@ -17,6 +17,7 @@ class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
         explicacion("Versión ${Pruebas.version(ventana)}")
         // Primero, lo que más se cambia.
         enlace(PaginaInterfaz.TITULO, "Barras, paneles, letra y página de inicio") { PaginaInterfaz(panel) }
+        enlace(PaginaFormas.TITULO, "Iconos, lista o detalles, y si cada carpeta recuerda lo suyo") { PaginaFormas(panel) }
         enlace(PaginaVisor.TITULO, "Con qué se abren y cómo se manejan") { PaginaVisor(panel) }
         enlace(PaginaAudio.TITULO, "Con qué se abre la música, y su cola") { PaginaAudio(panel) }
         enlace(PaginaPrivacidad.TITULO, "Archivos ocultos, historiales y miniaturas guardadas") { PaginaPrivacidad(panel) }
@@ -54,6 +55,46 @@ class PaginaRespaldo(panel: PanelOpciones) : Pagina(panel, TITULO) {
 
     companion object {
         const val TITULO = "Guardar y restaurar las opciones"
+    }
+}
+
+/** La vista y el orden generales, y si cada carpeta recuerda los suyos. */
+class PaginaFormas(panel: PanelOpciones) : Pagina(panel, TITULO) {
+    override val restablecer = {
+        Opciones.vista = Vista.DETALLES
+        Opciones.orden = Orden()
+        Opciones.formaPorCarpeta = true
+        MainActivity.formasHanCambiado()
+    }
+
+    private fun cambiar(accion: () -> Unit) {
+        accion()
+        MainActivity.formasHanCambiado()
+    }
+
+    override fun rellenar() {
+        titulo("Al cambiar la vista o el orden")
+        elegir(listOf(true, false), Opciones.formaPorCarpeta, 1, { if (it) "Se recuerda en esa carpeta" else "Cambia en todas las carpetas" }) {
+            cambiar { Opciones.formaPorCarpeta = it }
+        }
+        explicacion("Se guarda solo, y sigue igual al cerrar la aplicación y volver a abrirla.")
+        titulo(if (Opciones.formaPorCarpeta) "Vista de las que no has cambiado" else "Vista")
+        elegir(Vista.entries, Opciones.vista, 3, { it.titulo }) { cambiar { Opciones.vista = it } }
+        titulo(if (Opciones.formaPorCarpeta) "Orden de las que no has cambiado" else "Orden")
+        val orden = Opciones.orden
+        elegir(Criterio.entries, orden.criterio, 2, { it.titulo }) { cambiar { Opciones.orden = orden.copy(criterio = it) } }
+        elegir(listOf(false, true), orden.descendente, 2, { if (it) "Descendente" else "Ascendente" }) { cambiar { Opciones.orden = orden.copy(descendente = it) } }
+        val propias = Opciones.formas.size
+        if (Opciones.formaPorCarpeta && propias > 0) {
+            boton(if (propias == 1) "Olvidar la de 1 carpeta" else "Olvidar las de $propias carpetas") {
+                cambiar { Opciones.formas = emptyMap() }
+                volverARellenar()
+            }
+        }
+    }
+
+    companion object {
+        const val TITULO = "Vista y orden de las carpetas"
     }
 }
 

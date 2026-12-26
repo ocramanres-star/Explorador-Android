@@ -33,6 +33,7 @@ object Opciones {
             datos.edit().putString("temasPropios", Temas.escribir(valor)).apply()
         }
 
+    /** La vista y el orden generales: los de las carpetas en las que no se ha elegido otra cosa. */
     var vista: Vista
         get() = leer("vista", Vista.DETALLES)
         set(valor) = guardar("vista", valor)
@@ -43,6 +44,35 @@ object Opciones {
             guardar("criterio", valor.criterio)
             datos.edit().putBoolean("descendente", valor.descendente).apply()
         }
+
+    /** Si cada carpeta recuerda su vista y su orden. Si no, al cambiarlos cambian en todas. */
+    var formaPorCarpeta: Boolean
+        get() = datos.getBoolean("formaPorCarpeta", true)
+        set(valor) = datos.edit().putBoolean("formaPorCarpeta", valor).apply()
+
+    private var formasLeidas: Map<String, Forma>? = null
+
+    var formas: Map<String, Forma>
+        get() = formasLeidas ?: Formas.leer(datos.getString("formas", null)).also { formasLeidas = it }
+        set(valor) {
+            formasLeidas = valor
+            datos.edit().putString("formas", Formas.escribir(valor)).apply()
+        }
+
+    /** El historial siempre tiene la suya. */
+    private fun conFormaPropia(id: String) = formaPorCarpeta || id == UnidadRecientes.raiz.id
+
+    /** Cómo se ve la carpeta que tiene ese identificador. */
+    fun forma(id: String): Forma = formas[Formas.clave(id)]?.takeIf { conFormaPropia(id) } ?: Formas.normal(id, Forma(vista, orden))
+
+    fun ponerForma(id: String, forma: Forma) {
+        if (conFormaPropia(id)) {
+            formas = Formas.con(formas, id, forma)
+        } else {
+            vista = forma.vista
+            orden = forma.orden
+        }
+    }
 
     var ocultos: Boolean
         get() = datos.getBoolean("ocultos", false)
@@ -397,13 +427,14 @@ object Opciones {
         leidos = null
         favoritosLeidos = null
         aspectosLeidos = null
+        formasLeidas = null
         temasLeidos = null
     }
 
     /** Una opción guardada con otro tipo cerraría la aplicación al leerla: se leen todas. */
     private fun comprobar() {
         listOf(
-            tema, vista, orden, ocultos, extensiones, opcionesFijas, sitioOpciones, atajos, atajosVisor, preguntar, encerrar, esperaPestana, alPulsarIcono,
+            tema, vista, orden, formaPorCarpeta, formas, ocultos, extensiones, opcionesFijas, sitioOpciones, atajos, atajosVisor, preguntar, encerrar, esperaPestana, alPulsarIcono,
             pestanaNueva, ventanaNueva, aparte, arranque, todasLasPestanas, almacen, maximoRecientes, recientesOcultos, guardarBusquedas, guardarMiniaturasZip, recientesEnInicio,
             unidadesInicio, altoUnidades, favoritos, aspectos, abreImagenes, abreVideos, abreZip, visorAparte, saltoVideo, videoSiguiente, visorEnRecientes,
             temasPropios, botonesVisor, iconosVisor, barraVisor, dobleVideo, dobleFoto, mantenerVisor, deslizarAvanza, bordesPasan,
