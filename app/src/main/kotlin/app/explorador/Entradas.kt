@@ -7,6 +7,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.ImageView
 import android.widget.LinearLayout
 import app.explorador.mega.Mega
+import app.explorador.nube.Cuentas
 import app.explorador.red.Redes
 
 /** Un sitio al que ir desde el panel de navegación o desde la página de inicio. */
@@ -49,7 +50,8 @@ class Entrada(
         fun externo() = listOfNotNull(
             if (Mega.estado is Mega.Estado.Desconectada) null else
                 Entrada("MEGA", R.drawable.ic_nube, Mega.unidad.raiz, admiteArrastre = Mega.estado is Mega.Estado.Conectada),
-        ) + Redes.unidades.map { Entrada(it.nombre, R.drawable.ic_servidor, it.raiz, admiteArrastre = false) }
+        ) + Cuentas.unidades.map { Entrada(it.nombre, R.drawable.ic_nube, it.raiz, admiteArrastre = false) } +
+            Redes.unidades.map { Entrada(it.nombre, R.drawable.ic_servidor, it.raiz, admiteArrastre = false) }
 
         fun tituloDispositivo(contexto: Context) =
             if (contexto.resources.configuration.smallestScreenWidthDp >= 600) "Esta tablet" else "Este dispositivo"

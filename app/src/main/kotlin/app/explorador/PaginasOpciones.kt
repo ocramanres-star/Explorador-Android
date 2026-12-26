@@ -6,6 +6,7 @@ import android.text.format.DateUtils
 import android.text.format.Formatter
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
+import app.explorador.nube.Cuentas
 import app.explorador.red.DialogoServidor
 import app.explorador.red.Redes
 import app.explorador.red.UnidadRed
@@ -24,7 +25,7 @@ class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
         enlace("Menú contextual", "Qué lleva y en qué orden") { PaginaMenus(panel) }
         enlace(PaginaVentanas.TITULO, "Qué hace el icono de la aplicación y qué abre cada una") { PaginaVentanas(panel) }
         enlace("Al abrir la aplicación", Opciones.arranque.titulo) { PaginaArranque(panel) }
-        enlace("Cuentas y servicios", "MEGA y servidores de la red local") { PaginaCuentas(panel) }
+        enlace("Cuentas y servicios", "MEGA, Google Drive y servidores de la red local") { PaginaCuentas(panel) }
         enlace(PaginaRespaldo.TITULO, "En un archivo, para volver a ellas o llevarlas a otro dispositivo") { PaginaRespaldo(panel) }
         enlace("Pruebas") { PaginaPruebas(panel) }
         fila("Licencias") { DialogoMega.licencias(ventana) }
@@ -318,6 +319,21 @@ class PaginaCuentas(panel: PanelOpciones) : Pagina(panel, "Cuentas y servicios")
             if (estado is Mega.Estado.Fallo) boton("Reintentar") { Mega.reanudar() }
             boton("Cambiar de cuenta") { salir("Cambiar de cuenta") { DialogoMega.entrar(ventana) {} } }
             boton("Cerrar sesión") { salir("Cerrar sesión") {} }
+        }
+        titulo("Google Drive")
+        val correo = Cuentas.correoDrive
+        explicacion(correo ?: "No hay ninguna cuenta conectada.")
+        if (correo == null) {
+            boton("Conectar una cuenta", R.drawable.ic_nube) { ventana.entrarEnDrive() }
+        } else {
+            boton("Quitar la cuenta") {
+                AlertDialog.Builder(ventana)
+                    .setTitle("Quitar Google Drive")
+                    .setMessage("Esta app deja de tener permiso para usar tu cuenta. Tus archivos seguirán en Google Drive; las copias en marcha con él se interrumpirán.")
+                    .setPositiveButton("Quitar") { _, _ -> Cuentas.quitarDrive() }
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            }
         }
         titulo("Servidores de la red local")
         if (Redes.unidades.isEmpty()) explicacion("Ordenadores y discos de tu red con carpetas compartidas, como los que Windows muestra en «Red».")

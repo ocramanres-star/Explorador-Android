@@ -20,7 +20,6 @@ import android.widget.LinearLayout
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
 import app.explorador.mega.UnidadMega
-import app.explorador.red.UnidadRed
 import java.io.IOException
 
 /** Una parte de la ventana que avisa en cuanto se toca, antes de que el toque haga nada. */
@@ -708,7 +707,7 @@ class Zona(
                 is Mega.Estado.Fallo ->
                     return poner("No se ha podido conectar con MEGA: ${estado.motivo}.", "Reintentar") { Mega.reanudar() }
             }
-        } else if (unidad !is UnidadRed && !Environment.isExternalStorageManager()) {
+        } else if (unidad !is UnidadNube && !Environment.isExternalStorageManager()) {
             poner("Para ver tus archivos, la app necesita el permiso «Acceso a todos los archivos».", "Dar permiso") {
                 ventana.pedirPermiso()
             }

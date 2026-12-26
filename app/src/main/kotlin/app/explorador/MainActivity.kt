@@ -5,8 +5,8 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.ClipData
-import android.content.Context
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
@@ -45,6 +45,8 @@ import android.window.OnBackInvokedDispatcher
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
 import app.explorador.mega.UnidadMega
+import app.explorador.nube.Cuentas
+import app.explorador.nube.UnidadServicio
 import app.explorador.red.DialogoServidor
 import app.explorador.red.Redes
 import app.explorador.red.UnidadRed
@@ -169,6 +171,7 @@ open class MainActivity : Activity() {
         Cronometro.marcar("ajustes")
         Mega.iniciar(this)
         Redes.iniciar(this)
+        Cuentas.iniciar(this)
         leerUnidades()
         Cronometro.marcar("unidades")
         distribucion = inicial(guardado)
@@ -192,7 +195,8 @@ open class MainActivity : Activity() {
             abiertas.forEach { it.mostrarTareas() }
             abiertas.firstOrNull()?.let { ServicioTransferencias.avisarPendientes(it.applicationContext) }
         }
-        Redes.alCambiar = { abiertas.forEach { it.redesHanCambiado() } }
+        Redes.alCambiar = { abiertas.forEach { it.serviciosHanCambiado() } }
+        Cuentas.alCambiar = Redes.alCambiar
         Mega.alCambiar = { archivos -> abiertas.forEach { it.megaHaCambiado(archivos) } }
 
         tema = Tema.actual(this)
@@ -768,10 +772,12 @@ open class MainActivity : Activity() {
     }
 
     private fun anadirAlmacenamiento() {
-        // Aquí se añadirán otros servicios.
         val tipos = listOf<Pair<String, () -> Unit>>(
             "MEGA" to {
                 if (Mega.estado is Mega.Estado.Desconectada) DialogoMega.entrar(this) { ir(Mega.unidad.raiz) } else avisar("MEGA ya está añadido")
+            },
+            "Google Drive" to {
+                if (Cuentas.correoDrive != null) avisar("Google Drive ya está añadido") else entrarEnDrive { ir(it.raiz) }
             },
             "Servidor de la red local" to { DialogoServidor.abrir(this) { ir(it.raiz) } },
         )
@@ -914,11 +920,11 @@ open class MainActivity : Activity() {
     // ---- Avisos de las vistas ----
 
     /** Los que se pueden explorar ahora. MEGA, solo si está añadido. */
-    fun almacenamientos() = unidades.filter { it is UnidadLocal || it is UnidadRed || it is UnidadMega && Mega.estado !is Mega.Estado.Desconectada }
+    fun almacenamientos() = unidades.filter { it is UnidadLocal || it is UnidadRed || it is UnidadServicio || it is UnidadMega && Mega.estado !is Mega.Estado.Desconectada }
 
     private fun leerUnidades() {
         val locales = Unidades.locales(this)
-        val reales = locales + UnidadInicio + UnidadRecientes + UnidadPapelera(locales) + Mega.unidad + Redes.unidades
+        val reales = locales + UnidadInicio + UnidadRecientes + UnidadPapelera(locales) + Mega.unidad + Cuentas.unidades + Redes.unidades
         unidades = (reales + UnidadZip(reales)).let { it + UnidadBusqueda(it) }
     }
 
@@ -928,7 +934,21 @@ open class MainActivity : Activity() {
         zonas.values.forEach(Zona::refrescar)
     }
 
-    private fun redesHanCambiado() {
+    fun entrarEnDrive(alEntrar: (UnidadServicio) -> Unit = {}) = Cuentas.anadirDrive(this) { unidad, fallo ->
+        when {
+            isDestroyed -> Unit
+            unidad != null -> alEntrar(unidad)
+            else -> AlertDialog.Builder(this).setTitle("Google Drive").setMessage("No se ha podido entrar: $fallo.").setPositiveButton("Cerrar", null).show()
+        }
+    }
+
+    @Deprecated("Android recomienda otra forma que solo existe en las ventanas de AndroidX")
+    override fun onActivityResult(pedido: Int, resultado: Int, datos: Intent?) {
+        super.onActivityResult(pedido, resultado, datos)
+        Cuentas.alVolver(pedido, resultado, datos)
+    }
+
+    private fun serviciosHanCambiado() {
         refrescar()
         opciones?.alCambiarFuera()
     }

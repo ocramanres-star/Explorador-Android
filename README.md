@@ -13,7 +13,7 @@ También la letra de cada elemento, el menú contextual, los favoritos, lo que s
 inicio propia), el panel de vista previa, el historial de archivos abiertos y los controles: atajos de teclado y gestos del ratón, de los dedos y del lápiz.
 
 Además permite añadir una cuenta de **MEGA** como almacenamiento externo y usarla como una unidad más: navegar, y copiar o mover
-archivos arrastrándolos en los dos sentidos. También los **servidores de la red local** que hablan SMB 2 o 3, como las
+archivos arrastrándolos en los dos sentidos. También **Google Drive**, y los **servidores de la red local** que hablan SMB 2 o 3, como las
 carpetas compartidas de Windows, Samba y los discos de red.
 
 ## Compilar
@@ -82,6 +82,9 @@ para publicar la aplicación.
 - `ServicioTransferencias.kt`: mantiene las copias en marcha sin ninguna ventana a la vista.
 - `mega/`: la cuenta de MEGA (`Mega.kt`), sus archivos (`UnidadMega.kt`) y la sesión cifrada
   (`CajaFuerte.kt`). La contraseña no se guarda.
+- `nube/`: los servicios web de archivos. `Servicio.kt` dice qué debe saber hacer cada uno, `Drive.kt` es Google Drive,
+  `UnidadServicio.kt` los convierte en unidades y `LlaveGoogle.kt` pide el permiso. Google reconoce la app por su nombre de
+  paquete y su firma, que hay que registrar en su consola; no hay ninguna clave en el código.
 - `red/`: los servidores de la red local (`Redes.kt`, `UnidadRed.kt`), cómo se encuentran (`Buscador.kt`) y el diálogo
   para añadirlos. La contraseña se guarda cifrada.
 - `Pruebas.kt`: informe de resultados en la tablet.
@@ -92,4 +95,5 @@ para publicar la aplicación.
 Todos con licencia permisiva y con su aviso dentro del APK: el SDK de MEGA (BSD de 2 cláusulas) y sus
 dependencias (OpenSSL, curl, Crypto++, libsodium, SQLite, ICU, libuv…), la biblioteca estándar de Kotlin,
 AndroidX ExifInterface, AndroidX Media3 (los vídeos del visor y la música) y Guava (Apache 2.0), smbj, asn-one, Commons IO y Commons Lang (Apache 2.0),
-smbj-rpc (BSD de 3 cláusulas), Bouncy Castle, SLF4J y MBassador (MIT) para la red local, y los iconos de Lucide (ISC y MIT). El SDK se compila sin FreeImage, FFmpeg ni PDFium.
+smbj-rpc (BSD de 3 cláusulas), Bouncy Castle, SLF4J y MBassador (MIT) para la red local,
+play-services-auth para elegir la cuenta de Google (de Google: gratuita, pero no de código abierto), y los iconos de Lucide (ISC y MIT). El SDK se compila sin FreeImage, FFmpeg ni PDFium.
