@@ -248,6 +248,7 @@ abstract class PruebaConVentanas {
         // El menú se abre en su propia ventana: se busca por accesibilidad en todas.
         var pulsado = false
         var antes: android.graphics.Rect? = null
+        var desdeCuando = 0L
         esperar("opción «$texto»") {
             automatizacion.windows.any { ventana ->
                 // Un diálogo puede llevar en el título las mismas palabras que en el botón.
@@ -256,8 +257,12 @@ abstract class PruebaConVentanas {
                 val nodo = iguales.firstOrNull { it.isClickable } ?: iguales.firstOrNull() ?: nodos.firstOrNull()
                 val zona = android.graphics.Rect().also { nodo?.getBoundsInScreen(it) }
                 // Mientras un diálogo se abre o sube el teclado, su sitio cambia: se toca cuando ya está quieto.
-                val quieto = nodo != null && zona == antes
-                if (nodo != null) antes = zona
+                // El teclado puede tardar en empezar a subir más de lo que se tarda en mirar dos veces.
+                if (nodo != null && zona != antes) {
+                    antes = zona
+                    desdeCuando = SystemClock.uptimeMillis()
+                }
+                val quieto = nodo != null && SystemClock.uptimeMillis() - desdeCuando >= 700
                 if (quieto) {
                     val punto = zona.exactCenterX() to zona.exactCenterY()
                     val inicio = SystemClock.uptimeMillis()
@@ -284,7 +289,7 @@ abstract class PruebaConVentanas {
     protected fun View.buscar(condicion: (View) -> Boolean): View? {
         if (condicion(this)) return this
         if (this is android.view.ViewGroup) {
-            for (i in 0 until childCount) getChildAt(i).buscar(condicion)?.let { return it }
+            for (i in 0 until childCount) getChildAt(i)?.buscar(condicion)?.let { return it }
         }
         return null
     }
