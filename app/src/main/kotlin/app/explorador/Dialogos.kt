@@ -29,7 +29,7 @@ class Dialogos(private val actividad: Activity, private val piezas: Piezas) {
      */
     fun nombre(
         titulo: String, boton: String, propuesto: String, esCarpeta: Boolean, ocupado: (String) -> Boolean,
-        extension: CampoExtension? = null, alAceptar: (String) -> Unit,
+        extension: CampoExtension? = null, alPedirMas: (() -> Unit)? = null, alAceptar: (String) -> Unit,
     ) {
         val campo = EditText(actividad).apply {
             setText(propuesto)
@@ -47,6 +47,7 @@ class Dialogos(private val actividad: Activity, private val piezas: Piezas) {
             }))
             .setPositiveButton(boton, null)
             .setNegativeButton("Cancelar", null)
+            .apply { alPedirMas?.let { mas -> setNeutralButton(MAS) { _, _ -> mas() } } }
             .create()
         // Un espacio al final casi siempre es del teclado en pantalla, no una intención.
         fun escrito() = campo.text.toString().trim()
@@ -85,7 +86,7 @@ class Dialogos(private val actividad: Activity, private val piezas: Piezas) {
         campo.setSelection(0, partir(propuesto, esCarpeta).first.length)
     }
 
-    private class AlEscribir(private val hacer: () -> Unit) : TextWatcher {
+    class AlEscribir(private val hacer: () -> Unit) : TextWatcher {
         override fun beforeTextChanged(texto: CharSequence?, inicio: Int, antes: Int, despues: Int) = Unit
         override fun onTextChanged(texto: CharSequence?, inicio: Int, antes: Int, despues: Int) = Unit
         override fun afterTextChanged(texto: Editable?) = hacer()
@@ -204,6 +205,7 @@ class Dialogos(private val actividad: Activity, private val piezas: Piezas) {
 
     companion object {
         const val CREAR = "Crear"
+        const val MAS = "Más opciones"
         const val RENOMBRAR = "Cambiar"
         private const val MAXIMO_FALLOS = 20
     }

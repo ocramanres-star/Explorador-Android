@@ -74,10 +74,19 @@ object Opciones {
     private var leidos: Atajos? = null
 
     var atajos: Atajos
-        get() = leidos ?: Atajos.leer(datos.getString("atajos", null)).also { leidos = it }
+        get() = leidos ?: Atajos().leer(datos.getString("atajos", null)).also { leidos = it }
         set(valor) {
             leidos = valor
             datos.edit().putString("atajos", valor.escribir()).apply()
+        }
+
+    private var leidosVisor: AtajosVisor? = null
+
+    var atajosVisor: AtajosVisor
+        get() = leidosVisor ?: AtajosVisor().leer(datos.getString("atajosVisor", null)).also { leidosVisor = it }
+        set(valor) {
+            leidosVisor = valor
+            datos.edit().putString("atajosVisor", valor.escribir()).apply()
         }
 
     var preguntar: Preguntar
@@ -391,7 +400,7 @@ object Opciones {
     /** Una opción guardada con otro tipo cerraría la aplicación al leerla: se leen todas. */
     private fun comprobar() {
         listOf(
-            tema, vista, orden, ocultos, extensiones, opcionesFijas, sitioOpciones, atajos, preguntar, encerrar, esperaPestana, alPulsarIcono,
+            tema, vista, orden, ocultos, extensiones, opcionesFijas, sitioOpciones, atajos, atajosVisor, preguntar, encerrar, esperaPestana, alPulsarIcono,
             pestanaNueva, ventanaNueva, aparte, arranque, todasLasPestanas, almacen, maximoRecientes, recientesOcultos, guardarBusquedas, guardarMiniaturasZip, recientesEnInicio,
             unidadesInicio, altoUnidades, favoritos, aspectos, abreImagenes, abreVideos, abreZip, visorAparte, saltoVideo, videoSiguiente, visorEnRecientes,
             temasPropios, botonesVisor, iconosVisor, barraVisor, dobleVideo, dobleFoto, mantenerVisor, deslizarAvanza, bordesPasan,

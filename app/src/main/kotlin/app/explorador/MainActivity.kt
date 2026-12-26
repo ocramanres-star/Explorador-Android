@@ -2085,17 +2085,16 @@ open class MainActivity : Activity() {
             ?.let { dialogos.CampoExtension(partir(it.nombre, esCarpeta = false).second.removePrefix(".")) }
         fun nombres(escrito: String) = if (elegidos.size == 1) listOf(escrito) else nombresEnSerie(elegidos, escrito, extension?.valor)
         val titulo = if (elegidos.size == 1) "Cambiar nombre" else "Cambiar el nombre de ${elegidos.size} elementos"
+        fun cambiar(nuevos: List<String>) = enseguida(titulo, { it.renombrar(elegidos, nuevos) }) { resultado ->
+            anotar(titulo, resultado)
+            verDespues(resultado)
+            contarResultado("Nombre cambiado", resultado, "No se ha podido cambiar el nombre")
+        }
         dialogos.nombre(
             titulo, Dialogos.RENOMBRAR, primero.nombre, primero.esCarpeta && elegidos.size == 1,
             { escrito -> nombres(escrito).any { ocupado(it, menos = elegidos) } }, extension,
-        ) { escrito ->
-            if (elegidos.size == 1 && escrito == primero.nombre) return@nombre
-            enseguida(titulo, { it.renombrar(elegidos, nombres(escrito)) }) { resultado ->
-                anotar(titulo, resultado)
-                verDespues(resultado)
-                contarResultado("Nombre cambiado", resultado, "No se ha podido cambiar el nombre")
-            }
-        }
+            { DialogoLote(this, piezas, dialogos, elegidos).abrir({ ocupado(it, menos = elegidos) }, ::cambiar) }.takeIf { elegidos.size > 1 },
+        ) { escrito -> if (elegidos.size > 1 || escrito != primero.nombre) cambiar(nombres(escrito)) }
     }
 
     // ---- Archivos ocultos ----

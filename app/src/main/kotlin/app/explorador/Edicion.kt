@@ -12,13 +12,33 @@ class Edicion(private val unidades: List<Unidad>, private val guia: Guia = GuiaA
     /** [nombres] va en el mismo orden que [elementos]. */
     fun renombrar(elementos: List<Elemento>, nombres: List<String>): Resultado {
         val nuevos = elementos.zip(nombres).toMap()
-        return porCada(elementos) { elemento ->
-            val nombre = nuevos.getValue(elemento)
-            if (nombre == elemento.nombre) return@porCada emptyList()
+        fun cambiar(elemento: Elemento, nombre: String): Cambio.Movido {
             val unidad = unidad(elemento)
             val carpeta = unidad.padre(elemento) ?: throw IOException("no se puede cambiar el nombre de una unidad")
-            listOf(Cambio.Movido(unidad.renombrar(elemento, nombre), carpeta, elemento.nombre))
+            return Cambio.Movido(unidad.renombrar(elemento, nombre), carpeta, elemento.nombre)
         }
+        // «1» pasa a «2» y «2» a «3»: los que van a un nombre que todavía tiene otro se apartan antes con uno provisional.
+        val deAhora = elementos.map { it.nombre.lowercase() }.toSet()
+        val apartados = LinkedHashMap<Elemento, Cambio.Movido>()
+        elementos.forEach { elemento ->
+            val nuevo = nuevos.getValue(elemento).lowercase()
+            if (nuevo == elemento.nombre.lowercase() || nuevo !in deAhora) return@forEach
+            runCatching { cambiar(elemento, "$PROVISIONAL${apartados.size}") }.onSuccess { apartados[elemento] = it }
+        }
+        val previos = apartados.values.toList()
+        val resultado = porCada(elementos) { elemento ->
+            val nombre = nuevos.getValue(elemento)
+            if (nombre == elemento.nombre) return@porCada emptyList()
+            listOf(cambiar(apartados[elemento]?.ahora ?: elemento, nombre)).also { apartados -= elemento }
+        }
+        // Lo que no ha podido llegar a su nombre nuevo recupera el que tenía.
+        val devueltos = apartados.mapNotNull { (elemento, apartado) ->
+            runCatching {
+                val unidad = unidad(apartado.ahora)
+                cambiar(apartado.ahora, nombreLibre(elemento.nombre, elemento.esCarpeta) { unidad.hijo(apartado.carpeta, it) != null })
+            }.getOrNull()
+        }
+        return Resultado(resultado.hechos, resultado.fallos, previos + resultado.cambios + devueltos, resultado.cancelado)
     }
 
     fun aPapelera(elementos: List<Elemento>) = porCada(elementos) { listOf(Cambio.Eliminado(unidad(it).aPapelera(it))) }
@@ -129,6 +149,8 @@ class Edicion(private val unidades: List<Unidad>, private val guia: Guia = GuiaA
         return Resultado(hechos, fallos, cambios)
     }
 }
+
+private const val PROVISIONAL = ".piexplorer-cambiando-"
 
 /** Lo que se puede deshacer y rehacer, común a todas las ventanas. Solo se usa desde el hilo principal. */
 object Registro {

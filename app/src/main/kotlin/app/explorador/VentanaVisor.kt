@@ -764,42 +764,48 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
 
     override fun dispatchKeyEvent(evento: KeyEvent): Boolean {
         if (!::lienzo.isInitialized) return super.dispatchKeyEvent(evento)
-        if (evento.keyCode == KeyEvent.KEYCODE_P && evento.isCtrlPressed) {
-            if (evento.action == KeyEvent.ACTION_DOWN && evento.repeatCount == 0) imprimir()
-            return true
+        val accion = accionDe(evento)
+        val multimedia = TECLAS_MULTIMEDIA[evento.keyCode]
+        when {
+            accion != null -> if (evento.action == KeyEvent.ACTION_DOWN && (accion.seguida || evento.repeatCount == 0)) hacer(accion)
+            multimedia != null && (lienzo.actual.esVideo || !multimedia.soloVideo) -> if (evento.action == KeyEvent.ACTION_DOWN) when (evento.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY -> motor?.enMarcha = true
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> motor?.enMarcha = false
+                else -> if (multimedia.seguida || evento.repeatCount == 0) hacer(multimedia)
+            }
+            else -> return super.dispatchKeyEvent(evento)
         }
-        if (!esNuestra(evento.keyCode)) return super.dispatchKeyEvent(evento)
-        if (evento.action == KeyEvent.ACTION_DOWN) pulsar(evento)
         return true
     }
 
-    private fun esNuestra(tecla: Int) = tecla in TECLAS || tecla in TECLAS_VIDEO && lienzo.actual.esVideo
+    private fun accionDe(evento: KeyEvent): AccionVisor? {
+        val atajos = Opciones.atajosVisor
+        val exacta = atajos.accion(Atajo(evento.keyCode, evento.isCtrlPressed, evento.isAltPressed, evento.isShiftPressed))
+        // Con «Ctrl» o «Mayús» puestos sin querer, lo mismo que sin ellos.
+        return (exacta ?: atajos.accion(Atajo(evento.keyCode)))?.takeIf { !it.soloVideo || lienzo.actual.esVideo }
+    }
 
-    private fun pulsar(evento: KeyEvent) {
-        val repetida = evento.repeatCount > 0
-        when (evento.keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (evento.isShiftPressed) alSaltar(-1) else pasar(-1)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (evento.isShiftPressed) alSaltar(1) else pasar(1)
-            KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> pasar(-1)
-            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT -> pasar(1)
-            KeyEvent.KEYCODE_MOVE_HOME -> lienzo.irA(0)
-            KeyEvent.KEYCODE_MOVE_END -> lienzo.irA(lienzo.total - 1)
-            KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> lienzo.ampliar(LienzoVisor.PASO)
-            KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> lienzo.ampliar(1 / LienzoVisor.PASO)
-            KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0 -> lienzo.verEntero()
-            KeyEvent.KEYCODE_ESCAPE -> if (repetida) Unit else if (brillo.abierto) brillo.alternar() else finish()
-            KeyEvent.KEYCODE_B -> {
+    private fun hacer(accion: AccionVisor) {
+        when (accion) {
+            AccionVisor.ANTERIOR -> pasar(-1)
+            AccionVisor.SIGUIENTE -> pasar(1)
+            AccionVisor.PRIMERO -> lienzo.irA(0)
+            AccionVisor.ULTIMO -> lienzo.irA(lienzo.total - 1)
+            AccionVisor.ACERCAR -> lienzo.ampliar(LienzoVisor.PASO)
+            AccionVisor.ALEJAR -> lienzo.ampliar(1 / LienzoVisor.PASO)
+            AccionVisor.ENTERO -> lienzo.verEntero()
+            AccionVisor.ACLARAR, AccionVisor.OSCURECER -> {
                 if (!brillo.abierto) brillo.alternar()
-                brillo.cambiar(if (evento.isShiftPressed) -10 else 10)
+                brillo.cambiar(if (accion == AccionVisor.ACLARAR) 10 else -10)
             }
-            KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_MEDIA_REWIND -> alSaltar(-1)
-            KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> alSaltar(1)
-            KeyEvent.KEYCODE_DPAD_UP -> volumen(AudioManager.ADJUST_RAISE)
-            KeyEvent.KEYCODE_DPAD_DOWN -> volumen(AudioManager.ADJUST_LOWER)
-            KeyEvent.KEYCODE_M -> if (!repetida) alternarSonido()
-            KeyEvent.KEYCODE_MEDIA_PLAY -> motor?.enMarcha = true
-            KeyEvent.KEYCODE_MEDIA_PAUSE -> motor?.enMarcha = false
-            else -> if (!repetida) alternarMarcha()
+            AccionVisor.IMPRIMIR -> imprimir()
+            AccionVisor.SALIR -> if (brillo.abierto) brillo.alternar() else finish()
+            AccionVisor.MARCHA -> alternarMarcha()
+            AccionVisor.RETROCEDER -> alSaltar(-1)
+            AccionVisor.AVANZAR -> alSaltar(1)
+            AccionVisor.SUBIR_VOLUMEN -> volumen(AudioManager.ADJUST_RAISE)
+            AccionVisor.BAJAR_VOLUMEN -> volumen(AudioManager.ADJUST_LOWER)
+            AccionVisor.SONIDO -> alternarSonido()
         }
     }
 
@@ -841,16 +847,12 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         const val PIXELES_MAYOR = 24_000_000.0
         const val LADO_MAYOR = 8192
 
-        val TECLAS = setOf(
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN,
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END,
-            KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD, KeyEvent.KEYCODE_MINUS,
-            KeyEvent.KEYCODE_NUMPAD_SUBTRACT, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_B,
-        )
-        val TECLAS_VIDEO = setOf(
-            KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_M,
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
-            KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+        /** Las de los auriculares y los mandos, que no se cambian. */
+        val TECLAS_MULTIMEDIA = mapOf(
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS to AccionVisor.ANTERIOR, KeyEvent.KEYCODE_MEDIA_NEXT to AccionVisor.SIGUIENTE,
+            KeyEvent.KEYCODE_MEDIA_REWIND to AccionVisor.RETROCEDER, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD to AccionVisor.AVANZAR,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE to AccionVisor.MARCHA, KeyEvent.KEYCODE_MEDIA_PLAY to AccionVisor.MARCHA,
+            KeyEvent.KEYCODE_MEDIA_PAUSE to AccionVisor.MARCHA,
         )
     }
 }

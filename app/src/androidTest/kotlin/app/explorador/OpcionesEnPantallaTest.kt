@@ -21,7 +21,7 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         val interfaz = PaginaInterfaz.TITULO
         val rutas = listOf(
             emptyList(), listOf(interfaz), listOf("Menú contextual"), listOf("Al abrir la aplicación"), listOf("Cuentas y servicios"), listOf(PaginaVentanas.TITULO),
-            listOf(PaginaPrivacidad.TITULO), listOf(PaginaVisor.TITULO), listOf(PaginaAudio.TITULO), listOf("Tema"), listOf("Pruebas"), listOf("Controles"), listOf("Controles", "Atajos de teclado"),
+            listOf(PaginaPrivacidad.TITULO), listOf(PaginaVisor.TITULO), listOf(PaginaVisor.TITULO, PaginaTecladoVisor.TITULO), listOf(PaginaAudio.TITULO), listOf("Tema"), listOf("Pruebas"), listOf("Controles"), listOf("Controles", "Atajos de teclado"),
             listOf(interfaz, Barra.PANEL.titulo, Partes.FAVORITOS), listOf(interfaz, Barra.LISTA.titulo, "Fuente"),
         ) + Barra.entries.map { listOf(interfaz, it.titulo) } + TipoMenu.entries.map { listOf("Menú contextual", it.titulo) }
         for (ruta in rutas) {

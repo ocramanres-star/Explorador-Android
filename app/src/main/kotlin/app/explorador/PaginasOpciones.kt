@@ -438,6 +438,7 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
         elegir(listOf(false, true), Opciones.visorAparte, 1, { if (it) "En otra ventana" else "Encima de los archivos" }) { Opciones.visorAparte = it }
         enlace(PaginaBotonesVisor.TITULO, "Cuáles se ven, en qué orden y de qué tamaño") { PaginaBotonesVisor(panel) }
         enlace(PaginaGestosVisor.TITULO, "Dos toques, mantener el dedo, deslizar y los bordes") { PaginaGestosVisor(panel) }
+        enlace(PaginaTecladoVisor.TITULO, "Qué hace cada tecla mientras se ve una imagen o un vídeo") { PaginaTecladoVisor(panel) }
         titulo("Al acabar un vídeo")
         elegir(listOf(false, true), Opciones.videoSiguiente, 1, { if (it) "Empieza el siguiente de la carpeta" else "Se queda al final" }) { Opciones.videoSiguiente = it }
         explicacion("También se cambia en el visor, junto al botón para repetir un vídeo en bucle.")

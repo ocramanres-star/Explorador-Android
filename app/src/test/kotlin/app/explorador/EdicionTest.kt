@@ -56,6 +56,27 @@ class EdicionTest {
         deshacerYRehacer(r, antes)
     }
 
+    @Test fun cambiaNombresQueSePisanEntreSi() {
+        val archivos = listOf("1", "2", "3").map { archivo("n/$it.txt", it) }
+        val antes = foto()
+        val r = edicion.renombrar(archivos.map(Elemento::de), listOf("2.txt", "3.txt", "1.txt"))
+        assertEquals(emptyList<Fallo>(), r.fallos)
+        assertEquals(3, r.hechos)
+        assertEquals(listOf("3", "1", "2"), listOf("1", "2", "3").map { File(tablet, "n/$it.txt").readText() })
+        assertEquals(3, File(tablet, "n").list()!!.size)
+        deshacerYRehacer(r, antes)
+    }
+
+    @Test fun siUnNombreNoSePuedePonerSeQuedaConElQueTenia() {
+        val archivos = listOf("1", "2").map { archivo("n/$it.txt", it) }
+        File(tablet, "n/2.txt").delete()
+        archivo("n/9.txt", "9")
+        val r = edicion.renombrar(archivos.map(Elemento::de), listOf("2.txt", "9.txt"))
+        assertEquals("«2» ya no estaba", 1, r.fallos.size)
+        assertEquals(setOf("2.txt", "9.txt"), File(tablet, "n").list()!!.toSet())
+        assertEquals("9", File(tablet, "n/9.txt").readText())
+    }
+
     @Test fun conservarAmbosNoTocaElQueEstaba() {
         archivo("destino/a.txt", "antiguo")
         val destino = File(tablet, "destino")
