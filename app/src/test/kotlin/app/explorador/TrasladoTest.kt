@@ -31,6 +31,20 @@ class TrasladoTest {
         assertTrue(foto.exists())
     }
 
+    @Test fun diceLoQueSeHaAcabadoYLoQueSePuedeReintentar() {
+        val foto = File(tablet, "foto.jpg").apply { writeText("hola") }
+        val carpeta = carpetaConDosArchivos(tablet)
+        val hechos = mutableListOf<String>()
+        val falta = Elemento(File(tablet, "no-esta.txt").path, "no-esta.txt", esCarpeta = false)
+        val sitio = Elemento.de(File(tablet, "destino").apply { mkdirs() })
+        val resultado = Traslado { hechos += it.nombre }.transferir(listOf(Elemento.de(foto), falta), local, sitio, local, mover = false)
+        assertEquals(listOf("foto.jpg"), hechos)
+        assertEquals(sitio, resultado.fallos.single().destino)
+        // Una carpeta dentro de sí misma fallará siempre.
+        val dentro = Elemento.de(File(carpeta, "dentro"))
+        assertEquals(null, Traslado().transferir(listOf(Elemento.de(carpeta)), local, dentro, local, mover = true).fallos.single().destino)
+    }
+
     @Test fun moverALaNubeBorraElOriginalTrasComprobar() {
         val carpeta = carpetaConDosArchivos(tablet)
         val resultado = Traslado().transferir(listOf(Elemento.de(carpeta)), local, nube.raiz, nube, mover = true)

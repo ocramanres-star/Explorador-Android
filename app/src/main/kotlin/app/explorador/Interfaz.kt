@@ -43,7 +43,7 @@ enum class Barra(
         "Barra de herramientas", Lado.ARRIBA, 36..88, 46, 44..320, 56, 56, 22,
         Grupito("En la papelera y en Recientes", *Partes.DE_SU_SITIO.toTypedArray()),
         Grupito(
-            "En las carpetas", "Nueva carpeta", "Cortar", "Copiar", "Pegar", "Cambiar nombre", "Eliminar", "Deshacer", "Rehacer", "Ver", Partes.OCULTOS, "Ordenar",
+            "En las carpetas", "Nueva carpeta", "Cortar", "Copiar", "Pegar", "Cambiar nombre", "Eliminar", Partes.IMPRIMIR, "Deshacer", "Rehacer", "Ver", Partes.OCULTOS, "Ordenar",
             "Vista previa", "Historial de recientes", "Vista doble", "Ventana nueva", "Cerrar todas las ventanas", Partes.CERRAR_VENTANA,
         ),
     ),
@@ -57,7 +57,7 @@ enum class Barra(
     ),
     PREVIA(
         "Panel de vista previa", Lado.DERECHA, 120..600, 240, 180..700, 300, 300, null,
-        Grupito("Elementos", Partes.MUESTRA, Partes.NOMBRE_ARCHIVO, Partes.DATOS, Partes.ABRIR),
+        Grupito("Elementos", Partes.MUESTRA, Partes.NOMBRE_ARCHIVO, Partes.DATOS, Partes.ABRIR, Partes.IMPRIMIR_PREVIA),
     ),
     RECIENTES("Historial de recientes", Lado.DERECHA, 120..600, 200, 180..500, 280, 280, 28),
     LISTA("Lista de archivos", 28),
@@ -105,6 +105,8 @@ object Partes {
     const val NOMBRE_ARCHIVO = "Nombre del archivo"
     const val DATOS = "Datos"
     const val ABRIR = "Botón de abrir"
+    const val IMPRIMIR = "Imprimir"
+    const val IMPRIMIR_PREVIA = "Botón de imprimir"
 
     /** Mientras sea la última, se queda en el extremo de la barra aunque las demás no quepan. */
     const val CERRAR_VENTANA = "Cerrar ventana"
@@ -116,7 +118,7 @@ object Partes {
     val FIJAS = setOf(PESTANAS, NOMBRE, DIRECCION) + DE_SU_SITIO
 
     /** Solo están si se añaden. */
-    val APARTE = setOf(UNIDAD)
+    val APARTE = setOf(UNIDAD, IMPRIMIR)
 }
 
 /** Cómo quiere ver alguien un elemento de la interfaz. Sin dependencias de Android. */

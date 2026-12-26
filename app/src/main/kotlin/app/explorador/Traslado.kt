@@ -8,7 +8,7 @@ import java.io.IOException
  * sitio aparte, se comprueba, recibe su nombre definitivo y solo entonces se quita el original. Lo que
  * se reemplaza va antes a la papelera, así que todo se puede deshacer.
  */
-class Traslado(private val guia: Guia = GuiaAutomatica()) {
+class Traslado(private val guia: Guia = GuiaAutomatica(), private val alAcabar: (Elemento) -> Unit = {}) {
     private var total = 0L
     private var terminado = 0L
     private var hechos = 0
@@ -28,7 +28,11 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
         try {
             if (guia.cancelado) throw Cancelado()
             if (preparar(origenes, desde, destino, hacia, mover)) {
-                origenes.forEach { intentar(it, desde, destino, hacia, mover) }
+                origenes.forEach {
+                    val antes = fallos.size
+                    intentar(it, desde, destino, hacia, mover)
+                    if (fallos.size == antes) alAcabar(it)
+                }
             }
         } catch (_: Cancelado) {
             parado = true
@@ -73,18 +77,18 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
         } catch (e: Cancelado) {
             throw e
         } catch (e: Exception) {
-            fallos += Fallo(origen, motivo(e), destino)
+            fallos += Fallo(origen, motivo(e), destino.takeIf { e !is SinRemedio })
         }
     }
 
     private fun uno(pedido: Elemento, desde: Unidad, destino: Elemento, hacia: Unidad, mover: Boolean) {
-        val origen = desde.elemento(pedido.id) ?: throw IOException("ya no existe")
+        val origen = desde.elemento(pedido.id) ?: throw IOException("ya no existe o su unidad no está conectada")
         if (hacia.elemento(destino.id)?.esCarpeta != true) throw IOException("el destino ya no existe")
         val misma = desde.raiz == hacia.raiz
         if (misma && origen.esCarpeta && generateSequence(destino) { hacia.padre(it) }.any { hacia.esElMismo(it, origen) }) {
-            throw IOException("no se puede poner una carpeta dentro de sí misma")
+            throw SinRemedio("no se puede poner una carpeta dentro de sí misma")
         }
-        val carpeta = desde.padre(origen) ?: throw IOException("no se puede ${if (mover) "mover" else "copiar"} una unidad entera")
+        val carpeta = desde.padre(origen) ?: throw SinRemedio("no se puede ${if (mover) "mover" else "copiar"} una unidad entera")
         val enSuSitio = misma && hacia.esElMismo(carpeta, destino)
         if (enSuSitio && mover) {
             hechos++
@@ -131,9 +135,9 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
                 val nuevo = enLugarDe(reemplazado, hacia) { hacia.mover(origen, destino, nombre) }
                 cambios += Cambio.Movido(nuevo, carpeta, origen.nombre)
             }
-            desde is UnidadZip && hacia !is UnidadLocal -> throw IOException("extráelo antes en el dispositivo")
+            desde is UnidadZip && hacia !is UnidadLocal -> throw SinRemedio("extráelo antes en el dispositivo")
             desde is UnidadNube && hacia is UnidadNube -> {
-                if (desde.raiz != hacia.raiz) throw IOException("todavía no se puede pasar directamente de una nube a otra")
+                if (desde.raiz != hacia.raiz) throw SinRemedio("todavía no se puede pasar directamente de una nube a otra")
                 cambios += Cambio.Creado(enLugarDe(reemplazado, hacia) { hacia.copiar(origen, destino, nombre) })
             }
             desde is UnidadDescargable -> {
@@ -149,7 +153,7 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
                 }
                 if (mover && !File(origen.id).deleteRecursively()) {
                     cambios += Cambio.Creado(nuevo)
-                    throw IOException("copiado, pero no se pudo borrar del todo el original")
+                    throw SinRemedio("copiado, pero no se pudo borrar del todo el original")
                 }
                 cambios += if (mover) Cambio.Movido(nuevo, carpeta, origen.nombre) else Cambio.Creado(nuevo)
             }

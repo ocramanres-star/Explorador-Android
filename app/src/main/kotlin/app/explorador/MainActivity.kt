@@ -154,6 +154,7 @@ open class MainActivity : Activity() {
         if (guardado == null && bastaConLaAbierta()) return
         if (!hayAlgoQueHacer()) return
         Recientes.iniciar(this)
+        Pendientes.iniciar(this)
         numero = guardado?.getInt(NUMERO) ?: (ultimoNumero + 1)
         ultimoNumero = maxOf(ultimoNumero, numero)
         reparto = guardado?.getFloat(REPARTO, 0.5f) ?: 0.5f
@@ -177,6 +178,10 @@ open class MainActivity : Activity() {
         Operaciones.alCambiar = {
             abiertas.forEach { it.mostrarTareas() }
             repartirPreguntas()
+        }
+        Pendientes.alCambiar = {
+            abiertas.forEach { it.mostrarTareas() }
+            abiertas.firstOrNull()?.let { ServicioTransferencias.avisarPendientes(it.applicationContext) }
         }
         Mega.alCambiar = { archivos -> abiertas.forEach { it.megaHaCambiado(archivos) } }
 
@@ -240,6 +245,7 @@ open class MainActivity : Activity() {
     fun contenidoListo() {
         Cronometro.terminar(this)
         Mega.conectar()
+        Pendientes.leer(lector)
         if (selectorAvisado || !Environment.isExternalStorageManager()) return
         // El selector de Android pudo mirar lo que había antes de tener permiso.
         selectorAvisado = true
@@ -393,7 +399,7 @@ open class MainActivity : Activity() {
         }
         cabezas = Horizontal(this)
         pies = Horizontal(this)
-        barraProgreso = BarraProgreso(this, piezas)
+        barraProgreso = BarraProgreso(this, piezas, ::reintentar) { Pendientes.quitar(listOf(it)) }
         construirComandos()
         construirCentro()
         construirAcoplados()
@@ -440,6 +446,10 @@ open class MainActivity : Activity() {
             Comando("Pegar", R.drawable.ic_pegar, 2, tecla = AccionTecla.PEGAR, visible = deVerdad, disponible = { Portapapeles.archivos.isNotEmpty() && !sinCarpeta }) { pegar(carpeta) },
             Comando("Cambiar nombre", R.drawable.ic_renombrar, 2, tecla = AccionTecla.RENOMBRAR, visible = deVerdad, disponible = conCambio) { renombrar() },
             Comando("Eliminar", R.drawable.ic_papelera, 2, tecla = AccionTecla.ELIMINAR, visible = deVerdad, disponible = conCambio) { eliminar(lista.seleccion.elementos) },
+            Comando(
+                Partes.IMPRIMIR, R.drawable.ic_imprimir, 2, tecla = AccionTecla.IMPRIMIR, visible = fuera,
+                disponible = { sePuedeImprimir(lista.seleccion.elementos) },
+            ) { imprimir(lista.seleccion.elementos) },
             Comando("Deshacer", R.drawable.ic_deshacer, 3, tecla = AccionTecla.DESHACER, disponible = { Registro.ultimo != null }) { deshacer() },
             Comando("Rehacer", R.drawable.ic_rehacer, 3, tecla = AccionTecla.REHACER, disponible = { Registro.ultimoDeshecho != null }) { deshacer(rehacer = true) },
             Comando("Ver", R.drawable.ic_ver, 4, conTexto = true, disponible = { !zona.enInicio }, accion = ::menuVer),
@@ -527,7 +537,7 @@ open class MainActivity : Activity() {
     }
 
     private fun construirAcoplados() {
-        previa = PanelPrevia(this, piezas.para(Barra.PREVIA)) { abrirAqui(it) }
+        previa = PanelPrevia(this, piezas.para(Barra.PREVIA), ::imprimir) { abrirAqui(it) }
         recientes = PanelRecientes(this, piezas.para(Barra.RECIENTES), gestosRecientes, lector)
         acoplados = listOf(Cajon(this, piezas, Barra.PREVIA, previa), Cajon(this, piezas, Barra.RECIENTES, recientes))
         filaCentro = Horizontal(this)
@@ -1017,6 +1027,7 @@ open class MainActivity : Activity() {
             AccionMenu.CORTAR -> ({ alPortapapeles(cortar = true) })
             AccionMenu.COPIAR -> ({ alPortapapeles(cortar = false) })
             AccionMenu.COMPARTIR -> ({ Compartir.enviar(this, elegidos) })
+            AccionMenu.IMPRIMIR -> ({ imprimir(elegidos) })
             AccionMenu.EXTRAER -> ({ extraer(unico!!) })
             AccionMenu.COMPRIMIR -> ({ comprimir(elegidos) })
             AccionMenu.PEGAR -> ({ pegar(carpetaElegida ?: aqui!!) })
@@ -1054,6 +1065,7 @@ open class MainActivity : Activity() {
             AccionMenu.ABRIR_CON -> unico != null && !unico.esCarpeta && encargo == null
             AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA -> carpetaElegida != null
             AccionMenu.COMPARTIR -> Compartir.sePuede(elegidos)
+            AccionMenu.IMPRIMIR -> sePuedeImprimir(elegidos)
             AccionMenu.EXTRAER -> unico != null && UnidadZip.es(unico)
             AccionMenu.COMPRIMIR -> elegidos.isNotEmpty() && !sinCambios && elegidos.all { it.id.startsWith("/") }
             AccionMenu.CORTAR, AccionMenu.RENOMBRAR, AccionMenu.ELIMINAR, AccionMenu.BORRAR -> !zona.enZip
@@ -1524,6 +1536,7 @@ open class MainActivity : Activity() {
             AccionTecla.VER_ICONOS -> ponerVista(Vista.ICONOS)
             AccionTecla.VER_LISTA -> ponerVista(Vista.LISTA)
             AccionTecla.VER_DETALLES -> ponerVista(Vista.DETALLES)
+            AccionTecla.IMPRIMIR -> realesDe(zona, elegidos).let { if (sePuedeImprimir(it)) imprimir(it) else return false }
         }
         return true
     }
@@ -1717,7 +1730,18 @@ open class MainActivity : Activity() {
             "${if (mover) "Moviendo" else "Copiando"} $cuantos a ${destino.nombre}",
             conDatos = true, nube = desde as? UnidadNube ?: hacia as? UnidadNube,
         )
-        lanzar(tarea, { Traslado(it).transferir(archivos, desde, destino, hacia, mover) }) { resultado ->
+        var pendientes = emptyList<Pendiente>()
+        val trabajo = { guia: Tarea ->
+            val diario = Pendientes.empezar(archivos, destino, mover)
+            try {
+                Traslado(guia, diario::hecho).transferir(archivos, desde, destino, hacia, mover).also { resultado ->
+                    pendientes = Pendientes.de(resultado.fallos, mover).onEach(Pendientes::escribir)
+                }
+            } finally {
+                diario.cerrar()
+            }
+        }
+        lanzar(tarea, trabajo) { resultado ->
             val velocidad = if (resultado.bytesCopiados > 0 && resultado.msCopiando > 0) {
                 "${resultado.bytesCopiados / 1000 / resultado.msCopiando} MB/s"
             } else {
@@ -1733,12 +1757,45 @@ open class MainActivity : Activity() {
             if (desde is UnidadNube || hacia is UnidadNube) Mega.actualizarEspacio()
             val verbo = if (mover) "Movido" else "Copiado"
             anotar(if (mover) "Mover $cuantos" else "Copiar $cuantos", resultado)
-            contarResultado(verbo, resultado, "Algunos elementos no se han podido ${if (mover) "mover" else "copiar"}") {
-                resultado.fallos.groupBy { it.destino ?: destino }.forEach { (sitio, fallos) ->
-                    transferir(fallos.map { it.elemento }, sitio, mover)
-                }
-            }
+            Pendientes.anadir(pendientes)
+            contarResultado(
+                verbo, resultado, "Algunos elementos no se han podido ${if (mover) "mover" else "copiar"}",
+                alReintentar = pendientes.takeIf { it.isNotEmpty() }?.let { { it.forEach(::reintentar) } },
+                alDescartar = pendientes.takeIf { it.isNotEmpty() }?.let { { Pendientes.quitar(it) } },
+            )
         }
+    }
+
+    /** Si falta la tarjeta o la unidad, sigue anotado para cuando se conecte. */
+    private fun reintentar(pendiente: Pendiente) {
+        // Se ha podido pulsar a la vez en otra ventana.
+        if (pendiente !in Pendientes.lista) return
+        leerUnidades()
+        if (Unidades.de(unidades, pendiente.origenes.first().id) == null) return avisar("Conecta antes la unidad de la que se copiaba")
+        if (Unidades.de(unidades, pendiente.destino.id) == null) return avisar("Conecta antes la unidad en la que está «${pendiente.destino.nombre}»")
+        Pendientes.quitar(listOf(pendiente))
+        transferir(pendiente.origenes, pendiente.destino, pendiente.mover)
+    }
+
+    // ---- Imprimir ----
+
+    private fun sePuedeImprimir(elegidos: List<Elemento>) =
+        encargo == null && elegidos.none(::esPapelera) && Impresion.de(elegidos) != null && Impresion.disponible(this)
+
+    private fun imprimir(elegidos: List<Elemento>) {
+        val modo = Impresion.de(elegidos) ?: return
+        fun traer(faltan: List<Elemento>, listos: List<File>) {
+            val siguiente = faltan.firstOrNull()
+                ?: return Impresion.empezar(this, listos, modo) { avisar("No se puede imprimir: $it") }
+            val unidad = Unidades.de(unidades, siguiente.id) ?: return
+            if (modo == Impresion.OTRA) {
+                // Esa aplicación va a tapar esta ventana: el aviso tiene que verse encima.
+                Toast.makeText(applicationContext, "Imprímelo con el menú de la aplicación que se abre", Toast.LENGTH_LONG).show()
+                return apertura.abrir(siguiente, unidad)
+            }
+            apertura.conArchivo(siguiente, unidad) { traer(faltan.drop(1), listos + it) }
+        }
+        traer(elegidos, emptyList())
     }
 
     // ---- Pantalla de inicio de Android ----
@@ -1931,7 +1988,7 @@ open class MainActivity : Activity() {
     private fun anotar(titulo: String, resultado: Resultado) = Registro.anotar(Registro.Paso(titulo, resultado.cambios))
 
     /** Dice cómo ha ido y ofrece deshacerlo o, si algo ha fallado, volver a intentarlo. */
-    private fun contarResultado(hecho: String, resultado: Resultado, tituloFallos: String, alReintentar: (() -> Unit)? = null) {
+    private fun contarResultado(hecho: String, resultado: Resultado, tituloFallos: String, alDescartar: (() -> Unit)? = null, alReintentar: (() -> Unit)? = null) {
         val texto = "$hecho: ${Operaciones.contar(resultado.hechos)}"
         val paso = Registro.ultimo?.takeIf { it.cambios === resultado.cambios }
         when {
@@ -1941,7 +1998,7 @@ open class MainActivity : Activity() {
                 paso?.let { { if (Registro.ultimo === it) deshacer() else avisar("Ya has hecho otra cosa después. Usa el botón «Deshacer»") } },
             )
         }
-        if (resultado.fallos.isNotEmpty() && !isDestroyed) dialogos.fallos(tituloFallos, resultado.fallos, alReintentar)
+        if (resultado.fallos.isNotEmpty() && !isDestroyed) dialogos.fallos(tituloFallos, resultado.fallos, alReintentar, alDescartar)
     }
 
     private fun nuevaCarpeta() {
@@ -2083,7 +2140,7 @@ open class MainActivity : Activity() {
     )
 
     private fun mostrarTareas() {
-        barraProgreso.mostrar(Operaciones.tareas)
+        barraProgreso.mostrar(Operaciones.tareas, Pendientes.lista)
         // Si la operación se ha cancelado desde otro sitio, la pregunta ya no hace falta.
         val abierta = preguntaAbierta ?: return
         if (Operaciones.tareas.none { it.pregunta === abierta.first }) soltarPregunta()

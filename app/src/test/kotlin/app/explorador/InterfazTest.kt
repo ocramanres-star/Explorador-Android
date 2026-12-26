@@ -12,7 +12,7 @@ class InterfazTest {
         ).escribir()
         val leida = Ajuste.leer(Barra.COMANDOS, deAntes)
         assertEquals(Partes.DE_SU_SITIO, leida.visibles.take(4).toSet())
-        assertEquals(setOf("Cortar"), leida.quitadas)
+        assertEquals("Lo que solo está si se añade tampoco aparece", setOf("Cortar", Partes.IMPRIMIR), leida.quitadas)
         assertEquals(leida, leida.quitar("Restaurar"))
         assertEquals("Lo nuevo no se cuela en medio de lo ya ordenado", Partes.CERRAR_VENTANA, leida.orden.last())
     }
@@ -42,7 +42,7 @@ class InterfazTest {
         val barra = Ajuste(Barra.COMANDOS).quitar("Cortar").quitar("Copiar").copy(fuente = Fuente.REMATES, letra = 20)
         assertEquals(barra, Ajuste.leer(Barra.COMANDOS, barra.escribir()))
         assertEquals(listOf("Nueva carpeta", "Pegar"), (barra.visibles - Partes.DE_SU_SITIO).take(2))
-        assertEquals(Ajuste(Barra.COMANDOS).orden, barra.poner("Cortar").poner("Copiar").visibles)
+        assertEquals(Ajuste(Barra.COMANDOS).visibles, barra.poner("Cortar").poner("Copiar").visibles)
         // Entre lo que se ve, «Pegar» pasa a ser lo primero; lo quitado no cuenta.
         assertEquals(listOf("Pegar", "Nueva carpeta", "Cambiar nombre"), (barra.moverVisible("Pegar", 0).visibles - Partes.DE_SU_SITIO).take(3))
         assertEquals("Pegar", barra.moverVisible("Pegar", 99).visibles.last())

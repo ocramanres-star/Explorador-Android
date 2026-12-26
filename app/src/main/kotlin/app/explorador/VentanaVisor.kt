@@ -58,6 +58,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private val barraTiempo by lazy { SeekBar(this) }
     private val barraVolumen by lazy { SeekBar(this) }
     private val filaTiempo by lazy { piezas.fila() }
+    private lateinit var imprimir: ImageButton
     private lateinit var anterior: ImageButton
     private lateinit var marcha: ImageButton
     private lateinit var siguiente: ImageButton
@@ -197,6 +198,8 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
                 addView(cuenta)
             }
             addView(textos, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(dp(8), 0, dp(8), 0) })
+            imprimir = piezas.botonIcono(R.drawable.ic_imprimir, AccionMenu.IMPRIMIR.titulo) { imprimir() }
+            addView(imprimir, dp(48), dp(48))
             addView(piezas.boton(AccionMenu.ABRIR_CON.titulo) { abrirCon() }, WRAP_CONTENT, dp(48))
         }
         filaTiempo.apply {
@@ -445,6 +448,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         val actual = lienzo.actual
         peticion.indice = lienzo.indice
         nombre.text = actual.elemento?.nombre
+        imprimir.visibility = if (sePuedeImprimir) View.VISIBLE else View.GONE
         cuenta.text = if (lienzo.total > 1) "${lienzo.indice + 1} de ${lienzo.total}" else ""
         cuenta.visibility = if (lienzo.total > 1) View.VISIBLE else View.GONE
         soltarSobrantes()
@@ -747,7 +751,12 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     }
 
     override fun dispatchKeyEvent(evento: KeyEvent): Boolean {
-        if (!::lienzo.isInitialized || !esNuestra(evento.keyCode)) return super.dispatchKeyEvent(evento)
+        if (!::lienzo.isInitialized) return super.dispatchKeyEvent(evento)
+        if (evento.keyCode == KeyEvent.KEYCODE_P && evento.isCtrlPressed) {
+            if (evento.action == KeyEvent.ACTION_DOWN && evento.repeatCount == 0) imprimir()
+            return true
+        }
+        if (!esNuestra(evento.keyCode)) return super.dispatchKeyEvent(evento)
         if (evento.action == KeyEvent.ACTION_DOWN) pulsar(evento)
         return true
     }
@@ -781,6 +790,13 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private fun volumen(cambio: Int) {
         audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, cambio, AudioManager.FLAG_SHOW_UI)
         barraVolumen.progress = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+    }
+
+    private val sePuedeImprimir get() = Impresion.de(listOfNotNull(lienzo.actual.elemento)) == Impresion.FOTOS && Impresion.disponible(this)
+
+    private fun imprimir() {
+        if (!sePuedeImprimir) return
+        conArchivo(lienzo.actual) { archivo -> Impresion.empezar(this, listOf(archivo), Impresion.FOTOS) { Aviso.mostrar(this, "No se puede imprimir: $it") } }
     }
 
     private fun abrirCon() {

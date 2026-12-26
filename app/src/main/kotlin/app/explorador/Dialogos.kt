@@ -184,15 +184,16 @@ class Dialogos(private val actividad: Activity, private val piezas: Piezas) {
         }
     }
 
-    /** Al terminar, lo que ha fallado. Con [alReintentar], ofrece volver a probar solo con eso. */
-    fun fallos(titulo: String, fallos: List<Fallo>, alReintentar: (() -> Unit)?) {
+    /** Al terminar, lo que ha fallado. Con [alReintentar], ofrece volver a probar solo con eso; con [alDescartar], también dejarlo para luego. */
+    fun fallos(titulo: String, fallos: List<Fallo>, alReintentar: (() -> Unit)?, alDescartar: (() -> Unit)? = null) {
         val lineas = fallos.take(MAXIMO_FALLOS).joinToString("\n") { it.toString() }
         val resto = if (fallos.size > MAXIMO_FALLOS) "\n…y ${fallos.size - MAXIMO_FALLOS} más" else ""
         AlertDialog.Builder(actividad)
             .setTitle(titulo)
             .setMessage(lineas + resto)
-            .setNegativeButton("Cerrar", null)
+            .setNegativeButton(if (alDescartar == null) "Cerrar" else "Más tarde", null)
             .apply { if (alReintentar != null) setPositiveButton("Reintentar") { _, _ -> alReintentar() } }
+            .apply { if (alDescartar != null) setNeutralButton("Descartar") { _, _ -> alDescartar() } }
             .show()
     }
 

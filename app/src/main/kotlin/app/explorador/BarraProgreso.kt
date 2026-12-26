@@ -11,8 +11,11 @@ import android.widget.TextView
 
 /** Una fila por cada operación en marcha o en cola. Todas las ventanas muestran las mismas. */
 @SuppressLint("ViewConstructor")
-class BarraProgreso(contexto: Context, private val piezas: Piezas) : Horizontal(contexto) {
+class BarraProgreso(
+    contexto: Context, private val piezas: Piezas, private val alReintentar: (Pendiente) -> Unit, private val alDescartar: (Pendiente) -> Unit,
+) : Horizontal(contexto) {
     private val filas = LinkedHashMap<Tarea, Fila>()
+    private val filasPendientes = LinkedHashMap<Pendiente, View>()
 
     init {
         orientation = VERTICAL
@@ -20,14 +23,29 @@ class BarraProgreso(contexto: Context, private val piezas: Piezas) : Horizontal(
         contentDescription = "Operaciones en marcha"
     }
 
-    fun mostrar(tareas: List<Tarea>) {
+    fun mostrar(tareas: List<Tarea>, pendientes: List<Pendiente>) {
         // Lo que se hace al momento no llega a verse: solo aparecería y desaparecería.
         val visibles = tareas.filter { it.conDatos }
         (filas.keys - visibles.toSet()).forEach { removeView(filas.remove(it)?.vista) }
         visibles.forEach { tarea ->
             filas.getOrPut(tarea) { Fila(tarea).also { addView(it.vista) } }.actualizar()
         }
-        visibility = if (visibles.isEmpty()) View.GONE else View.VISIBLE
+        // Las más recientes; al resolverlas aparecen las demás.
+        val aLaVista = pendientes.takeLast(MAXIMO_PENDIENTES)
+        (filasPendientes.keys - aLaVista.toSet()).forEach { removeView(filasPendientes.remove(it)) }
+        aLaVista.forEach { pendiente -> filasPendientes.getOrPut(pendiente) { filaPendiente(pendiente).also(::addView) } }
+        visibility = if (visibles.isEmpty() && aLaVista.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun filaPendiente(pendiente: Pendiente) = piezas.fila().apply {
+        setPadding(piezas.dp(12), piezas.dp(4), piezas.dp(4), piezas.dp(4))
+        val textos = piezas.columna().apply {
+            addView(piezas.texto(pendiente.titulo))
+            addView(piezas.texto(pendiente.motivo ?: "Se interrumpió antes de acabar", piezas.tema.tamanoSecundario, piezas.tema.textoSecundario))
+        }
+        addView(textos, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(piezas.boton("Reintentar") { alReintentar(pendiente) })
+        addView(piezas.boton("Descartar") { alDescartar(pendiente) })
     }
 
     private inner class Fila(private val tarea: Tarea) {
@@ -74,6 +92,8 @@ class BarraProgreso(contexto: Context, private val piezas: Piezas) : Horizontal(
     }
 
     companion object {
+        private const val MAXIMO_PENDIENTES = 3
+
         fun tiempo(segundos: Long): String = when {
             segundos < 5 -> "casi terminado"
             segundos < 60 -> "faltan $segundos s"

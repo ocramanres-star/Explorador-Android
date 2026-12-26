@@ -72,6 +72,8 @@ para publicar la aplicación.
 - `Operaciones.kt`: las tareas en marcha, comunes a todas las ventanas, con pausa y preguntas.
 - `BarraComandos.kt`, `BarraProgreso.kt`, `BarraDirecciones.kt`, `PanelNavegacion.kt`: cada barra es una pieza
   independiente, que se monta en horizontal o en vertical.
+- `Pendientes.kt`: las copias que han fallado o se han interrumpido, hasta que se reintentan o se descartan.
+- `Impresion.kt`: qué se puede imprimir, y las hojas de fotos, PDF y texto.
 - `ServicioTransferencias.kt`: mantiene las copias en marcha sin ninguna ventana a la vista.
 - `mega/`: la cuenta de MEGA (`Mega.kt`), sus archivos (`UnidadMega.kt`) y la sesión cifrada
   (`CajaFuerte.kt`). La contraseña no se guarda.

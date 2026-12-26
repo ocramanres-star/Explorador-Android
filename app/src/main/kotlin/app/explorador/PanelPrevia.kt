@@ -17,7 +17,9 @@ import java.util.concurrent.Executors
 
 /** Muestra lo elegido sin abrirlo, o los datos de la carpeta si no hay nada elegido. */
 @SuppressLint("ViewConstructor")
-class PanelPrevia(contexto: Context, private val piezas: Piezas, private val alAbrir: (Elemento) -> Unit) : Horizontal(contexto) {
+class PanelPrevia(
+    contexto: Context, private val piezas: Piezas, private val alImprimir: (List<Elemento>) -> Unit, private val alAbrir: (Elemento) -> Unit,
+) : Horizontal(contexto) {
     private val tema = piezas.tema
     private val imagen = ImageView(contexto).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
@@ -45,6 +47,7 @@ class PanelPrevia(contexto: Context, private val piezas: Piezas, private val alA
     private val nombre = piezas.texto(tamano = tema.tamanoTexto * 1.1f).apply { maxLines = 3 }
     private val datos = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario).apply { maxLines = 12 }
     private val abrir = piezas.boton("Abrir") { visto?.let(alAbrir) }
+    private val imprimir = piezas.boton("Imprimir") { alImprimir(pedido) }
 
     /** Lo que hay que enseñar; se lee cuando el panel se ve. */
     private var pedido: List<Elemento> = emptyList()
@@ -62,10 +65,10 @@ class PanelPrevia(contexto: Context, private val piezas: Piezas, private val alA
     /** A un lado, todo en columna; arriba o abajo, la imagen al lado de los datos. */
     fun colocar(ajuste: Ajuste) {
         removeAllViews()
-        for (vista in listOf(muestra, nombre, datos, abrir)) (vista.parent as? ViewGroup)?.removeView(vista)
+        for (vista in listOf(muestra, nombre, datos, abrir, imprimir)) (vista.parent as? ViewGroup)?.removeView(vista)
         orientation = if (ajuste.lateral) VERTICAL else HORIZONTAL
         val partes = ajuste.visibles
-        val vistas = mapOf(Partes.MUESTRA to muestra, Partes.NOMBRE_ARCHIVO to nombre, Partes.DATOS to datos, Partes.ABRIR to abrir)
+        val vistas = mapOf(Partes.MUESTRA to muestra, Partes.NOMBRE_ARCHIVO to nombre, Partes.DATOS to datos, Partes.ABRIR to abrir, Partes.IMPRIMIR_PREVIA to imprimir)
         fun margenes(medidas: LayoutParams) = medidas.apply { setMargins(piezas.dp(2), piezas.dp(4), piezas.dp(2), piezas.dp(4)) }
         if (ajuste.lateral) {
             partes.forEach {
@@ -105,6 +108,7 @@ class PanelPrevia(contexto: Context, private val piezas: Piezas, private val alA
         visto = unico
         nombre.text = unico?.nombre ?: Operaciones.contar(elementos.size)
         abrir.visibility = if (unico == null || unico.esCarpeta && unico.id.endsWith(":")) View.GONE else View.VISIBLE
+        imprimir.visibility = if (Impresion.de(elementos) != null && Impresion.disponible(context)) View.VISIBLE else View.GONE
         datos.text = if (unico != null) resumen(unico) else varios(elementos)
         ponerDibujo(unico)
         aviso.text = ""

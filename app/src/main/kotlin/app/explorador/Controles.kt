@@ -169,6 +169,8 @@ enum class AccionTecla(val titulo: String, vararg val normales: Atajo) {
     VER_ICONOS("Ver iconos", Atajo(KeyEvent.KEYCODE_2, ctrl = true, mayus = true)),
     VER_LISTA("Ver lista", Atajo(KeyEvent.KEYCODE_5, ctrl = true, mayus = true)),
     VER_DETALLES("Ver detalles", Atajo(KeyEvent.KEYCODE_6, ctrl = true, mayus = true)),
+    // La última: si ya se ha dado esta combinación a otra cosa, sigue siendo de esa.
+    IMPRIMIR("Imprimir", Atajo(KeyEvent.KEYCODE_P, ctrl = true)),
 }
 
 /** Qué combinación hace cada cosa. Una combinación solo puede hacer una. */
