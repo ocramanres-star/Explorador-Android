@@ -26,6 +26,8 @@ class SinConexionEnPantallaTest : PruebaConVentanas() {
     private val nube = NubeEnCarpeta(servidor)
 
     @Before fun poner() {
+        // Al mantener algo se pide este permiso, y la pregunta de Android taparía lo que viene después.
+        orden("pm grant ${contexto.packageName} android.permission.POST_NOTIFICATIONS")
         servidor.deleteRecursively()
         File(servidor, "Viaje").mkdirs()
         File(servidor, "Viaje/nota.txt").writeText("hola")
