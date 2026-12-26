@@ -4,9 +4,12 @@ import android.os.SystemClock
 import android.widget.GridView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Cada carpeta recuerda su vista y su orden. */
 @RunWith(AndroidJUnit4::class)
@@ -46,6 +49,28 @@ class FormasEnPantallaTest : PruebaConVentanas() {
         }
         esperarLista("la otra también", Vista.LISTA, "y.txt", "x.txt")
         assertEquals(emptyMap<String, Forma>(), enPrincipal { Opciones.formas })
+    }
+
+    @Test fun borrarLaCacheOlvidaTodoYNoTocaLoDemas() {
+        val v = abierta()
+        val copia = File(contexto.cacheDir, "abiertos/1-1/x.txt").apply { parentFile!!.mkdirs(); writeText("x") }
+        val fin = CountDownLatch(1)
+        enPrincipal {
+            zona(v).ponerVista(Vista.ICONOS)
+            Opciones.busquedas = listOf("hola")
+            Opciones.favoritos = listOf(Favorito(origen.path, "mío"))
+            Recientes.poner(Recientes.con(emptyList(), Reciente(File(origen, "a.txt").path, "a.txt", 4, 1, 1), 10))
+        }
+        assertEquals("1 carpeta", Guardado.FORMAS.cuanto(contexto))
+        enPrincipal { Guardado.borrarTodo(v) { fin.countDown() } }
+        assertTrue("Termina", fin.await(10, TimeUnit.SECONDS))
+        Guardado.entries.filter { it != Guardado.MINIATURAS }.forEach { assertEquals("$it", Guardado.NADA, it.cuanto(contexto)) }
+        esperarLista("como al principio", Vista.DETALLES, "a.txt")
+        assertTrue(!copia.exists() && File(origen, "a.txt").exists())
+        assertEquals(listOf(Favorito(origen.path, "mío")), enPrincipal { Opciones.favoritos })
+        enPrincipal { v.abrirOpciones(PaginaCache.TITULO) }
+        SystemClock.sleep(1500)
+        capturar("cache")
     }
 
     private fun abierta(): MainActivity {

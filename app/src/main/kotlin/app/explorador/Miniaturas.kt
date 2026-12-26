@@ -56,6 +56,16 @@ object Miniaturas {
         principal.post { alAcabar(ocupaban) }
     }
 
+    /** Las de la memoria y las guardadas de los ZIP. */
+    fun ocupan(): Long = guardadas.size() * 1024L + (deZip?.ocupan() ?: 0L)
+
+    /** Las de todo, también las de los ZIP. */
+    fun borrarTodas(alAcabar: () -> Unit) {
+        guardadas.evictAll()
+        sinMiniatura.clear()
+        borrarZip { alAcabar() }
+    }
+
     /**
      * Devuelve la miniatura si ya está hecha. Si no, la prepara y avisa con [alLlegar], salvo que
      * [siguePedida] diga que ya no hace falta, por ejemplo porque se ha desplazado la lista.

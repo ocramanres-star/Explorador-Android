@@ -21,6 +21,7 @@ class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
         enlace(PaginaVisor.TITULO, "Con qué se abren y cómo se manejan") { PaginaVisor(panel) }
         enlace(PaginaAudio.TITULO, "Con qué se abre la música, y su cola") { PaginaAudio(panel) }
         enlace(PaginaPrivacidad.TITULO, "Archivos ocultos, historiales y miniaturas guardadas") { PaginaPrivacidad(panel) }
+        enlace(PaginaCache.TITULO, "Borrar miniaturas, historiales y lo que se recuerda de las carpetas") { PaginaCache(panel) }
         enlace(PaginaTema.TITULO, "Claro, oscuro y tus propios colores") { PaginaTema(panel) }
         enlace("Controles", "Teclado, ratón, dedos y lápiz") { PaginaControles(panel) }
         enlace("Menú contextual", "Qué lleva y en qué orden") { PaginaMenus(panel) }
@@ -472,6 +473,52 @@ class PaginaPrivacidad(panel: PanelOpciones) : Pagina(panel, TITULO) {
     companion object {
         const val TITULO = "Privacidad"
         fun comoEstan(seVen: Boolean) = if (seVen) "Se muestran" else "No se muestran"
+    }
+}
+
+/** Todo lo que la aplicación guarda por su cuenta y se puede borrar, junto. */
+class PaginaCache(panel: PanelOpciones) : Pagina(panel, TITULO) {
+    /** Cuánto hay de cada cosa, o null mientras se mira. */
+    private var medidas: Map<Guardado, String>? = null
+
+    override fun rellenar() {
+        explicacion("Es lo que PiExplorer guarda para ir más rápido o para recordar lo que has hecho. Toca una cosa para borrarla.")
+        Guardado.entries.forEach { cual -> fila(cual.titulo, medidas?.get(cual) ?: "Mirando cuánto hay…") { preguntar(cual) } }
+        boton("Borrar todo lo anterior", R.drawable.ic_papelera) { preguntar(null) }
+        explicacion(
+            "Nada de esto toca tus archivos, la papelera, las cuentas y los servidores, los favoritos, los temas ni las demás opciones. " +
+                "Algunas cosas se pueden borrar también en «${PaginaPrivacidad.TITULO}» y en el apartado de cada una.",
+        )
+        if (medidas == null) medir()
+    }
+
+    private fun medir() = MainActivity.lector.execute {
+        val leidas = Guardado.entries.associateWith { runCatching { it.cuanto(ventana) }.getOrDefault("No se sabe") }
+        ventana.runOnUiThread {
+            if (ventana.isDestroyed) return@runOnUiThread
+            medidas = leidas
+            volverARellenar()
+        }
+    }
+
+    /** Null, todo. */
+    private fun preguntar(cual: Guardado?) {
+        val acabado = {
+            if (!ventana.isDestroyed) {
+                Aviso.mostrar(ventana, if (cual == null) "Caché borrada" else "Borrado: ${cual.titulo.replaceFirstChar(Char::lowercase)}")
+                medir()
+            }
+        }
+        AlertDialog.Builder(ventana)
+            .setTitle(cual?.titulo ?: "¿Borrar toda la caché?")
+            .setMessage(cual?.alBorrar ?: Guardado.entries.joinToString("\n") { "• ${it.titulo}" })
+            .setPositiveButton(if (cual == null) "Borrar todo" else "Borrar") { _, _ -> if (cual == null) Guardado.borrarTodo(ventana, acabado) else cual.borrar(ventana, acabado) }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    companion object {
+        const val TITULO = "Caché"
     }
 }
 

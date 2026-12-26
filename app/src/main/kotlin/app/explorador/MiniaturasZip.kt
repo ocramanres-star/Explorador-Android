@@ -41,9 +41,11 @@ class MiniaturasZip(private val raiz: File, private val maximo: Long = MAXIMO) {
         }
     }
 
+    @Synchronized fun ocupan(): Long = raiz.walk().filter { it.isFile }.sumOf { it.length() }
+
     /** Devuelve lo que ocupaban. */
     @Synchronized fun borrarTodas(): Long {
-        val ocupaban = raiz.walk().filter { it.isFile }.sumOf { it.length() }
+        val ocupaban = ocupan()
         raiz.deleteRecursively()
         return ocupaban
     }

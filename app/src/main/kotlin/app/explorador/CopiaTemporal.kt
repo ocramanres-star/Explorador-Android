@@ -26,6 +26,13 @@ object CopiaTemporal {
     fun lista(contexto: Context, elemento: Elemento) =
         sitio(contexto, elemento).takeIf { it.isFile && it.length() == elemento.tamano }
 
+    fun ocupan(contexto: Context): Long = raiz(contexto).walk().filter { it.isFile }.sumOf { it.length() }
+
+    /** Todas. Si se está trayendo una, espera a que termine. */
+    @Synchronized fun borrar(contexto: Context) {
+        raiz(contexto).deleteRecursively()
+    }
+
     /** Borra las de hace más de un día. */
     fun limpiar(contexto: Context) {
         val limite = System.currentTimeMillis() - 24 * 60 * 60 * 1000

@@ -17,7 +17,8 @@ object Cuentas {
 
     // Cargar lo de Google tarda: no se hace al abrir la app, sino cuando se usa.
     private val google by lazy { LlaveGoogle(app) { correoDrive } }
-    private val drive by lazy { UnidadServicio(Drive(google::dar)) { File(app.cacheDir, "convertidos") } }
+    private val drive by lazy { UnidadServicio(Drive(google::dar)) { convertidos } }
+    private val convertidos get() = File(app.cacheDir, "convertidos")
     private val principal = Handler(Looper.getMainLooper())
 
     /** Si al terminar de elegir la cuenta hay que ir a ella. */
@@ -74,6 +75,14 @@ object Cuentas {
                 }.onFailure { alAcabar(null, it.message ?: "Google no responde") }
             }
         }
+    }
+
+    fun ocupanConvertidos(): Long = convertidos.walk().filter { it.isFile }.sumOf { it.length() }
+
+    /** Los documentos de Google convertidos. Los de hace un momento pueden estar aún copiándose. */
+    fun borrarConvertidos() {
+        val limite = System.currentTimeMillis() - 5 * 60 * 1000
+        convertidos.walkBottomUp().filter { it != convertidos && it.lastModified() < limite }.forEach { it.delete() }
     }
 
     fun quitarDrive() {
