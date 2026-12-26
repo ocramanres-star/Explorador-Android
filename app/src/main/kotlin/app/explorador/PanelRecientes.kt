@@ -102,6 +102,7 @@ class PanelRecientes(
             }
             addView(textos, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = piezas.dp(12) })
             addView(piezas.botonIcono(R.drawable.ic_cerrar, "Quitar ${archivo.nombre} del historial") { oyente.quitar(archivo) }, piezas.dp(44), piezas.dp(44))
+            Descripcion.poner(this, piezas) { Descripcion.de(contexto, real) }
             setOnClickListener { oyente.abrir(archivo) }
             alPedirMenu = { oyente.menu(archivo, this) }
         }

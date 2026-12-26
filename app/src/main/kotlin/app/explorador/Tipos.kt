@@ -29,6 +29,7 @@ object Tipos {
         poner(Familia.PRESENTACION, "ppt pptx odp") { "Presentación" }
         poner(Familia.COMPRIMIDO, "zip rar 7z tar gz xz bz2 tgz") { "Comprimido $it" }
         poner(Familia.APLICACION, "apk apks xapk") { "Aplicación de Android" }
+        poner(Familia.OTRO, Acceso.EXTENSION) { "Acceso directo" }
     }
 
     fun extension(nombre: String): String {
@@ -44,10 +45,10 @@ object Tipos {
         return conocidos[extension]?.second ?: if (extension.isEmpty()) "Archivo" else "Archivo ${extension.uppercase()}"
     }
 
-    /** El nombre que se muestra: sin la extensión, si se ha elegido ocultarla. */
+    /** El nombre que se muestra: sin la extensión, si se ha elegido ocultarla. La de un acceso directo no se ve nunca. */
     fun nombreVisible(elemento: Elemento, conExtension: Boolean): String {
         val extension = extension(elemento.nombre)
-        return if (conExtension || elemento.esCarpeta || extension.isEmpty()) {
+        return if (conExtension && extension != Acceso.EXTENSION || elemento.esCarpeta || extension.isEmpty()) {
             elemento.nombre
         } else {
             elemento.nombre.dropLast(extension.length + 1)

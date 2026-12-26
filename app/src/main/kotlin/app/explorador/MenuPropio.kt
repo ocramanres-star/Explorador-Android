@@ -4,15 +4,24 @@ package app.explorador
 enum class AccionMenu(val titulo: String) {
     ABRIR("Abrir"),
     ABRIR_CON("Abrir con"),
+    REPRODUCIR_DESPUES("Reproducir a continuación"),
+    A_LA_COLA("Añadir a la cola"),
     ABRIR_PESTANA("Abrir en pestaña nueva"),
     ABRIR_OTRA_VISTA("Abrir en la otra vista"),
     ABRIR_VENTANA("Abrir en ventana nueva"),
     CORTAR("Cortar"),
     COPIAR("Copiar"),
     COMPARTIR("Compartir"),
+    IMPRIMIR("Imprimir"),
+    EXTRAER("Extraer todo"),
+    COMPRIMIR("Comprimir en un ZIP"),
     PEGAR("Pegar"),
     COPIAR_RUTA("Copiar la ruta"),
     FAVORITO("Añadir a favoritos"),
+    ACCESO("Crear acceso directo"),
+    PEGAR_ACCESO("Pegar como acceso directo"),
+    ASPECTO("Cambiar color e icono"),
+    PANTALLA_INICIO("Poner en la pantalla de inicio"),
     CARPETA_NUEVA("Nueva carpeta"),
     RENOMBRAR("Cambiar nombre"),
     OCULTAR("Ocultar o dejar de ocultar"),
@@ -34,6 +43,8 @@ enum class AccionMenu(val titulo: String) {
     CERRAR_VENTANAS("Cerrar todas las ventanas"),
     OPCIONES("Opciones"),
     ACTUALIZAR("Actualizar"),
+    BUSCAR("Buscar"),
+    ESPACIO("Analizar el espacio"),
     PROPIEDADES("Propiedades"),
 }
 
@@ -41,19 +52,19 @@ enum class TipoMenu(val titulo: String, val normales: List<AccionMenu>, val otra
     ARCHIVOS(
         "Sobre archivos y carpetas",
         listOf(
-            AccionMenu.ABRIR, AccionMenu.ABRIR_CON, AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA,
-            AccionMenu.CORTAR, AccionMenu.COPIAR, AccionMenu.COMPARTIR, AccionMenu.PEGAR, AccionMenu.FAVORITO,
-            AccionMenu.RENOMBRAR, AccionMenu.OCULTAR, AccionMenu.ELIMINAR, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.PROPIEDADES,
+            AccionMenu.ABRIR, AccionMenu.ABRIR_CON, AccionMenu.REPRODUCIR_DESPUES, AccionMenu.A_LA_COLA, AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA,
+            AccionMenu.CORTAR, AccionMenu.COPIAR, AccionMenu.COMPARTIR, AccionMenu.IMPRIMIR, AccionMenu.EXTRAER, AccionMenu.COMPRIMIR, AccionMenu.PEGAR, AccionMenu.PEGAR_ACCESO, AccionMenu.ACCESO, AccionMenu.FAVORITO,
+            AccionMenu.ASPECTO, AccionMenu.PANTALLA_INICIO, AccionMenu.RENOMBRAR, AccionMenu.OCULTAR, AccionMenu.ELIMINAR, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.ESPACIO, AccionMenu.PROPIEDADES,
         ),
         listOf(AccionMenu.COPIAR_RUTA, AccionMenu.BORRAR, AccionMenu.REHACER, AccionMenu.CARPETA_NUEVA, AccionMenu.ACTUALIZAR, AccionMenu.VISTA_PREVIA, AccionMenu.OPCIONES),
     ),
     HUECO(
         "En un hueco de la carpeta",
         listOf(
-            AccionMenu.PEGAR, AccionMenu.CARPETA_NUEVA, AccionMenu.VER_OCULTOS, AccionMenu.OPCIONES, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.ACTUALIZAR,
+            AccionMenu.PEGAR, AccionMenu.PEGAR_ACCESO, AccionMenu.CARPETA_NUEVA, AccionMenu.VER_OCULTOS, AccionMenu.OPCIONES, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.ESPACIO, AccionMenu.ACTUALIZAR,
         ),
         listOf(
-            AccionMenu.VER, AccionMenu.ORDENAR, AccionMenu.FAVORITO, AccionMenu.COPIAR_RUTA, AccionMenu.REHACER,
+            AccionMenu.BUSCAR, AccionMenu.VER, AccionMenu.ORDENAR, AccionMenu.FAVORITO, AccionMenu.COPIAR_RUTA, AccionMenu.REHACER,
             AccionMenu.PESTANA_NUEVA, AccionMenu.VENTANA_NUEVA, AccionMenu.VISTA_DOBLE, AccionMenu.PANEL,
             AccionMenu.VISTA_PREVIA, AccionMenu.RECIENTES,
             AccionMenu.CERRAR_VENTANA, AccionMenu.CERRAR_VENTANAS, AccionMenu.PROPIEDADES,

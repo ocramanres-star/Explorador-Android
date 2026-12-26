@@ -31,6 +31,8 @@ object Pruebas {
         if (registro.size > MAX_LINEAS) registro.removeFirst()
     }
 
+    fun cuantas(contexto: Context) = prefs(contexto).all.size
+
     fun reiniciar(contexto: Context) {
         prefs(contexto).edit().clear().apply()
         registro.clear()

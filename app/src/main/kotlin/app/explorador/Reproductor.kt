@@ -21,6 +21,9 @@ interface Reproductor {
     var enMarcha: Boolean
     var enSilencio: Boolean
 
+    /** 1 es la normal. El tono del sonido no cambia. */
+    var velocidad: Float
+
     /** Al acabar vuelve a empezar, y entonces no avisa de que ha acabado. */
     var enBucle: Boolean
 

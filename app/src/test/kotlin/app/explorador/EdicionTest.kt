@@ -56,6 +56,41 @@ class EdicionTest {
         deshacerYRehacer(r, antes)
     }
 
+    @Test fun vaciarLaPapeleraSoloBorraLoQueHayEnElla() {
+        val (a, b) = archivo("a.txt") to archivo("b.txt")
+        edicion.aPapelera(listOf(Elemento.de(a)))
+        assertEquals(1, interna.papelera.listar().size)
+        assertTrue(interna.papelera.ocupa() > 0)
+        interna.papelera.vaciar()
+        assertEquals(0, interna.papelera.listar().size)
+        edicion.aPapelera(listOf(Elemento.de(archivo("c.txt"))))
+        interna.papelera.quitarDelTodo()
+        assertEquals(listOf("b.txt"), tablet.list()!!.toList())
+        assertEquals("b.txt", b.readText())
+        interna.papelera.quitarDelTodo()
+    }
+
+    @Test fun cambiaNombresQueSePisanEntreSi() {
+        val archivos = listOf("1", "2", "3").map { archivo("n/$it.txt", it) }
+        val antes = foto()
+        val r = edicion.renombrar(archivos.map(Elemento::de), listOf("2.txt", "3.txt", "1.txt"))
+        assertEquals(emptyList<Fallo>(), r.fallos)
+        assertEquals(3, r.hechos)
+        assertEquals(listOf("3", "1", "2"), listOf("1", "2", "3").map { File(tablet, "n/$it.txt").readText() })
+        assertEquals(3, File(tablet, "n").list()!!.size)
+        deshacerYRehacer(r, antes)
+    }
+
+    @Test fun siUnNombreNoSePuedePonerSeQuedaConElQueTenia() {
+        val archivos = listOf("1", "2").map { archivo("n/$it.txt", it) }
+        File(tablet, "n/2.txt").delete()
+        archivo("n/9.txt", "9")
+        val r = edicion.renombrar(archivos.map(Elemento::de), listOf("2.txt", "9.txt"))
+        assertEquals("«2» ya no estaba", 1, r.fallos.size)
+        assertEquals(setOf("2.txt", "9.txt"), File(tablet, "n").list()!!.toSet())
+        assertEquals("9", File(tablet, "n/9.txt").readText())
+    }
+
     @Test fun conservarAmbosNoTocaElQueEstaba() {
         archivo("destino/a.txt", "antiguo")
         val destino = File(tablet, "destino")
@@ -268,6 +303,14 @@ class EdicionTest {
     @Test fun variosRecibenNumerosYConservanSuExtension() {
         val lista = listOf("x.jpg", "y.png", "z").map { Elemento("/$it", it, esCarpeta = false) }
         assertEquals(listOf("viaje (1).jpg", "viaje (2).png", "viaje (3)"), nombresEnSerie(lista, "viaje.jpg"))
+    }
+
+    @Test fun variosPuedenCambiarDeExtension() {
+        val lista = listOf("x.jpg", "x.png", "z").map { Elemento("/$it", it, esCarpeta = false) } + Elemento("/c.d", "c.d", esCarpeta = true)
+        assertEquals(listOf("viaje (1).txt", "viaje (2).txt", "viaje (3).txt", "viaje (4)"), nombresEnSerie(lista, "viaje.jpg", "txt"))
+        assertEquals("Sin nombre, cada uno conserva el suyo", listOf("x.txt", "x (2).txt", "z.txt", "c.d"), nombresEnSerie(lista, "", "txt"))
+        assertEquals("No puede llevar", problemaDeLaExtension("a/b")?.take(15))
+        assertEquals(null, problemaDeLaExtension("tar.gz"))
     }
 
     // ---- Deshacer ----

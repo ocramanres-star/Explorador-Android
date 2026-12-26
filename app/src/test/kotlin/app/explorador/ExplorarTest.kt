@@ -138,7 +138,7 @@ class ExplorarTest {
 
     /** Contraste mínimo de la norma WCAG para texto normal: 4,5. */
     @Test fun elTextoSeLeeEnLosDosTemas() {
-        for (tema in listOf(Tema.CLARO, Tema.OSCURO)) {
+        for (tema in listOf(Tema.CLARO, Tema.OSCURO) + Temas.incluidos.map { it.tema }) {
             val fondos = listOf(tema.fondoPanel, tema.fondoLista, tema.fondoCampo, tema.sobre, tema.seleccion, tema.destino, tema.fondoVentana)
             for (fondo in fondos) assertContraste(tema.texto, fondo)
             for (fondo in listOf(tema.fondoPanel, tema.fondoLista, tema.fondoVentana, tema.sobre, tema.seleccion)) {

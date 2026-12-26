@@ -118,6 +118,7 @@ data class Atajo(val codigo: Int, val ctrl: Boolean = false, val alt: Boolean = 
             KeyEvent.KEYCODE_PAGE_UP to "Re Pág", KeyEvent.KEYCODE_PAGE_DOWN to "Av Pág", KeyEvent.KEYCODE_INSERT to "Insert",
             KeyEvent.KEYCODE_MENU to "Menú", KeyEvent.KEYCODE_COMMA to "Coma", KeyEvent.KEYCODE_PERIOD to "Punto",
             KeyEvent.KEYCODE_MINUS to "Guion", KeyEvent.KEYCODE_PLUS to "Más", KeyEvent.KEYCODE_NUMPAD_ENTER to "Intro (numérico)",
+            KeyEvent.KEYCODE_EQUALS to "Igual", KeyEvent.KEYCODE_NUMPAD_ADD to "Más (numérico)", KeyEvent.KEYCODE_NUMPAD_SUBTRACT to "Menos (numérico)",
         )
 
         private fun tecla(codigo: Int) = when (codigo) {
@@ -130,8 +131,15 @@ data class Atajo(val codigo: Int, val ctrl: Boolean = false, val alt: Boolean = 
     }
 }
 
+/** Algo que se puede hacer con el teclado. */
+interface ConAtajo {
+    val name: String
+    val titulo: String
+    val normales: Array<out Atajo>
+}
+
 /** Todo lo que se puede hacer con el teclado, con sus combinaciones de fábrica: las de Windows. */
-enum class AccionTecla(val titulo: String, vararg val normales: Atajo) {
+enum class AccionTecla(override val titulo: String, override vararg val normales: Atajo) : ConAtajo {
     ABRIR("Abrir", Atajo(KeyEvent.KEYCODE_ENTER), Atajo(KeyEvent.KEYCODE_NUMPAD_ENTER)),
     ABRIR_APARTE("Abrir la carpeta aparte", Atajo(KeyEvent.KEYCODE_ENTER, ctrl = true)),
     PROPIEDADES("Propiedades", Atajo(KeyEvent.KEYCODE_ENTER, alt = true)),
@@ -139,6 +147,7 @@ enum class AccionTecla(val titulo: String, vararg val normales: Atajo) {
     ATRAS("Atrás", Atajo(KeyEvent.KEYCODE_DPAD_LEFT, alt = true)),
     ADELANTE("Adelante", Atajo(KeyEvent.KEYCODE_DPAD_RIGHT, alt = true), Atajo(KeyEvent.KEYCODE_FORWARD)),
     DIRECCION("Escribir la dirección", Atajo(KeyEvent.KEYCODE_L, ctrl = true), Atajo(KeyEvent.KEYCODE_D, alt = true)),
+    BUSCAR("Buscar", Atajo(KeyEvent.KEYCODE_F, ctrl = true), Atajo(KeyEvent.KEYCODE_F3), Atajo(KeyEvent.KEYCODE_SEARCH)),
     ACTUALIZAR("Actualizar", Atajo(KeyEvent.KEYCODE_F5)),
     COPIAR("Copiar", Atajo(KeyEvent.KEYCODE_C, ctrl = true)),
     CORTAR("Cortar", Atajo(KeyEvent.KEYCODE_X, ctrl = true)),
@@ -168,30 +177,64 @@ enum class AccionTecla(val titulo: String, vararg val normales: Atajo) {
     VER_ICONOS("Ver iconos", Atajo(KeyEvent.KEYCODE_2, ctrl = true, mayus = true)),
     VER_LISTA("Ver lista", Atajo(KeyEvent.KEYCODE_5, ctrl = true, mayus = true)),
     VER_DETALLES("Ver detalles", Atajo(KeyEvent.KEYCODE_6, ctrl = true, mayus = true)),
+    // La última: si ya se ha dado esta combinación a otra cosa, sigue siendo de esa.
+    IMPRIMIR("Imprimir", Atajo(KeyEvent.KEYCODE_P, ctrl = true)),
 }
 
-/** Qué combinación hace cada cosa. Una combinación solo puede hacer una. */
-class Atajos(private val cambiados: Map<AccionTecla, List<Atajo>> = emptyMap()) {
-    fun de(accion: AccionTecla) = cambiados[accion] ?: accion.normales.toList()
+/** Lo que se puede hacer con el teclado en el visor. */
+enum class AccionVisor(override val titulo: String, val soloVideo: Boolean, val seguida: Boolean, override vararg val normales: Atajo) : ConAtajo {
+    ANTERIOR("Archivo anterior", false, true, Atajo(KeyEvent.KEYCODE_DPAD_LEFT), Atajo(KeyEvent.KEYCODE_PAGE_UP)),
+    SIGUIENTE("Archivo siguiente", false, true, Atajo(KeyEvent.KEYCODE_DPAD_RIGHT), Atajo(KeyEvent.KEYCODE_PAGE_DOWN)),
+    PRIMERO("Primer archivo", false, false, Atajo(KeyEvent.KEYCODE_MOVE_HOME)),
+    ULTIMO("Último archivo", false, false, Atajo(KeyEvent.KEYCODE_MOVE_END)),
+    ACERCAR(
+        "Acercar", false, true,
+        Atajo(KeyEvent.KEYCODE_PLUS), Atajo(KeyEvent.KEYCODE_NUMPAD_ADD), Atajo(KeyEvent.KEYCODE_EQUALS), Atajo(KeyEvent.KEYCODE_EQUALS, mayus = true),
+    ),
+    ALEJAR("Alejar", false, true, Atajo(KeyEvent.KEYCODE_MINUS), Atajo(KeyEvent.KEYCODE_NUMPAD_SUBTRACT)),
+    ENTERO("Ver entero", false, false, Atajo(KeyEvent.KEYCODE_0), Atajo(KeyEvent.KEYCODE_NUMPAD_0)),
+    ACLARAR("Más brillo", false, true, Atajo(KeyEvent.KEYCODE_B)),
+    OSCURECER("Menos brillo", false, true, Atajo(KeyEvent.KEYCODE_B, mayus = true)),
+    IMPRIMIR("Imprimir", false, false, Atajo(KeyEvent.KEYCODE_P, ctrl = true)),
+    SALIR("Salir del visor", false, false, Atajo(KeyEvent.KEYCODE_ESCAPE)),
+    MARCHA("Reproducir o parar el vídeo", true, false, Atajo(KeyEvent.KEYCODE_SPACE), Atajo(KeyEvent.KEYCODE_K)),
+    RETROCEDER("Retroceder en el vídeo", true, true, Atajo(KeyEvent.KEYCODE_J), Atajo(KeyEvent.KEYCODE_DPAD_LEFT, mayus = true)),
+    AVANZAR("Avanzar en el vídeo", true, true, Atajo(KeyEvent.KEYCODE_L), Atajo(KeyEvent.KEYCODE_DPAD_RIGHT, mayus = true)),
+    SUBIR_VOLUMEN("Subir el volumen", true, true, Atajo(KeyEvent.KEYCODE_DPAD_UP)),
+    BAJAR_VOLUMEN("Bajar el volumen", true, true, Atajo(KeyEvent.KEYCODE_DPAD_DOWN)),
+    SONIDO("Quitar o poner el sonido", true, false, Atajo(KeyEvent.KEYCODE_M)),
+}
 
-    fun accion(atajo: Atajo) = AccionTecla.entries.firstOrNull { atajo in de(it) }
+typealias Atajos = Combinaciones<AccionTecla>
+
+fun Atajos(): Atajos = Combinaciones(AccionTecla.entries)
+
+typealias AtajosVisor = Combinaciones<AccionVisor>
+
+fun AtajosVisor(): AtajosVisor = Combinaciones(AccionVisor.entries)
+
+/** Qué combinación hace cada cosa. Una combinación solo puede hacer una. */
+class Combinaciones<A : ConAtajo>(private val todas: List<A>, private val cambiados: Map<A, List<Atajo>> = emptyMap()) {
+    fun de(accion: A) = cambiados[accion] ?: accion.normales.toList()
+
+    fun accion(atajo: Atajo) = todas.firstOrNull { atajo in de(it) }
 
     /** Deja [accion] solo con [atajo], o sin ninguno, y se lo quita a quien lo tuviera. */
-    fun poner(accion: AccionTecla, atajo: Atajo?): Atajos {
+    fun poner(accion: A, atajo: Atajo?): Combinaciones<A> {
         val nuevos = cambiados.toMutableMap()
-        if (atajo != null) AccionTecla.entries.filter { atajo in de(it) }.forEach { nuevos[it] = de(it) - atajo }
+        if (atajo != null) todas.filter { atajo in de(it) }.forEach { nuevos[it] = de(it) - atajo }
         nuevos[accion] = listOfNotNull(atajo)
-        return Atajos(nuevos)
+        return Combinaciones(todas, nuevos)
     }
 
     fun escribir() = cambiados.entries.joinToString("|") { (accion, atajos) -> "${accion.name}=${atajos.joinToString(",", transform = Atajo::escribir)}" }
 
-    companion object {
-        fun leer(texto: String?) = Atajos(
-            texto.orEmpty().split("|").mapNotNull { linea ->
-                val accion = AccionTecla.entries.firstOrNull { it.name == linea.substringBefore("=") } ?: return@mapNotNull null
-                accion to linea.substringAfter("=").split(",").mapNotNull(Atajo::leer)
-            }.toMap(),
-        )
-    }
+    /** Las de [texto], que viene de [escribir]. Lo que no se entiende se queda como estaba. */
+    fun leer(texto: String?) = Combinaciones(
+        todas,
+        texto.orEmpty().split("|").mapNotNull { linea ->
+            val accion = todas.firstOrNull { it.name == linea.substringBefore("=") } ?: return@mapNotNull null
+            accion to linea.substringAfter("=").split(",").mapNotNull(Atajo::leer)
+        }.toMap(),
+    )
 }

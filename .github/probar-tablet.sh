@@ -10,7 +10,12 @@ adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
 adb shell input keyevent KEYCODE_HOME
 sleep 5
 adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
-adb shell am instrument -w -r app.explorador.prototipo.test/androidx.test.runner.AndroidJUnitRunner | tee resultados/pruebas.txt
+# Para repetir solo lo que ha fallado, el mensaje del cambio lleva una línea como «Pruebas: AudioEnPantallaTest,MegaTest».
+solo=$(git log -1 --format=%B | sed -n 's/^Pruebas: *\([A-Za-z,]*\)$/\1/p' | head -n 1)
+clases=${solo:+-e class app.explorador.${solo//,/,app.explorador.}}
+[ -n "$solo" ] && echo "::notice title=Tablet simulada::Solo $solo"
+# shellcheck disable=SC2086
+adb shell am instrument -w -r $clases app.explorador.prototipo.test/androidx.test.runner.AndroidJUnitRunner | tee resultados/pruebas.txt
 adb logcat -d > resultados/logcat.txt
 adb pull /sdcard/Download/capturas resultados/ || true
 

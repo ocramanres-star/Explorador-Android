@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Handler
 import android.os.Looper
+import app.explorador.nube.SinConexion
+import app.explorador.nube.UnidadConCopias
 import nz.mega.sdk.MegaApiAndroid
 import nz.mega.sdk.MegaApiJava
 import nz.mega.sdk.MegaContactRequest
@@ -65,8 +67,10 @@ object Mega {
     // Se crea con el primer uso, siempre desde [hilo]: carga la biblioteca y abre la caché.
     private val api: MegaApiAndroid by lazy(::crearApi)
 
-    val unidad = UnidadMega(
-        { api }, { estado is Estado.Conectada }, { espacio?.let { (it.total - it.usado).coerceAtLeast(0) } },
+    val unidad = UnidadConCopias(
+        UnidadMega({ api }, { estado is Estado.Conectada }, { espacio?.let { (it.total - it.usado).coerceAtLeast(0) } }),
+        { SinConexion.copias(SERVICIO) }, { estado is Estado.Conectada },
+        { estado is Estado.Conectada && SinConexion.hayRed }, SinConexion::repasar,
     )
 
     /** Hay una sesión guardada y todavía no se ha empezado a abrir. */
@@ -77,6 +81,7 @@ object Mega {
         if (::contexto.isInitialized) return
         contexto = contextoCualquiera.applicationContext
         caja = CajaFuerte(contexto)
+        SinConexion.iniciar(contexto)
         if (!caja.contiene(SESION)) return
         estado = Estado.Conectando("Conectando con MEGA…")
         porConectar = true
@@ -133,6 +138,7 @@ object Mega {
     /** Cierra la sesión también en los servidores de MEGA. */
     fun salir() {
         hilo.execute { api.logout() }
+        SinConexion.olvidarCuenta(SERVICIO)
         olvidar()
     }
 
@@ -168,7 +174,9 @@ object Mega {
                 hilo.execute {
                     val correo = api.myEmail.orEmpty()
                     principal.post {
+                        SinConexion.ponerCuenta(SERVICIO, correo)
                         cambiar(Estado.Conectada(correo), archivos = true)
+                        SinConexion.repasar(yaMismo = true)
                         actualizarEspacio()
                         alTerminar()
                     }
@@ -231,7 +239,11 @@ object Mega {
     }
 
     private object CambiosDeArchivos : MegaGlobalListenerInterface {
-        private val avisar = Runnable { if (estado is Estado.Conectada) alCambiar(true) }
+        private val avisar = Runnable {
+            if (estado !is Estado.Conectada) return@Runnable
+            alCambiar(true)
+            SinConexion.repasar()
+        }
 
         override fun onNodesUpdate(api: MegaApiJava, nodeList: ArrayList<MegaNode>?) {
             // Una subida grande avisa por cada archivo: basta con refrescar de vez en cuando.
@@ -249,5 +261,6 @@ object Mega {
     }
 
     private const val SESION = "mega-sesion"
+    private const val SERVICIO = "mega"
     private const val ESPERA = 3000L
 }

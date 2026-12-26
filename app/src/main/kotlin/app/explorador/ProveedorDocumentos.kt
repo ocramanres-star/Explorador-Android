@@ -20,6 +20,7 @@ import android.provider.DocumentsProvider
 import android.util.Size
 import android.webkit.MimeTypeMap
 import app.explorador.mega.Mega
+import app.explorador.nube.SinConexion
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
@@ -196,8 +197,10 @@ class ProveedorDocumentos : DocumentsProvider() {
     private fun mega(): UnidadNube {
         Handler(Looper.getMainLooper()).post { Mega.conectar() }
         val limite = SystemClock.uptimeMillis() + 20_000
+        val conCopias = Mega.estado !is Mega.Estado.Desconectada && Mega.unidad.copias.hayAlgo
+        if (conCopias && !SinConexion.hayRed) return Mega.unidad
         while (Mega.estado is Mega.Estado.Conectando && SystemClock.uptimeMillis() < limite) SystemClock.sleep(100)
-        if (Mega.estado !is Mega.Estado.Conectada) throw FileNotFoundException("MEGA no está conectado")
+        if (Mega.estado !is Mega.Estado.Conectada && !conCopias) throw FileNotFoundException("MEGA no está conectado")
         return Mega.unidad
     }
 

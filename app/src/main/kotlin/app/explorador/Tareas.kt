@@ -36,6 +36,9 @@ open class GuiaAutomatica : Guia {
     override fun preguntar(conflicto: Conflicto) = Respuesta(Decision.CONSERVAR, paraTodos = false)
 }
 
+/** Un fallo que volvería a pasar aunque se intentase otra vez. */
+class SinRemedio(mensaje: String) : IOException(mensaje)
+
 /** Algo que no se ha podido hacer. Con [destino], se puede volver a intentar la copia. */
 class Fallo(val elemento: Elemento, val motivo: String, val destino: Elemento? = null) {
     override fun toString() = "${elemento.nombre}: $motivo"

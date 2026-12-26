@@ -13,6 +13,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import app.explorador.red.Servidor
 
 /** Pestaña que se está arrastrando. No sale de la app. */
 class ArrastrePestana(val pestana: Pestana, val ventana: MainActivity, val puntero: Puntero) {
@@ -32,6 +33,9 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
         fun menu(pestana: Pestana, ancla: View)
         fun arrastrar(pestana: Pestana, vista: View, puntero: Puntero)
 
+        /** Lo que se dice al pasar por encima. Se pide fuera del hilo principal. */
+        fun describir(pestana: Pestana): String
+
         /** Archivos arrastrados sobre una pestaña. */
         fun archivosSobre(pestana: Pestana, vista: View, evento: DragEvent, resaltar: (Boolean) -> Unit): Boolean
 
@@ -42,7 +46,7 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
     private val tema = piezas.tema
     private val fichas = LinkedHashMap<Pestana, Ficha>()
     private val fila = Horizontal(contexto).apply { isMotionEventSplittingEnabled = false }
-    private val mas = piezas.botonIcono(R.drawable.ic_mas, "Pestaña nueva") { oyente.nueva() }
+    private val mas = piezas.botonIcono(R.drawable.ic_mas, "Pestaña nueva") { oyente.nueva() }.also { Descripcion.ponerAtajo(it, "Pestaña nueva", AccionTecla.PESTANA_NUEVA) }
     private var forma: Any? = null
     private val toques = DosToques()
     private var vertical = false
@@ -166,11 +170,13 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
                     Partes.CERRAR -> {
                         val aspa = tamanoIcono * 9 / 10
                         val cerrar = piezas.botonIcono(R.drawable.ic_cerrar, "Cerrar pestaña") { oyente.cerrar(pestana) }
+                        Descripcion.ponerAtajo(cerrar, "Cerrar pestaña", AccionTecla.CERRAR_PESTANA)
                         piezas.medir(cerrar, aspa, aspa + 18, alto)
                         addView(cerrar, piezas.dp(aspa + 18), piezas.dp(alto))
                     }
                 }
             }
+            Descripcion.poner(this, piezas) { oyente.describir(pestana) }
             // El primer clic la activa; el segundo, si llega enseguida, la cierra.
             setOnClickListener {
                 val (bajada, subida) = horasDelToque()
@@ -194,19 +200,24 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
             conFoco = foco
             val nombre = pestana.carpeta.nombre
             titulo.text = nombre
-            tooltipText = nombre
             contentDescription = "Pestaña $nombre"
             isSelected = esActiva
             val dibujo = when {
                 pestana.carpeta == UnidadPapelera.RAIZ -> R.drawable.ic_papelera
                 pestana.carpeta == UnidadInicio.raiz -> R.drawable.ic_casa
                 pestana.carpeta == UnidadRecientes.raiz -> R.drawable.ic_recientes
+                pestana.carpeta.id.startsWith(Consulta.PREFIJO) -> R.drawable.ic_buscar
+                pestana.carpeta.id.startsWith(UnidadZip.PREFIJO) -> R.drawable.ic_zip
                 pestana.carpeta.id.startsWith("/") -> R.drawable.ic_carpeta
+                pestana.carpeta.id.startsWith(Servidor.PREFIJO) -> R.drawable.ic_servidor
                 else -> R.drawable.ic_nube
             }
-            icono.setImageResource(dibujo)
-            icono.imageTintList =
-                if (dibujo == R.drawable.ic_carpeta) null else android.content.res.ColorStateList.valueOf(tema.acento)
+            if (dibujo == R.drawable.ic_carpeta || pestana.carpeta.id in Opciones.aspectos) {
+                IconoCarpeta.poner(icono, pestana.carpeta.id)
+            } else {
+                icono.setImageResource(dibujo)
+                icono.imageTintList = android.content.res.ColorStateList.valueOf(tema.acento)
+            }
             titulo.setTextColor(if (esActiva && foco) tema.acento else tema.texto)
             resaltar(false)
         }

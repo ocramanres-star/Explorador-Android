@@ -47,6 +47,9 @@ interface Unidad {
     /** La carpeta que lo contiene, o null si ya es la raíz. */
     fun padre(elemento: Elemento): Elemento?
 
+    /** Si lo que se elimina se puede recuperar. Si no, se pregunta antes de borrarlo. */
+    val conPapelera: Boolean get() = true
+
     /** Bytes libres, o null si no se sabe. */
     fun libre(carpeta: Elemento): Long?
 
@@ -89,18 +92,21 @@ interface Control {
     fun avance(bytes: Long)
 }
 
+/** Un sitio cuyos archivos no están sueltos en el dispositivo: para usarlos hay que sacar antes una copia. */
+interface UnidadDescargable : Unidad {
+    @Throws(IOException::class)
+    fun contenido(elemento: Elemento): Contenido
+
+    /** Trae [origen], con todo lo que contenga, dentro de [carpeta] y con el nombre indicado. */
+    @Throws(IOException::class)
+    fun descargar(origen: Elemento, carpeta: File, nombre: String, control: Control)
+}
+
 /**
  * Lo que debe saber hacer un servicio en la nube. Añadir OneDrive o Google Drive consiste en
  * escribir otra clase como esta; la interfaz y [Traslado] no cambian.
  */
-interface UnidadNube : Unidad {
-    @Throws(IOException::class)
-    fun contenido(elemento: Elemento): Contenido
-
-    /** Descarga [origen], con todo lo que contenga, dentro de [carpeta] y con el nombre indicado. */
-    @Throws(IOException::class)
-    fun descargar(origen: Elemento, carpeta: File, nombre: String, control: Control)
-
+interface UnidadNube : UnidadDescargable {
     @Throws(IOException::class)
     fun subir(origen: File, destino: Elemento, nombre: String, control: Control): Elemento
 
@@ -109,7 +115,22 @@ interface UnidadNube : Unidad {
 
     /** Detiene o reanuda las transferencias en curso. */
     fun pausar(pausa: Boolean)
+
+    // Para mantener archivos en el dispositivo.
+
+    /** Como está ahora el que tenía ese identificador, que puede ser otro. Null solo si es seguro que ya no está, o está en la papelera. */
+    @Throws(IOException::class)
+    fun vigente(id: String): Elemento? = elemento(id)
+
+    /** Cambia lo que hay dentro de [elemento] por lo que hay en [origen]. El servicio guarda la versión anterior, si puede. */
+    @Throws(IOException::class)
+    fun reemplazar(elemento: Elemento, origen: File, control: Control): Elemento = throw IOException("no se puede guardar en $nombre")
+
+    fun comoCopia(elemento: Elemento) = ComoCopia.IGUAL
 }
+
+/** Qué se consigue al descargar algo de la nube. Con lo convertido, lo que se cambie no se puede devolver a su sitio. */
+enum class ComoCopia { IGUAL, CONVERTIDA, IMPOSIBLE }
 
 class UnidadLocal(override val nombre: String, private val carpeta: File, override val extraible: Boolean) : Unidad {
     override val raiz = Elemento(carpeta.path, nombre, esCarpeta = true)

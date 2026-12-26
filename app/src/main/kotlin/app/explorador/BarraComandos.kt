@@ -25,6 +25,8 @@ class Comando(
     val visible: () -> Boolean = { true },
     val disponible: () -> Boolean = { true },
     val marcado: () -> Boolean = { false },
+    /** Lo mismo con el teclado. */
+    val tecla: AccionTecla? = null,
     val accion: (View) -> Unit,
 )
 
@@ -79,7 +81,7 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
         )
 
         puestos = ajuste.visibles.map(porTitulo::getValue).map { comando ->
-            val boton = boton(comando)
+            val boton = boton(comando).also { Descripcion.ponerAtajo(it, comando.titulo, comando.tecla) }
             val linea = piezas.linea()
             val medidasLinea = if (lateral) LayoutParams(MATCH_PARENT, piezas.dp(1)) else LayoutParams(piezas.dp(1), piezas.dp(24))
             val (x, y) = if (lateral) 8 to 4 else 6 to 0
@@ -90,8 +92,7 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
             addView(puesto.linea, puesto.medidasLinea)
             addView(puesto.boton, medidas(puesto.boton))
         }
-        val alExtremo = puestos.lastOrNull()?.takeIf { it.comando.titulo == Partes.CERRAR_VENTANA }
-        puestos.filter { it !== alExtremo }.forEach { fila.anadir(it) }
+        puestos.forEach { fila.anadir(it) }
         val desplazable = if (lateral) ScrollView(context).apply { isVerticalScrollBarEnabled = false } else {
             HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
@@ -101,7 +102,6 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
         if (lateral) desplazable.addView(fila, MATCH_PARENT, WRAP_CONTENT) else desplazable.addView(fila, WRAP_CONTENT, MATCH_PARENT)
         this.desplazable = desplazable
         addView(desplazable, if (lateral) LayoutParams(MATCH_PARENT, 0, 1f) else LayoutParams(0, MATCH_PARENT, 1f))
-        alExtremo?.let { anadir(it) }
     }
 
     fun actualizar() {

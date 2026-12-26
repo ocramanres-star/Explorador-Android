@@ -42,6 +42,8 @@ abstract class PruebaConVentanas {
             Opciones.iniciar(contexto)
             Opciones.vista = Vista.DETALLES
             Opciones.orden = Orden()
+            Opciones.formaPorCarpeta = true
+            Opciones.formas = emptyMap()
             Opciones.ocultos = false
             Opciones.sesion = null
             Opciones.arranque = Arranque.RECUPERAR
@@ -51,6 +53,8 @@ abstract class PruebaConVentanas {
             Opciones.maximoRecientes = Recientes.MAXIMO
             Opciones.recientesEnInicio = 6
             Opciones.recientesOcultos = false
+            Opciones.busquedas = emptyList()
+            Opciones.guardarBusquedas = true
             Opciones.unidadesInicio = listOf(Favorito(MainActivity.interna.id, "Interno"))
             Opciones.altoUnidades = 420
             Recientes.iniciar(contexto)
@@ -66,14 +70,38 @@ abstract class PruebaConVentanas {
             Opciones.olvidarPanel()
             Puntero.entries.forEach { Opciones.ponerGestos(it, Gestos.normal(it)) }
             Opciones.atajos = Atajos()
+            Opciones.atajosVisor = AtajosVisor()
             Opciones.preguntar = Preguntar.DEDO
             Opciones.visorEnRecientes = true
             Opciones.abreImagenes = AbreCon.VISOR
             Opciones.abreVideos = AbreCon.VISOR
             Opciones.visorAparte = false
+            Opciones.abreAudio = AbreCon.VISOR
+            Opciones.audioCarpeta = true
+            Opciones.audioSigue = true
+            Opciones.audioAleatorio = false
+            Opciones.audioRepetir = Repetir.NO
+            Opciones.ecualizador = false
+            Opciones.ecualizacion = Ecualizacion.PLANA
+            Opciones.curvaPropia = Curva(emptyMap())
+            Opciones.refuerzoGraves = 0
             Opciones.saltoVideo = Opciones.SALTO_VIDEO
             Opciones.videoSiguiente = false
+            Opciones.botonesVisor = BotonVisor.normales
+            Opciones.iconosVisor = Opciones.ICONOS_VISOR
+            Opciones.barraVisor = Opciones.BARRA_VISOR
+            Opciones.dobleVideo = DobleVisor.SALTAR
+            Opciones.dobleFoto = DobleVisor.AMPLIAR
+            Opciones.mantenerVisor = MantenerVisor.AMPLIAR
+            Opciones.deslizarAvanza = true
+            Opciones.bordesPasan = true
             Opciones.encerrar = false
+            Opciones.temasPropios = emptyList()
+            listOf(true, false).forEach { Opciones.elegirTema(it, null) }
+            Opciones.aspectos = emptyMap()
+            Opciones.abreZip = AbreZip.CARPETA
+            Opciones.opcionesFijas = false
+            Opciones.sitioOpciones = null
         }
     }
 
@@ -221,16 +249,29 @@ abstract class PruebaConVentanas {
     protected fun pulsarTexto(texto: String) {
         // El menú se abre en su propia ventana: se busca por accesibilidad en todas.
         var pulsado = false
+        var antes: android.graphics.Rect? = null
+        var desdeCuando = 0L
         esperar("opción «$texto»") {
-            pulsado = automatizacion.windows.any { ventana ->
-                val nodo = ventana.root?.findAccessibilityNodeInfosByText(texto)?.firstOrNull()
+            automatizacion.windows.any { ventana ->
+                // Un diálogo puede llevar en el título las mismas palabras que en el botón.
+                val nodos = ventana.root?.findAccessibilityNodeInfosByText(texto).orEmpty()
+                val iguales = nodos.filter { it.text?.toString().equals(texto, ignoreCase = true) }
+                val nodo = iguales.firstOrNull { it.isClickable } ?: iguales.firstOrNull() ?: nodos.firstOrNull()
                 val zona = android.graphics.Rect().also { nodo?.getBoundsInScreen(it) }
-                if (nodo != null) {
+                // Mientras un diálogo se abre o sube el teclado, su sitio cambia: se toca cuando ya está quieto.
+                // El teclado puede tardar en empezar a subir más de lo que se tarda en mirar dos veces.
+                if (nodo != null && zona != antes) {
+                    antes = zona
+                    desdeCuando = SystemClock.uptimeMillis()
+                }
+                val quieto = nodo != null && SystemClock.uptimeMillis() - desdeCuando >= 700
+                if (quieto) {
                     val punto = zona.exactCenterX() to zona.exactCenterY()
                     val inicio = SystemClock.uptimeMillis()
                     puntero(MotionEvent.ACTION_DOWN, punto, inicio, raton = false)
                     SystemClock.sleep(60)
                     puntero(MotionEvent.ACTION_UP, punto, inicio, raton = false)
+                    pulsado = true
                 }
                 nodo != null
             }
@@ -250,7 +291,7 @@ abstract class PruebaConVentanas {
     protected fun View.buscar(condicion: (View) -> Boolean): View? {
         if (condicion(this)) return this
         if (this is android.view.ViewGroup) {
-            for (i in 0 until childCount) getChildAt(i).buscar(condicion)?.let { return it }
+            for (i in 0 until childCount) getChildAt(i)?.buscar(condicion)?.let { return it }
         }
         return null
     }

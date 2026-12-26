@@ -51,10 +51,15 @@ class ControlesTest {
 
     @Test fun losAtajosGuardadosVuelvenIguales() {
         val atajos = Atajos().poner(AccionTecla.PANEL, Atajo(KeyEvent.KEYCODE_F9, mayus = true)).poner(AccionTecla.COPIAR, null)
-        val leidos = Atajos.leer(atajos.escribir())
+        val leidos = Atajos().leer(atajos.escribir())
         AccionTecla.entries.forEach { assertEquals(it.name, atajos.de(it), leidos.de(it)) }
-        assertEquals(AccionTecla.COPIAR.normales.toList(), Atajos.leer(null).de(AccionTecla.COPIAR))
-        assertEquals(AccionTecla.COPIAR.normales.toList(), Atajos.leer("NADA=1:c|basura").de(AccionTecla.COPIAR))
+        val visor = AtajosVisor().poner(AccionVisor.SONIDO, Atajo(KeyEvent.KEYCODE_K))
+        assertEquals(listOf(Atajo(KeyEvent.KEYCODE_SPACE)), AtajosVisor().leer(visor.escribir()).de(AccionVisor.MARCHA))
+        assertEquals(AccionVisor.SONIDO, visor.accion(Atajo(KeyEvent.KEYCODE_K)))
+        val delVisor = AccionVisor.entries.flatMap { it.normales.toList() }
+        assertEquals("Ninguna repetida", delVisor.size, delVisor.toSet().size)
+        assertEquals(AccionTecla.COPIAR.normales.toList(), Atajos().leer(null).de(AccionTecla.COPIAR))
+        assertEquals(AccionTecla.COPIAR.normales.toList(), Atajos().leer("NADA=1:c|basura").de(AccionTecla.COPIAR))
     }
 
     @Test fun nombresDeLasCombinaciones() {

@@ -1,0 +1,7 @@
+Para elegir la cuenta de Google y pedirle permiso se usa la biblioteca play-services-auth, de Google LLC. Es gratuita, pero no de código abierto. Se distribuye con las condiciones del kit de desarrollo de Android:
+
+https://developer.android.com/studio/terms
+
+y con las condiciones de las API de Google:
+
+https://developers.google.com/terms

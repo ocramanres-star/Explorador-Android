@@ -5,9 +5,12 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import app.explorador.nube.SinConexion
 import java.io.File
 
 /**
@@ -17,8 +20,17 @@ import java.io.File
 class ProveedorArchivos : ContentProvider() {
     override fun onCreate() = true
 
-    override fun openFile(uri: Uri, modo: String): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(archivo(uri), ParcelFileDescriptor.parseMode(modo))
+    override fun openFile(uri: Uri, modo: String): ParcelFileDescriptor {
+        val archivo = archivo(uri)
+        val como = ParcelFileDescriptor.parseMode(modo)
+        val contexto = requireNotNull(context)
+        // Lo que se guarde en un archivo de la nube hay que subirlo cuando la otra aplicación lo cierre.
+        if ('w' !in modo || !SinConexion.esCopia(contexto, archivo)) return ParcelFileDescriptor.open(archivo, como)
+        return ParcelFileDescriptor.open(archivo, como, Handler(Looper.getMainLooper())) {
+            Opciones.iniciar(contexto)
+            SinConexion.cambiada(contexto)
+        }
+    }
 
     override fun getType(uri: Uri) = tipoMime(archivo(uri).name)
 
