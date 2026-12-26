@@ -59,11 +59,17 @@ class LlaveGoogle(contexto: Context, private val correo: () -> String?) : Web.Ll
             .addOnFailureListener { alAcabar(explicar(it)) }
     }
 
-    /** Lo que ha contestado la persona en la pantalla de Google. Null si ha dado permiso. */
-    fun leer(datos: Intent?): String? = try {
-        recibir(cliente.getAuthorizationResultFromIntent(datos))
-    } catch (e: ApiException) {
-        explicar(e)
+    /**
+     * Lo que ha contestado la pantalla de Google. Null si hay permiso. Cuando Google no reconoce la app también
+     * dice que se ha cancelado, igual que si se cierra la pantalla: el motivo, si lo da, solo está en [datos].
+     */
+    fun leer(datos: Intent?): String? = when (datos) {
+        null -> CANCELADO
+        else -> try {
+            recibir(cliente.getAuthorizationResultFromIntent(datos))
+        } catch (e: ApiException) {
+            explicar(e)
+        }
     }
 
     private fun recibir(respuesta: AuthorizationResult): String? {
@@ -79,13 +85,13 @@ class LlaveGoogle(contexto: Context, private val correo: () -> String?) : Web.Ll
     }
 
     private fun explicar(error: Throwable): String = when ((error as? ApiException)?.statusCode) {
-        CommonStatusCodes.CANCELED -> CANCELADO
+        CommonStatusCodes.CANCELED -> CANCELADO + error.message?.let { " (Google dice: $it)" }.orEmpty()
         CommonStatusCodes.NETWORK_ERROR, CommonStatusCodes.TIMEOUT -> "no hay conexión con Google"
         CommonStatusCodes.DEVELOPER_ERROR -> "Google todavía no conoce esta aplicación: falta registrarla en su consola"
         else -> "Google ha respondido con un error" + error.message?.let { ": $it" }.orEmpty()
     }
 
     companion object {
-        const val CANCELADO = "se ha cancelado"
+        const val CANCELADO = "Google ha cerrado la pantalla sin dar permiso"
     }
 }

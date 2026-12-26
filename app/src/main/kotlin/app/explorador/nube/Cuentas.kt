@@ -3,6 +3,7 @@ package app.explorador.nube
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
@@ -18,7 +19,10 @@ object Cuentas {
     private val google by lazy { LlaveGoogle(app) { correoDrive } }
     private val drive by lazy { UnidadServicio(Drive(google::dar)) { File(app.cacheDir, "convertidos") } }
     private val principal = Handler(Looper.getMainLooper())
-    private var esperando: ((String?) -> Unit)? = null
+
+    /** Si al terminar de elegir la cuenta hay que ir a ella. */
+    var abrirAlEntrar = false
+        private set
 
     var alCambiar: () -> Unit = {}
 
@@ -34,41 +38,42 @@ object Cuentas {
         datos = app.getSharedPreferences("cuentas", Context.MODE_PRIVATE)
     }
 
-    /** Abre la pantalla de Google para elegir la cuenta. [alAcabar] recibe la unidad, o por qué no se ha podido; nada si se cancela. */
-    fun anadirDrive(actividad: Activity, alAcabar: (UnidadServicio?, String?) -> Unit) {
-        val seguir = { fallo: String? ->
-            if (fallo != null) {
-                if (fallo != LlaveGoogle.CANCELADO) alAcabar(null, fallo)
-            } else {
-                thread(name = "cuenta de Google") {
-                    val correo = runCatching { (drive.servicio as Drive).correo() }
-                    principal.post {
-                        correo.onSuccess {
-                            datos.edit().putString(DRIVE, it).apply()
-                            alCambiar()
-                            alAcabar(drive, null)
-                        }.onFailure { alAcabar(null, it.message ?: "Google no responde") }
-                    }
-                }
-                Unit
-            }
-        }
-        google.pedir(
-            actividad,
-            preguntar = {
-                esperando = seguir
+    /**
+     * Abre la pantalla de Google para elegir la cuenta. [alAcabar] recibe la unidad, o por qué no se ha podido.
+     * Si hay que elegir cuenta, la respuesta llega a [alVolver], porque Android puede haber rehecho la ventana mientras tanto.
+     */
+    fun anadirDrive(actividad: Activity, abrirla: Boolean, alAcabar: (UnidadServicio?, String?) -> Unit) = google.pedir(
+        actividad,
+        preguntar = {
+            abrirAlEntrar = abrirla
+            try {
                 actividad.startIntentSenderForResult(it.intentSender, PEDIDO, null, 0, 0, 0)
-            },
-            alAcabar = seguir,
-        )
+            } catch (e: IntentSender.SendIntentException) {
+                alAcabar(null, "no se puede abrir la pantalla de Google")
+            }
+        },
+        alAcabar = { terminar(it, alAcabar) },
+    )
+
+    /** Lo llama la ventana al volver de la pantalla de Google. Devuelve false si la respuesta no es de aquí. */
+    fun alVolver(pedido: Int, respuesta: Intent?, alAcabar: (UnidadServicio?, String?) -> Unit): Boolean {
+        if (pedido != PEDIDO) return false
+        terminar(google.leer(respuesta), alAcabar)
+        return true
     }
 
-    /** Lo llama la ventana al volver de la pantalla de Google. */
-    fun alVolver(pedido: Int, resultado: Int, respuesta: Intent?) {
-        if (pedido != PEDIDO) return
-        val seguir = esperando ?: return
-        esperando = null
-        seguir(if (resultado == Activity.RESULT_OK) google.leer(respuesta) else LlaveGoogle.CANCELADO)
+    private fun terminar(fallo: String?, alAcabar: (UnidadServicio?, String?) -> Unit) {
+        if (fallo != null) return alAcabar(null, fallo)
+        thread(name = "cuenta de Google") {
+            val correo = runCatching { (drive.servicio as Drive).correo() }
+            principal.post {
+                correo.onSuccess {
+                    datos.edit().putString(DRIVE, it).apply()
+                    alCambiar()
+                    alAcabar(drive, null)
+                }.onFailure { alAcabar(null, it.message ?: "Google no responde") }
+            }
+        }
     }
 
     fun quitarDrive() {

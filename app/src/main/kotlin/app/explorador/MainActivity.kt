@@ -52,6 +52,7 @@ import app.explorador.red.Redes
 import app.explorador.red.UnidadRed
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.Executor
@@ -777,7 +778,7 @@ open class MainActivity : Activity() {
                 if (Mega.estado is Mega.Estado.Desconectada) DialogoMega.entrar(this) { ir(Mega.unidad.raiz) } else avisar("MEGA ya está añadido")
             },
             "Google Drive" to {
-                if (Cuentas.correoDrive != null) avisar("Google Drive ya está añadido") else entrarEnDrive { ir(it.raiz) }
+                if (Cuentas.correoDrive != null) avisar("Google Drive ya está añadido") else entrarEnDrive(abrirla = true)
             },
             "Servidor de la red local" to { DialogoServidor.abrir(this) { ir(it.raiz) } },
         )
@@ -934,18 +935,39 @@ open class MainActivity : Activity() {
         zonas.values.forEach(Zona::refrescar)
     }
 
-    fun entrarEnDrive(alEntrar: (UnidadServicio) -> Unit = {}) = Cuentas.anadirDrive(this) { unidad, fallo ->
+    fun entrarEnDrive(abrirla: Boolean = false) = Cuentas.anadirDrive(this, abrirla) { unidad, fallo -> contarDrive(unidad, fallo, abrirla) }
+
+    private fun contarDrive(unidad: UnidadServicio?, fallo: String?, abrirla: Boolean) {
         when {
             isDestroyed -> Unit
-            unidad != null -> alEntrar(unidad)
-            else -> AlertDialog.Builder(this).setTitle("Google Drive").setMessage("No se ha podido entrar: $fallo.").setPositiveButton("Cerrar", null).show()
+            unidad != null -> if (abrirla) ir(unidad.raiz) else avisar("Google Drive añadido")
+            else -> {
+                val registro = "Paquete: $packageName\nSHA-1: ${huella()}"
+                AlertDialog.Builder(this)
+                    .setTitle("No se ha podido entrar en Google Drive")
+                    .setMessage(
+                        "Motivo: ${fallo?.trimEnd('.')}.\n\nSi no lo has cancelado tú, lo más probable es que falte registrar esta aplicación en la consola de Google, " +
+                            "o que esté registrada con otros datos o con otra cuenta. Tienen que ser exactamente estos:\n\n$registro",
+                    )
+                    .setPositiveButton("Cerrar", null)
+                    .setNeutralButton("Copiar los datos") { _, _ ->
+                        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Registro en Google", registro))
+                    }
+                    .show()
+            }
         }
     }
+
+    /** La de la firma con la que está instalada la app, que es por la que la reconoce Google. */
+    private fun huella(): String = runCatching {
+        val firma = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo!!.apkContentsSigners.first()
+        MessageDigest.getInstance("SHA-1").digest(firma.toByteArray()).joinToString(":") { "%02X".format(it) }
+    }.getOrDefault("no se ha podido leer")
 
     @Deprecated("Android recomienda otra forma que solo existe en las ventanas de AndroidX")
     override fun onActivityResult(pedido: Int, resultado: Int, datos: Intent?) {
         super.onActivityResult(pedido, resultado, datos)
-        Cuentas.alVolver(pedido, resultado, datos)
+        if (Cuentas.alVolver(pedido, datos) { unidad, fallo -> contarDrive(unidad, fallo, Cuentas.abrirAlEntrar) } && resultado == RESULT_OK) avisar("Entrando en Google Drive…")
     }
 
     private fun serviciosHanCambiado() {
