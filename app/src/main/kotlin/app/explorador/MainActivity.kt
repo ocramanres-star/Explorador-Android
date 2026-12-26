@@ -1568,8 +1568,11 @@ open class MainActivity : Activity() {
             DragEvent.ACTION_DRAG_ENDED -> {
                 resaltar(null)
                 // Todas las vistas reciben el final; se libera cuando ya lo han hecho todas.
+                val recogido = evento.result
                 panel.post {
-                    if (Arrastre.actual === arrastre) Arrastre.actual = null
+                    if (Arrastre.actual !== arrastre) return@post
+                    Arrastre.actual = null
+                    Pruebas.anotar("fin del arrastre: ${if (recogido) "recogido" else "nadie lo ha recogido"}")
                 }
             }
         }
