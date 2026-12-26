@@ -66,7 +66,7 @@ abstract class Pagina(protected val panel: PanelOpciones, val nombre: String) {
             background = piezas.pulsable()
             val textos = piezas.columna().apply {
                 addView(piezas.texto(contenido).apply { maxLines = 2 })
-                if (detalle != null) addView(piezas.texto(detalle, tema.tamanoSecundario, tema.textoSecundario).apply { maxLines = 8 })
+                if (detalle != null) addView(piezas.texto(detalle, tema.tamanoSecundario, tema.textoSecundario).apply { maxLines = 3 })
             }
             addView(textos, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             if (icono != null) addView(piezas.icono(icono, tema.textoSecundario), dp(20), dp(20))

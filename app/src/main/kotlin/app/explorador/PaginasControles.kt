@@ -191,7 +191,7 @@ abstract class PaginaCombinaciones<A : ConAtajo>(panel: PanelOpciones, nombre: S
                 background = piezas.pulsable()
                 addView(piezas.texto(accion.titulo).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 val combinacion = piezas.texto(suyos, tema.tamanoSecundario, tema.textoSecundario).apply {
-                    maxLines = 3
+                    maxLines = Int.MAX_VALUE
                     gravity = Gravity.END
                 }
                 addView(combinacion, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(12) })
