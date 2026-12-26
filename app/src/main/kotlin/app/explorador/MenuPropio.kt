@@ -10,6 +10,8 @@ enum class AccionMenu(val titulo: String) {
     CORTAR("Cortar"),
     COPIAR("Copiar"),
     COMPARTIR("Compartir"),
+    EXTRAER("Extraer todo"),
+    COMPRIMIR("Comprimir en un ZIP"),
     PEGAR("Pegar"),
     COPIAR_RUTA("Copiar la ruta"),
     FAVORITO("Añadir a favoritos"),
@@ -43,7 +45,7 @@ enum class TipoMenu(val titulo: String, val normales: List<AccionMenu>, val otra
         "Sobre archivos y carpetas",
         listOf(
             AccionMenu.ABRIR, AccionMenu.ABRIR_CON, AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA,
-            AccionMenu.CORTAR, AccionMenu.COPIAR, AccionMenu.COMPARTIR, AccionMenu.PEGAR, AccionMenu.FAVORITO,
+            AccionMenu.CORTAR, AccionMenu.COPIAR, AccionMenu.COMPARTIR, AccionMenu.EXTRAER, AccionMenu.COMPRIMIR, AccionMenu.PEGAR, AccionMenu.FAVORITO,
             AccionMenu.RENOMBRAR, AccionMenu.OCULTAR, AccionMenu.ELIMINAR, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.PROPIEDADES,
         ),
         listOf(AccionMenu.COPIAR_RUTA, AccionMenu.BORRAR, AccionMenu.REHACER, AccionMenu.CARPETA_NUEVA, AccionMenu.ACTUALIZAR, AccionMenu.VISTA_PREVIA, AccionMenu.OPCIONES),

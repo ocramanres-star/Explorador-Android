@@ -101,6 +101,30 @@ class BusquedaEnPantallaTest : PruebaConVentanas() {
         assertTrue("Recuerda dónde se dejó", Opciones.sitioOpciones != null)
     }
 
+    @Test fun unZipSeComprimeSeRecorreYSeExtrae() {
+        File(origen, "viaje/dentro").mkdirs()
+        File(origen, "viaje/dentro/nota.txt").writeText("hola desde el zip")
+        val v = unaVentana(2)
+        enPrincipal { llamar(v, "comprimir", listOf(Elemento.de(File(origen, "viaje"))), List::class.java) }
+        esperar("el ZIP") { nombres(v) == setOf("viaje", "viaje.zip", "a.txt") }
+        enPrincipal { v.abrir(lista(v).archivos.first { it.nombre == "viaje.zip" }) }
+        esperar("el ZIP abierto como carpeta") { v.title == "viaje.zip" && nombres(v) == setOf("viaje") }
+        enPrincipal { v.abrir(lista(v).archivos.single()) }
+        esperar("una carpeta de dentro") { nombres(v) == setOf("dentro") }
+        capturar("zip-dentro")
+        enPrincipal { v.window.decorView.buscar { it.contentDescription == "Subir" }!!.performClick() }
+        esperar("subir dentro del ZIP") { v.title == "viaje.zip" }
+        enPrincipal { v.window.decorView.buscar { it.contentDescription == "Subir" }!!.performClick() }
+        esperar("salir a la carpeta") { v.title == "ci-origen" }
+        enPrincipal { llamar(v, "extraer", Elemento.de(File(origen, "viaje.zip")), Elemento::class.java) }
+        esperar("lo extraído, sin pisar nada") { File(origen, "viaje (2)/viaje/dentro/nota.txt").takeIf { it.exists() }?.readText() == "hola desde el zip" }
+        capturar("zip-extraido")
+    }
+
+    private fun llamar(v: MainActivity, nombre: String, con: Any, tipo: Class<*>) {
+        MainActivity::class.java.getDeclaredMethod(nombre, tipo).apply { isAccessible = true }.invoke(v, con)
+    }
+
     // ---- Ayudas ----
 
     private fun unaVentana(archivos: Int): MainActivity {

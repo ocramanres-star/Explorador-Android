@@ -91,7 +91,7 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
             return
         }
         // La nube admite nombres que una tarjeta SD no puede guardar.
-        val nombre = if (desde is UnidadNube && hacia !is UnidadNube) nombreValido(origen.nombre) else origen.nombre
+        val nombre = if (desde is UnidadDescargable && hacia !is UnidadNube) nombreValido(origen.nombre) else origen.nombre
         val existente = if (enSuSitio) null else hacia.hijo(destino, nombre)
         when (existente?.let { decidir(Conflicto(origen, it)) }) {
             Decision.CANCELAR -> throw Cancelado()
@@ -131,11 +131,12 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
                 val nuevo = enLugarDe(reemplazado, hacia) { hacia.mover(origen, destino, nombre) }
                 cambios += Cambio.Movido(nuevo, carpeta, origen.nombre)
             }
+            desde is UnidadZip && hacia !is UnidadLocal -> throw IOException("extráelo antes en el dispositivo")
             desde is UnidadNube && hacia is UnidadNube -> {
                 if (desde.raiz != hacia.raiz) throw IOException("todavía no se puede pasar directamente de una nube a otra")
                 cambios += Cambio.Creado(enLugarDe(reemplazado, hacia) { hacia.copiar(origen, destino, nombre) })
             }
-            desde is UnidadNube -> {
+            desde is UnidadDescargable -> {
                 cambios += Cambio.Creado(bajar(origen, desde, destino, hacia as UnidadLocal, nombre, reemplazado))
                 // El original queda en la papelera de la nube: deshacer lo saca de allí sin volver a subirlo.
                 if (mover) cambios += Cambio.Eliminado(desde.aPapelera(origen))
@@ -186,7 +187,7 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
     }
 
     private fun bajar(
-        origen: Elemento, nube: UnidadNube, destino: Elemento, hacia: UnidadLocal, nombre: String, reemplazado: Elemento?,
+        origen: Elemento, nube: UnidadDescargable, destino: Elemento, hacia: UnidadLocal, nombre: String, reemplazado: Elemento?,
     ): Elemento {
         val esperado = nube.contenido(origen)
         val parcial = hacia.papelera.parcial()
@@ -236,7 +237,7 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
     }
 
     private fun contenido(unidad: Unidad, elemento: Elemento) =
-        if (unidad is UnidadNube) unidad.contenido(elemento) else contenido(File(elemento.id), cancelable = true)
+        if (unidad is UnidadDescargable) unidad.contenido(elemento) else contenido(File(elemento.id), cancelable = true)
 
     /** Contar una carpeta enorme se puede cancelar; comprobar una copia ya terminada, no: habría que tirarla. */
     private fun contenido(archivo: File, cancelable: Boolean = false): Contenido {

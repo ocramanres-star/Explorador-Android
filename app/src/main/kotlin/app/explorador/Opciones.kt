@@ -188,17 +188,22 @@ object Opciones {
         val nuevas = buildSet {
             if (!datos.getBoolean("menu${tipo.name}ConOcultos", false)) addAll(setOf(AccionMenu.OCULTAR, AccionMenu.VER_OCULTOS))
             if (!datos.getBoolean("menu${tipo.name}ConAbrirCon", false)) add(AccionMenu.ABRIR_CON)
+            if (!datos.getBoolean("menu${tipo.name}ConZip", false)) addAll(setOf(AccionMenu.EXTRAER, AccionMenu.COMPRIMIR))
         }
         return tipo.conNuevas(guardado, nuevas)
     }
 
     fun ponerMenu(tipo: TipoMenu, acciones: List<AccionMenu>) =
         datos.edit().putString("menu${tipo.name}", tipo.escribir(acciones))
-            .putBoolean("menu${tipo.name}ConOcultos", true).putBoolean("menu${tipo.name}ConAbrirCon", true).apply()
+            .putBoolean("menu${tipo.name}ConOcultos", true).putBoolean("menu${tipo.name}ConAbrirCon", true)
+            .putBoolean("menu${tipo.name}ConZip", true).apply()
 
     var abreImagenes: AbreCon
         get() = leer("abreImagenes", AbreCon.VISOR)
         set(valor) = guardar("abreImagenes", valor)
+    var abreZip: AbreZip
+        get() = leer("abreZip", AbreZip.CARPETA)
+        set(valor) = guardar("abreZip", valor)
     var abreVideos: AbreCon
         get() = leer("abreVideos", AbreCon.VISOR)
         set(valor) = guardar("abreVideos", valor)

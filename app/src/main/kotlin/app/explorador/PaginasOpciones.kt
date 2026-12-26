@@ -328,6 +328,7 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
     override val restablecer = {
         Opciones.abreImagenes = AbreCon.VISOR
         Opciones.abreVideos = AbreCon.VISOR
+        Opciones.abreZip = AbreZip.CARPETA
         Opciones.visorAparte = false
         Opciones.saltoVideo = Opciones.SALTO_VIDEO
         Opciones.videoSiguiente = false
@@ -339,6 +340,8 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
         elegir(AbreCon.entries, Opciones.abreImagenes, 1, { it.titulo }) { Opciones.abreImagenes = it }
         titulo("Abrir los vídeos con")
         elegir(AbreCon.entries, Opciones.abreVideos, 1, { it.titulo }) { Opciones.abreVideos = it }
+        titulo("Abrir los ZIP con")
+        elegir(AbreZip.entries, Opciones.abreZip, 1, { it.titulo }) { Opciones.abreZip = it }
         explicacion("Para usar otra aplicación solo una vez, elige «Abrir con» en el menú contextual o en el visor.")
         titulo("El visor se abre")
         elegir(listOf(false, true), Opciones.visorAparte, 1, { if (it) "En otra ventana" else "Encima de los archivos" }) { Opciones.visorAparte = it }

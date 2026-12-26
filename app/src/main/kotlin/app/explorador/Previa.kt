@@ -17,6 +17,7 @@ class Previa(val imagen: Bitmap? = null, val texto: String? = null, val detalle:
 
         /** [lado] es el mayor tamaño útil de la imagen, en píxeles. Puede tardar. */
         fun de(elemento: Elemento, lado: Int): Previa {
+            if (elemento.id.startsWith(UnidadZip.PREFIJO)) return Previa(aviso = "Los archivos de un ZIP se ven al abrirlos.")
             if (!elemento.id.startsWith("/")) return Previa(aviso = "Los archivos de la nube se ven al abrirlos.")
             val archivo = File(elemento.id)
             val familia = Tipos.familia(elemento.nombre)

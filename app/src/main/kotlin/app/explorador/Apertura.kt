@@ -11,11 +11,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Abre un archivo con otra aplicación: la habitual del dispositivo o la que se elija. */
 class Apertura(private val actividad: Activity, private val hilo: Executor, private val alAbrir: (Elemento) -> Unit) {
     fun abrir(elemento: Elemento, unidad: Unidad, elegir: Boolean = false) =
-        conArchivo(elemento, unidad) { lanzar(elemento, it, modificable = unidad !is UnidadNube, elegir) }
+        conArchivo(elemento, unidad) { lanzar(elemento, it, modificable = unidad !is UnidadDescargable, elegir) }
 
     /** El archivo de verdad o, si está en la nube, una copia temporal, que no se puede modificar. */
     fun conArchivo(elemento: Elemento, unidad: Unidad, hacer: (File) -> Unit) {
-        if (unidad is UnidadNube) descargar(elemento, unidad, hacer) else hacer(File(elemento.id))
+        if (unidad is UnidadDescargable) descargar(elemento, unidad, hacer) else hacer(File(elemento.id))
     }
 
     private fun lanzar(elemento: Elemento, archivo: File, modificable: Boolean, elegir: Boolean) {
@@ -71,12 +71,12 @@ class Apertura(private val actividad: Activity, private val hilo: Executor, priv
             .show()
     }
 
-    private fun descargar(elemento: Elemento, nube: UnidadNube, hacer: (File) -> Unit) {
+    private fun descargar(elemento: Elemento, nube: UnidadDescargable, hacer: (File) -> Unit) {
         CopiaTemporal.lista(actividad, elemento)?.let { return hacer(it) }
 
         val parar = AtomicBoolean()
         val dialogo = AlertDialog.Builder(actividad)
-            .setTitle("Descargando de ${nube.nombre}")
+            .setTitle(if (nube is UnidadZip) "Extrayendo" else "Descargando de ${nube.nombre}")
             .setMessage("0 %")
             .setNegativeButton("Cancelar", null)
             .setOnDismissListener { parar.set(true) }

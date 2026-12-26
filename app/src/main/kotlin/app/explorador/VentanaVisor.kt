@@ -33,7 +33,8 @@ import kotlin.math.sqrt
 class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private var cual = 0L
     private lateinit var peticion: Visor.Peticion
-    private val nube get() = peticion.unidad as? UnidadNube
+    private val nube get() = peticion.unidad as? UnidadDescargable
+    private val trayendo get() = if (nube is UnidadZip) "Extrayendo" else "Descargando de ${nube?.nombre}"
 
     private val principal = Handler(Looper.getMainLooper())
     private val lector = Executors.newFixedThreadPool(2)
@@ -413,7 +414,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         val turno = hoja.turno
         // Ya está de camino, y al llegar se hará lo mismo.
         if (bajando.put(hoja, turno) == turno) return
-        hoja.avisar("Descargando de ${nube.nombre}…")
+        hoja.avisar("$trayendo…")
         // Una carpeta por descarga: si se vuelve a él mientras se cancela la descarga anterior, no se mezclan.
         val carpeta = File(Visor.copias(applicationContext, cual), "${SystemClock.elapsedRealtimeNanos()}")
         val control = object : Control {
@@ -423,7 +424,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
                 val parte = if (elemento.tamano > 0) bytes * 100 / elemento.tamano else return
                 if (parte == ultimo) return
                 ultimo = parte
-                runOnUiThread { if (!cancelado && elemento.id !in bajados) hoja.avisar("Descargando de ${nube.nombre}: $parte %") }
+                runOnUiThread { if (!cancelado && elemento.id !in bajados) hoja.avisar("$trayendo: $parte %") }
             }
         }
         descargas.execute {

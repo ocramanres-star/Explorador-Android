@@ -92,8 +92,7 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
             addView(puesto.linea, puesto.medidasLinea)
             addView(puesto.boton, medidas(puesto.boton))
         }
-        val alExtremo = puestos.lastOrNull()?.takeIf { it.comando.titulo == Partes.CERRAR_VENTANA }
-        puestos.filter { it !== alExtremo }.forEach { fila.anadir(it) }
+        puestos.forEach { fila.anadir(it) }
         val desplazable = if (lateral) ScrollView(context).apply { isVerticalScrollBarEnabled = false } else {
             HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
@@ -103,7 +102,6 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
         if (lateral) desplazable.addView(fila, MATCH_PARENT, WRAP_CONTENT) else desplazable.addView(fila, WRAP_CONTENT, MATCH_PARENT)
         this.desplazable = desplazable
         addView(desplazable, if (lateral) LayoutParams(MATCH_PARENT, 0, 1f) else LayoutParams(0, MATCH_PARENT, 1f))
-        alExtremo?.let { anadir(it) }
     }
 
     fun actualizar() {

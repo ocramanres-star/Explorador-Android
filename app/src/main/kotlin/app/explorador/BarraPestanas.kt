@@ -206,6 +206,7 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
                 pestana.carpeta == UnidadInicio.raiz -> R.drawable.ic_casa
                 pestana.carpeta == UnidadRecientes.raiz -> R.drawable.ic_recientes
                 pestana.carpeta.id.startsWith(Consulta.PREFIJO) -> R.drawable.ic_buscar
+                pestana.carpeta.id.startsWith(UnidadZip.PREFIJO) -> R.drawable.ic_zip
                 pestana.carpeta.id.startsWith("/") -> R.drawable.ic_carpeta
                 else -> R.drawable.ic_nube
             }

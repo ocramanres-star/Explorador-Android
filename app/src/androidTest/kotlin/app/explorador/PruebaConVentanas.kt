@@ -74,6 +74,7 @@ abstract class PruebaConVentanas {
             Opciones.saltoVideo = Opciones.SALTO_VIDEO
             Opciones.videoSiguiente = false
             Opciones.encerrar = false
+            Opciones.abreZip = AbreZip.CARPETA
             Opciones.opcionesFijas = false
             Opciones.sitioOpciones = null
         }

@@ -7,7 +7,7 @@ import java.io.IOException
 /** Copias de archivos de la nube para dárselas a otras aplicaciones, que no pueden leerlos de allí. */
 object CopiaTemporal {
     /** Tarda lo que tarde la descarga, salvo que ya se hubiera traído y no haya cambiado. */
-    @Synchronized fun traer(contexto: Context, elemento: Elemento, nube: UnidadNube, control: Control): File {
+    @Synchronized fun traer(contexto: Context, elemento: Elemento, nube: UnidadDescargable, control: Control): File {
         lista(contexto, elemento)?.let { return it }
         val copia = sitio(contexto, elemento)
         val carpeta = requireNotNull(copia.parentFile)

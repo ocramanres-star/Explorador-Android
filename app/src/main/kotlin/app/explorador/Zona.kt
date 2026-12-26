@@ -70,6 +70,7 @@ class Zona(
     val enPapelera get() = carpeta == UnidadPapelera.RAIZ
     val enInicio get() = carpeta == UnidadInicio.raiz
     val enRecientes get() = carpeta == UnidadRecientes.raiz
+    val enZip get() = carpeta.id.startsWith(UnidadZip.PREFIJO)
     val enBusqueda get() = carpeta.id.startsWith(Consulta.PREFIJO)
     val orden get() = if (enRecientes) pestana.ordenRecientes else pestana.orden
 
@@ -367,7 +368,7 @@ class Zona(
     fun buscar() {
         if (madre != null) return madre.buscar()
         val antes = Consulta.leer(carpeta.id).takeIf { enBusqueda }
-        val enCarpeta = Unidades.de(ventana.unidades, carpeta.id).let { it is UnidadLocal || it is UnidadNube }
+        val enCarpeta = Unidades.de(ventana.unidades, carpeta.id).let { it is UnidadLocal || it is UnidadDescargable }
         val consulta = antes ?: Consulta("", if (enCarpeta) carpeta.id else "")
         val donde = if (antes == null && enCarpeta) "en «${carpeta.nombre}»" else if (consulta.carpeta.isEmpty()) "en todo" else "otra cosa"
         cajones[Barra.DIRECCIONES]?.asomar()
@@ -646,7 +647,7 @@ class Zona(
             unidad.listar(actual)
         } catch (e: IOException) {
             // Las carpetas protegidas de Android se muestran vacías.
-            if (unidad is UnidadNube) throw e else emptyList()
+            if (unidad is UnidadDescargable) throw e else emptyList()
         }
         val visibles = orden.aplicar(hijos.filter { (conOcultos || !estaOculto(it.nombre)) && (pedido?.admite(it) != false) })
         return Lectura(actual, Unidades.cadena(unidad, actual), visibles, unidad.libre(actual))

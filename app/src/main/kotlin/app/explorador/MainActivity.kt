@@ -111,8 +111,8 @@ open class MainActivity : Activity() {
     private val carpeta get() = zona.carpeta
     private val enPapelera get() = zona.enPapelera
 
-    /** La papelera, la página de inicio o el historial: ahí no se puede crear, pegar ni cambiar nada. */
-    private val sinCambios get() = zona.enPapelera || zona.enInicio || zona.enRecientes
+    /** La papelera, la página de inicio, el historial o un ZIP: ahí no se puede crear, pegar ni cambiar nada. */
+    private val sinCambios get() = zona.enPapelera || zona.enInicio || zona.enRecientes || zona.enZip
 
     /** Tampoco se puede crear ni pegar en los resultados de una búsqueda, pero lo encontrado sí se puede cambiar. */
     private val sinCarpeta get() = sinCambios || zona.enBusqueda
@@ -287,6 +287,7 @@ open class MainActivity : Activity() {
     private fun disponible(carpeta: Elemento) = when (Unidades.de(unidades, carpeta.id)) {
         null -> false
         is UnidadLocal -> !Environment.isExternalStorageManager() || File(carpeta.id).isDirectory
+        is UnidadZip -> UnidadZip.existe(carpeta.id)
         else -> true
     }
 
@@ -413,6 +414,7 @@ open class MainActivity : Activity() {
         val enHistorial = { zona.enRecientes }
         val deVerdad = { !enPapelera && !zona.enRecientes }
         val conSeleccion = { lista.seleccion.cantidad > 0 }
+        val conCambio = { conSeleccion() && !zona.enZip }
         val comandos = listOf(
             Comando("Restaurar", R.drawable.ic_restaurar, 0, conTexto = true, visible = { enPapelera }, disponible = conSeleccion) { restaurar() },
             Comando(
@@ -425,11 +427,11 @@ open class MainActivity : Activity() {
                 limpiarRecientes()
             },
             Comando("Nueva carpeta", R.drawable.ic_carpeta_nueva, 1, tecla = AccionTecla.CARPETA_NUEVA, conTexto = true, visible = deVerdad, disponible = enCarpeta) { nuevaCarpeta() },
-            Comando("Cortar", R.drawable.ic_cortar, 2, tecla = AccionTecla.CORTAR, visible = deVerdad, disponible = conSeleccion) { alPortapapeles(cortar = true) },
+            Comando("Cortar", R.drawable.ic_cortar, 2, tecla = AccionTecla.CORTAR, visible = deVerdad, disponible = conCambio) { alPortapapeles(cortar = true) },
             Comando("Copiar", R.drawable.ic_copiar, 2, tecla = AccionTecla.COPIAR, visible = fuera, disponible = conSeleccion) { alPortapapeles(cortar = false) },
             Comando("Pegar", R.drawable.ic_pegar, 2, tecla = AccionTecla.PEGAR, visible = deVerdad, disponible = { Portapapeles.archivos.isNotEmpty() && !sinCarpeta }) { pegar(carpeta) },
-            Comando("Cambiar nombre", R.drawable.ic_renombrar, 2, tecla = AccionTecla.RENOMBRAR, visible = deVerdad, disponible = conSeleccion) { renombrar() },
-            Comando("Eliminar", R.drawable.ic_papelera, 2, tecla = AccionTecla.ELIMINAR, visible = deVerdad, disponible = conSeleccion) { eliminar(lista.seleccion.elementos) },
+            Comando("Cambiar nombre", R.drawable.ic_renombrar, 2, tecla = AccionTecla.RENOMBRAR, visible = deVerdad, disponible = conCambio) { renombrar() },
+            Comando("Eliminar", R.drawable.ic_papelera, 2, tecla = AccionTecla.ELIMINAR, visible = deVerdad, disponible = conCambio) { eliminar(lista.seleccion.elementos) },
             Comando("Deshacer", R.drawable.ic_deshacer, 3, tecla = AccionTecla.DESHACER, disponible = { Registro.ultimo != null }) { deshacer() },
             Comando("Rehacer", R.drawable.ic_rehacer, 3, tecla = AccionTecla.REHACER, disponible = { Registro.ultimoDeshecho != null }) { deshacer(rehacer = true) },
             Comando("Ver", R.drawable.ic_ver, 4, conTexto = true, disponible = { !zona.enInicio }, accion = ::menuVer),
@@ -885,7 +887,7 @@ open class MainActivity : Activity() {
     private fun leerUnidades() {
         val locales = Unidades.locales(this)
         val reales = locales + UnidadInicio + UnidadRecientes + UnidadPapelera(locales) + Mega.unidad
-        unidades = reales + UnidadBusqueda(reales)
+        unidades = (reales + UnidadZip(reales)).let { it + UnidadBusqueda(it) }
     }
 
     private fun refrescar() {
@@ -1006,6 +1008,8 @@ open class MainActivity : Activity() {
             AccionMenu.CORTAR -> ({ alPortapapeles(cortar = true) })
             AccionMenu.COPIAR -> ({ alPortapapeles(cortar = false) })
             AccionMenu.COMPARTIR -> ({ Compartir.enviar(this, elegidos) })
+            AccionMenu.EXTRAER -> ({ extraer(unico!!) })
+            AccionMenu.COMPRIMIR -> ({ comprimir(elegidos) })
             AccionMenu.PEGAR -> ({ pegar(carpetaElegida ?: aqui!!) })
             AccionMenu.COPIAR_RUTA -> ({ copiarRuta(unico ?: aqui!!) })
             AccionMenu.FAVORITO -> ({ alternarFavoritos(elegidos.ifEmpty { listOf(aqui!!) }) })
@@ -1039,6 +1043,9 @@ open class MainActivity : Activity() {
             AccionMenu.ABRIR_CON -> unico != null && !unico.esCarpeta && encargo == null
             AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA -> carpetaElegida != null
             AccionMenu.COMPARTIR -> Compartir.sePuede(elegidos)
+            AccionMenu.EXTRAER -> unico != null && UnidadZip.es(unico)
+            AccionMenu.COMPRIMIR -> elegidos.isNotEmpty() && !sinCambios && elegidos.all { it.id.startsWith("/") }
+            AccionMenu.CORTAR, AccionMenu.RENOMBRAR, AccionMenu.ELIMINAR, AccionMenu.BORRAR -> !zona.enZip
             AccionMenu.PEGAR -> (carpetaElegida ?: aqui) != null && Portapapeles.archivos.isNotEmpty()
             AccionMenu.COPIAR_RUTA -> (unico ?: aqui) != null
             AccionMenu.FAVORITO -> elegidos.ifEmpty { listOfNotNull(aqui) }.let { todos -> todos.isNotEmpty() && todos.all { it.esCarpeta } }
@@ -1108,9 +1115,16 @@ open class MainActivity : Activity() {
         if (encargo is Encargo.Elegir) entregar(listOf(real)) else abrirArchivo(real, unidad)
     }
 
-    /** Las fotos y los vídeos, en el visor. */
+    /** Las fotos y los vídeos, en el visor; los ZIP, como carpetas. */
     private fun abrirArchivo(archivo: Elemento, unidad: Unidad, carpeta: List<Elemento> = emptyList()) =
-        if (Visor.esElElegido(archivo)) Visor.abrir(this, unidad, archivo, carpeta) else apertura.abrir(archivo, unidad)
+        when {
+            Visor.esElElegido(archivo) -> Visor.abrir(this, unidad, archivo, carpeta)
+            UnidadZip.es(archivo) && Opciones.abreZip == AbreZip.CARPETA && encargo == null -> {
+                anotarReciente(archivo)
+                principal.ir(UnidadZip.carpetaDe(archivo))
+            }
+            else -> apertura.abrir(archivo, unidad)
+        }
 
     /** Puede haberse movido o borrado desde otra aplicación. */
     private fun buscarReciente(archivo: Elemento, hacer: (Elemento, Unidad) -> Unit) {
@@ -1653,17 +1667,17 @@ open class MainActivity : Activity() {
         if (Teclas.mayus) Pruebas.superada(this, Pruebas.Prueba.MAYUS)
 
         if (accion != Accion.PREGUNTAR || esPapelera(destino)) {
-            transferir(arrastre.archivos, destino, mover = accion == Accion.MOVER)
+            transferir(arrastre.archivos, destino, llevar = accion == Accion.MOVER)
             return
         }
         val ancla = if (vista === zona.vistaLista) zona.ancla(evento.x, evento.y) else zona.ancla()
         PopupMenu(this, ancla).apply {
             menu.add("Copiar aquí").setOnMenuItemClickListener {
-                transferir(arrastre.archivos, destino, mover = false)
+                transferir(arrastre.archivos, destino, llevar = false)
                 true
             }
             menu.add("Mover aquí").setOnMenuItemClickListener {
-                transferir(arrastre.archivos, destino, mover = true)
+                transferir(arrastre.archivos, destino, llevar = true)
                 true
             }
             menu.add("Cancelar")
@@ -1671,8 +1685,10 @@ open class MainActivity : Activity() {
         }
     }
 
-    private fun transferir(archivos: List<Elemento>, destino: Elemento, mover: Boolean) {
+    private fun transferir(archivos: List<Elemento>, destino: Elemento, llevar: Boolean) {
         val desde = Unidades.de(unidades, archivos.first().id) ?: return
+        // De un ZIP no se puede quitar nada: siempre se copia.
+        val mover = llevar && desde !is UnidadZip
         val hacia = Unidades.de(unidades, destino.id) ?: return
         if (hacia is UnidadPapelera) return eliminar(archivos)
         if (hacia is UnidadVirtual) return avisar("En «${hacia.nombre}» no se guardan archivos: elige una carpeta")
@@ -1708,6 +1724,33 @@ open class MainActivity : Activity() {
                     transferir(fallos.map { it.elemento }, sitio, mover)
                 }
             }
+        }
+    }
+
+    // ---- ZIP ----
+
+    private fun extraer(zip: Elemento) {
+        val hacia = Unidades.de(unidades, zip.id) as? UnidadLocal ?: return
+        val unidad = unidades.filterIsInstance<UnidadZip>().first()
+        lanzar(Tarea("Extrayendo ${zip.nombre}", conDatos = true), { TrabajoZip(it).extraer(zip, unidad, hacia) }) { resultado ->
+            anotar("Extraer ${zip.nombre}", resultado)
+            verDespues(resultado)
+            contarResultado("Extraído", resultado, "No se ha podido extraer") { extraer(zip) }
+        }
+    }
+
+    /** El ZIP queda en la carpeta en la que se está o, en una búsqueda, al lado del primero. */
+    private fun comprimir(elegidos: List<Elemento>) {
+        val hacia = Unidades.de(unidades, elegidos.first().id) as? UnidadLocal ?: return
+        val aqui = carpetaVisible
+        val cuantos = Operaciones.contar(elegidos.size)
+        lanzar(
+            Tarea("Comprimiendo $cuantos", conDatos = true),
+            { TrabajoZip(it).comprimir(elegidos, aqui ?: hacia.padre(elegidos.first()) ?: hacia.raiz, hacia) },
+        ) { resultado ->
+            anotar("Comprimir $cuantos", resultado)
+            verDespues(resultado)
+            contarResultado("Comprimido", resultado, "No se ha podido comprimir") { comprimir(elegidos) }
         }
     }
 
@@ -1891,6 +1934,7 @@ open class MainActivity : Activity() {
         when {
             elegidos.isEmpty() -> Unit
             zona.enRecientes -> quitarRecientes(elegidos)
+            zona.enZip -> avisar("Dentro de un ZIP no se puede eliminar nada")
             paraSiempre -> borrarParaSiempre(elegidos)
             else -> eliminar(elegidos)
         }
