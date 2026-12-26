@@ -56,6 +56,10 @@ class Copias(private val carpeta: File) {
     private val indice = File(carpeta, "indice")
     private var sinGuardar = false
 
+    /** Cuándo se comprobó por última vez que no faltaba nada, o 0. */
+    @get:Synchronized var ultimaVez = 0L
+        private set
+
     /** Las carpetas de las que ya se sabe qué tienen. */
     private val vistas = HashSet<String>()
 
@@ -100,6 +104,7 @@ class Copias(private val carpeta: File) {
     }
 
     @Synchronized fun noMantenerNada() {
+        ultimaVez = 0
         fijos.clear()
         exceptuados.clear()
         podar()
@@ -323,6 +328,11 @@ class Copias(private val carpeta: File) {
 
     internal fun archivoPorSubir(id: String): File? = synchronized(this) { apuntes[id]?.let(::archivo) }
 
+    @Synchronized internal fun estaAlDia(cuando: Long) {
+        ultimaVez = cuando
+        sinGuardar = true
+    }
+
     // ---- Ayudas ----
 
     private fun dentroDe(id: String): List<String> = buildList {
@@ -374,6 +384,7 @@ class Copias(private val carpeta: File) {
         carpeta.mkdirs()
         val texto = StringBuilder()
         fun linea(vararg campos: Any?) = texto.append(campos.joinToString("\t", postfix = "\n") { Respaldo.escapar(it?.toString().orEmpty()) })
+        linea("U", ultimaVez)
         fijos.forEach { linea("F", it) }
         exceptuados.forEach { linea("X", it) }
         vistas.forEach { linea("V", it) }
@@ -390,6 +401,7 @@ class Copias(private val carpeta: File) {
     private fun leer() {
         val lineas = runCatching { indice.readLines() }.getOrDefault(emptyList()).map { it.split('\t').map(Respaldo::desescapar) }
         for (campos in lineas) when (campos[0]) {
+            "U" -> ultimaVez = campos.getOrNull(1)?.toLongOrNull() ?: 0
             "F" -> fijos += campos[1]
             "X" -> exceptuados += campos[1]
             "V" -> vistas += campos[1]

@@ -172,6 +172,26 @@ object SinConexion {
     private val ultimaVez = HashMap<String, Long>()
     private val fallos = HashMap<String, String>()
 
+    /** Las que se han pedido con «Sincronizar ahora»: al terminar se dice cómo ha ido. */
+    private val aMano = HashSet<String>()
+
+    /** Mira y pone al día [cuales] en este momento. Devuelve qué decir. */
+    fun sincronizarAhora(cuales: List<UnidadConCopias> = unidades): String {
+        val suyas = cuales.filter { it.copias.hayAlgo && !(it === Mega.unidad && Mega.estado is Mega.Estado.Desconectada) }
+        if (suyas.isEmpty()) return "No hay nada que sincronizar"
+        val nombres = suyas.map { it.nombre }
+        parada -= nombres.toSet()
+        if (!hayRed) return "No hay conexión. Se sincronizará cuando vuelva."
+        aMano += nombres
+        if (Mega.unidad in suyas && Mega.estado is Mega.Estado.Fallo) Mega.reanudar()
+        repasar(yaMismo = true)
+        return "Sincronizando con ${nombres.joinToString(" y ")}…"
+    }
+
+    private fun contar(nombre: String, que: String) {
+        if (aMano.remove(nombre)) alContar(que)
+    }
+
     /** Por qué no está al día la nube de [id], o null. */
     fun problema(id: String): String? {
         val unidad = de(id) ?: return null
@@ -200,7 +220,12 @@ object SinConexion {
 
     private fun empezar() = unidades.filter { it.copias.hayAlgo }.forEach { unidad ->
         val nombre = unidad.nombre
-        if (!unidad.conectada || nombre in enMarcha) return@forEach
+        if (nombre in enMarcha) return@forEach
+        if (!unidad.conectada) {
+            val esperando = unidad === Mega.unidad && Mega.estado is Mega.Estado.Conectando
+            if (!esperando) contar(nombre, "No hay conexión con $nombre. Se sincronizará cuando vuelva.")
+            return@forEach
+        }
         val ahora = SystemClock.elapsedRealtime()
         if (unidad !== Mega.unidad && ultimaVez[nombre].let { it != null && ahora - it < CADA_CUANTO }) return@forEach
         ultimaVez[nombre] = ahora
@@ -212,10 +237,19 @@ object SinConexion {
                 mirando--
                 fallos.remove(nombre)
                 if (fallo != null) fallos[nombre] = "No se ha podido mirar qué hay en $nombre: ${motivo(fallo)}"
-                alCambiar(false)
                 val (bajan, suben) = copias.faltan()
-                if (bajan + suben == 0) return@post programar()
-                if (sePuede() && nombre !in parada && nombre !in enMarcha) transferir(unidad, copias, bajan, suben) else programar()
+                if (bajan + suben == 0) {
+                    if (fallo == null) copias.estaAlDia(System.currentTimeMillis())
+                    guardar(copias)
+                    alCambiar(false)
+                    contar(nombre, fallos[nombre] ?: "Todo al día con $nombre")
+                    return@post programar()
+                }
+                alCambiar(false)
+                if (nombre in enMarcha) return@post
+                if (sePuede() && nombre !in parada) return@post transferir(unidad, copias, bajan, suben)
+                contar(nombre, "Faltan ${Operaciones.contar(bajan + suben)} por sincronizar con $nombre. ${problema(unidad.raiz.id).orEmpty()}")
+                programar()
             }
         }
     }
@@ -257,6 +291,8 @@ object SinConexion {
                 ?: resultado.fallos.firstOrNull()?.takeIf { suyo == null && !tarea.parada && sePuede() }?.let(Fallo::motivo)
             if (motivo != null) fallos[nombre] = motivo
             suyo?.avisos?.forEach { alContar(it) }
+            if (tarea.parada) aMano -= nombre
+            if (motivo != null) contar(nombre, "No se ha podido sincronizar todo con $nombre. $motivo")
             alCambiar(suben > 0)
             // Mientras tanto ha podido cambiar algo más. Si algo ha fallado, se espera al siguiente aviso para no insistir sin parar.
             if (motivo == null && !tarea.parada) repasar(yaMismo = true) else programar()

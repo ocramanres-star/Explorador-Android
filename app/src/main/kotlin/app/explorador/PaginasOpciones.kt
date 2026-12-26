@@ -385,7 +385,10 @@ class PaginaCuentas(panel: PanelOpciones) : Pagina(panel, "Cuentas y servicios")
             SinConexion.haCambiadoLaOpcion()
         }
         explicacion("Con wifi quiere decir sin límite de datos: el que comparte un móvil no suele contar. Los archivos se eligen con el botón de la nube de la barra de herramientas.")
-        SinConexion.unidades.forEach { nube ->
+        val conAlgo = SinConexion.unidades.filter { it.copias.hayAlgo }
+        if (conAlgo.isNotEmpty()) boton(MainActivity.SINCRONIZAR, R.drawable.ic_actualizar) { Aviso.mostrar(ventana, SinConexion.sincronizarAhora()) }
+        conAlgo.forEach { nube ->
+            explicacion("${nube.nombre}. ${ventana.ultimaSincronizacion(nube.copias) ?: "Aún no se ha terminado de sincronizar"}")
             nube.copias.elegidos().forEach { elegido ->
                 val cuanto = Formatter.formatShortFileSize(ventana, nube.copias.ocupa(elegido.id))
                 fila(elegido.nombre, "${nube.nombre} · ${nube.copias.estado(elegido.id).titulo} · $cuanto", R.drawable.ic_nube) { ventana.preguntarSiMantener(listOf(elegido)) }

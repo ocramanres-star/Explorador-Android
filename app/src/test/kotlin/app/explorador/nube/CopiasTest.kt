@@ -92,7 +92,10 @@ class CopiasTest {
     @Test fun loAnotadoSobreviveAlCerrar() {
         copias.mantener(elemento("viaje"))
         repasar()
+        copias.estaAlDia(1234)
+        copias.guardarIndice()
         copias = Copias(File(temporal.root, "copias"))
+        assertEquals(1234L, copias.ultimaVez)
         nube.conexion = false
         assertEquals(EstadoNube.AQUI, estado("viaje"))
         assertEquals("hola", texto("a"))

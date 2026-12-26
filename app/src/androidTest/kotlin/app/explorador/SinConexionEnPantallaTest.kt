@@ -86,6 +86,17 @@ class SinConexionEnPantallaTest : PruebaConVentanas() {
         esperar("subido") { File(servidor, "Viaje/nota.txt").readText() == "hola desde la tablet" }
         esperar("al día") { marca(v, "nota.txt") == EstadoNube.AQUI.titulo }
 
+        // De lo que se añade allí nadie avisa: se pide a mano.
+        esperar("nada en marcha") { enPrincipal { !SinConexion.ocupada } }
+        val antes = Cuentas.dePrueba!!.copias.ultimaVez
+        assertTrue("Se sabe cuándo fue la última", antes > 0)
+        File(servidor, "Viaje/nueva.txt").writeText("nueva")
+        enPrincipal { botonNube(v)!!.performClick() }
+        SystemClock.sleep(1500)
+        capturar("nube-sincronizar")
+        pulsarTexto(MainActivity.SINCRONIZAR)
+        esperar("la nueva, descargada") { Cuentas.dePrueba!!.copias.run { estado("prueba:Viaje/nueva.txt") == EstadoNube.AQUI && ultimaVez > antes } }
+
         // Sin nada seleccionado, la carpeta abierta.
         enPrincipal { zona(v).quitarSeleccion() }
         enPrincipal { botonNube(v)!!.performClick() }

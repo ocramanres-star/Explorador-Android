@@ -45,6 +45,7 @@ import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
+import app.explorador.nube.Copias
 import app.explorador.nube.Cuentas
 import app.explorador.nube.EstadoNube
 import app.explorador.nube.SinConexion
@@ -204,6 +205,8 @@ open class MainActivity : Activity() {
         SinConexion.alCambiar = { archivos ->
             abiertas.forEach { ventana ->
                 ventana.zonas.values.forEach { it.copiasHanCambiado(archivos) }
+                // Mientras se descarga avisa a cada momento: las opciones se ponen al día al terminar.
+                if (!SinConexion.ocupada) ventana.opciones?.alCambiarFuera()
                 ventana.actualizarComandos()
             }
         }
@@ -519,7 +522,7 @@ open class MainActivity : Activity() {
                 suben > 0 -> "Con cambios sin subir en ${Operaciones.contar(suben)}. Ocupa ${tamano(ocupan)}."
                 bajan > 0 || elegidos.any { copias.estado(it.id) == EstadoNube.PENDIENTE } -> "Falta por descargar. De momento ocupa ${tamano(ocupan)}."
                 else -> "Disponible sin conexión. Ocupa ${tamano(ocupan)}."
-            }
+            }.let { texto -> if (actual == 0) listOfNotNull(texto, ultimaSincronizacion(copias)).joinToString("\n") else texto }
             val porque = SinConexion.problema(elegidos.first().id)?.takeIf { actual == 0 && bajan + suben > 0 }?.let { " ${it.trimEnd('.')}." }.orEmpty()
             val no = if (ocupan > 0) "Se borra de aquí, sigue en ${unidad.nombre} y se liberan ${tamano(ocupan)}." else "Está solo en ${unidad.nombre}. Hace falta conexión para abrirlo."
             return listOf("$MANTENER\n$si$porque", "$NO_MANTENER\n$no")
@@ -537,6 +540,7 @@ open class MainActivity : Activity() {
                 SinConexion.mantener(elegidos)
             }
             .setNegativeButton("Cancelar", null)
+            .apply { if (copias.hayAlgo) setNeutralButton(SINCRONIZAR) { _, _ -> avisar(SinConexion.sincronizarAhora(listOf(unidad))) } }
             .show()
         if (actual == 0) return
         lector.execute {
@@ -548,6 +552,14 @@ open class MainActivity : Activity() {
                 filas.addAll(respuestas())
             }
         }
+    }
+
+    /** Null si todavía no se ha terminado ninguna. */
+    fun ultimaSincronizacion(copias: Copias): String? {
+        val cuando = copias.ultimaVez.takeIf { it > 0 } ?: return null
+        val hora = DateUtils.formatDateTime(this, cuando, DateUtils.FORMAT_SHOW_TIME)
+        val dia = if (DateUtils.isToday(cuando)) "hoy" else DateUtils.formatDateTime(this, cuando, DateUtils.FORMAT_SHOW_DATE)
+        return "Última sincronización: $dia, $hora"
     }
 
     /** Para ver el avance con la app en segundo plano. Si se niega, la copia sigue igual. */
@@ -2467,6 +2479,7 @@ open class MainActivity : Activity() {
         private const val NUMERO = "numero"
         const val CARPETA = "carpeta"
         const val MANTENER = "Mantener en este dispositivo"
+        const val SINCRONIZAR = "Sincronizar ahora"
         const val NO_MANTENER = "No mantener en este dispositivo"
         const val POR_ABRIR = "porAbrir"
 
