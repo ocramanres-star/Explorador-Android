@@ -94,6 +94,7 @@ class DialogoLote(private val actividad: Activity, private val piezas: Piezas, d
 
     private fun campo(nombre: String, valor: String) = EditText(actividad).apply {
         setText(valor)
+        setSelection(valor.length)
         hint = nombre
         contentDescription = nombre
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS

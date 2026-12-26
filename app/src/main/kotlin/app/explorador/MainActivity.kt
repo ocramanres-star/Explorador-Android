@@ -1067,6 +1067,7 @@ open class MainActivity : Activity() {
             AccionMenu.OPCIONES -> ({ abrirOpciones() })
             AccionMenu.ACTUALIZAR -> ::refrescar
             AccionMenu.BUSCAR -> ({ ancla.post { principal.buscar() } })
+            AccionMenu.ESPACIO -> ({ analizar(carpetaElegida ?: aqui!!) })
             AccionMenu.PROPIEDADES -> ({ propiedades(elegidos.ifEmpty { listOf(aqui!!) }) })
         }
         val sePuede = when (accion) {
@@ -1090,6 +1091,7 @@ open class MainActivity : Activity() {
             AccionMenu.DESHACER -> Registro.ultimo != null
             AccionMenu.REHACER -> Registro.ultimoDeshecho != null
             AccionMenu.TODO, AccionMenu.VER, AccionMenu.ORDENAR, AccionMenu.VER_OCULTOS -> !zona.enInicio
+            AccionMenu.ESPACIO -> (carpetaElegida ?: aqui)?.let { !zona.enZip && !esPapelera(it) && Unidades.de(unidades, it.id).let { suya -> suya is UnidadLocal || suya is UnidadNube } } == true
             AccionMenu.PROPIEDADES -> elegidos.isNotEmpty() || aqui != null
             else -> true
         }
@@ -2123,8 +2125,13 @@ open class MainActivity : Activity() {
     private fun ocupado(nombre: String, menos: List<Elemento> = emptyList()) =
         !zona.enBusqueda && lista.archivos.any { it.nombre.equals(nombre, ignoreCase = true) && it !in menos }
 
-    /** A la papelera, sin preguntar: se puede deshacer. */
-    private fun eliminar(elegidos: List<Elemento>) {
+    private fun analizar(sitio: Elemento) {
+        val unidad = Unidades.de(unidades, sitio.id) ?: return
+        PanelEspacio(this, piezas, sitio, unidad, ::eliminar, ::abrirUbicacion).show()
+    }
+
+    /** A la papelera, sin preguntar: se puede deshacer. [alAcabar] recibe los que ya no están. */
+    private fun eliminar(elegidos: List<Elemento>, alAcabar: (Set<String>) -> Unit = {}) {
         if (elegidos.isEmpty()) return
         // Depende de dónde están los elementos, no de lo que muestra esta ventana: pueden venir arrastrados de otra.
         val unidad = Unidades.de(unidades, elegidos.first().id)
@@ -2134,6 +2141,8 @@ open class MainActivity : Activity() {
             anotar("Eliminar ${Operaciones.contar(resultado.hechos)}", resultado)
             val sitio = if (enNube == null) "En la papelera" else "En la papelera de ${enNube.nombre}"
             contarResultado(sitio, resultado, "Algunos elementos no se han podido eliminar")
+            val quedan = resultado.fallos.map { it.elemento.id }.toSet()
+            if (!resultado.cancelado) alAcabar(elegidos.map { it.id }.toSet() - quedan)
         }
     }
 

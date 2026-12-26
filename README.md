@@ -76,6 +76,7 @@ para publicar la aplicación.
 - `Impresion.kt`: qué se puede imprimir, y las hojas de fotos, PDF y texto.
 - `Cola.kt`: el orden de la música. `Audio.kt`: lo que suena, uno para toda la aplicación, con `MotorAudio.kt` y
   `Ecualizador.kt`. `ServicioAudio.kt`: sigue sin ventanas, con sus controles. `VentanaAudio.kt` y `BarraAudio.kt`: lo que se ve.
+- `Lote.kt`: los nombres nuevos al cambiar muchos. `Espacio.kt`: qué ocupa el espacio y qué está repetido. `DialogoLote.kt` y `PanelEspacio.kt`: lo que se ve.
 - `BrilloVisor.kt`: aclarar u oscurecer en el visor, sin cambiar el archivo.
 - `ServicioTransferencias.kt`: mantiene las copias en marcha sin ninguna ventana a la vista.
 - `mega/`: la cuenta de MEGA (`Mega.kt`), sus archivos (`UnidadMega.kt`) y la sesión cifrada

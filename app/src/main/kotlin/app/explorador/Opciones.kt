@@ -240,6 +240,7 @@ object Opciones {
             if (!datos.getBoolean("menu${tipo.name}ConPantallaInicio", false)) add(AccionMenu.PANTALLA_INICIO)
             if (!datos.getBoolean("menu${tipo.name}ConImprimir", false)) add(AccionMenu.IMPRIMIR)
             if (!datos.getBoolean("menu${tipo.name}ConCola", false)) addAll(setOf(AccionMenu.REPRODUCIR_DESPUES, AccionMenu.A_LA_COLA))
+            if (!datos.getBoolean("menu${tipo.name}ConEspacio", false)) add(AccionMenu.ESPACIO)
         }
         return tipo.conNuevas(guardado, nuevas)
     }
@@ -248,7 +249,8 @@ object Opciones {
         datos.edit().putString("menu${tipo.name}", tipo.escribir(acciones))
             .putBoolean("menu${tipo.name}ConOcultos", true).putBoolean("menu${tipo.name}ConAbrirCon", true)
             .putBoolean("menu${tipo.name}ConZip", true).putBoolean("menu${tipo.name}ConPantallaInicio", true)
-            .putBoolean("menu${tipo.name}ConImprimir", true).putBoolean("menu${tipo.name}ConCola", true).apply()
+            .putBoolean("menu${tipo.name}ConImprimir", true).putBoolean("menu${tipo.name}ConCola", true)
+            .putBoolean("menu${tipo.name}ConEspacio", true).apply()
 
     var abreImagenes: AbreCon
         get() = leer("abreImagenes", AbreCon.VISOR)

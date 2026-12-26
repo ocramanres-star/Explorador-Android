@@ -42,6 +42,7 @@ enum class AccionMenu(val titulo: String) {
     OPCIONES("Opciones"),
     ACTUALIZAR("Actualizar"),
     BUSCAR("Buscar"),
+    ESPACIO("Analizar el espacio"),
     PROPIEDADES("Propiedades"),
 }
 
@@ -51,14 +52,14 @@ enum class TipoMenu(val titulo: String, val normales: List<AccionMenu>, val otra
         listOf(
             AccionMenu.ABRIR, AccionMenu.ABRIR_CON, AccionMenu.REPRODUCIR_DESPUES, AccionMenu.A_LA_COLA, AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA,
             AccionMenu.CORTAR, AccionMenu.COPIAR, AccionMenu.COMPARTIR, AccionMenu.IMPRIMIR, AccionMenu.EXTRAER, AccionMenu.COMPRIMIR, AccionMenu.PEGAR, AccionMenu.FAVORITO,
-            AccionMenu.ASPECTO, AccionMenu.PANTALLA_INICIO, AccionMenu.RENOMBRAR, AccionMenu.OCULTAR, AccionMenu.ELIMINAR, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.PROPIEDADES,
+            AccionMenu.ASPECTO, AccionMenu.PANTALLA_INICIO, AccionMenu.RENOMBRAR, AccionMenu.OCULTAR, AccionMenu.ELIMINAR, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.ESPACIO, AccionMenu.PROPIEDADES,
         ),
         listOf(AccionMenu.COPIAR_RUTA, AccionMenu.BORRAR, AccionMenu.REHACER, AccionMenu.CARPETA_NUEVA, AccionMenu.ACTUALIZAR, AccionMenu.VISTA_PREVIA, AccionMenu.OPCIONES),
     ),
     HUECO(
         "En un hueco de la carpeta",
         listOf(
-            AccionMenu.PEGAR, AccionMenu.CARPETA_NUEVA, AccionMenu.VER_OCULTOS, AccionMenu.OPCIONES, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.ACTUALIZAR,
+            AccionMenu.PEGAR, AccionMenu.CARPETA_NUEVA, AccionMenu.VER_OCULTOS, AccionMenu.OPCIONES, AccionMenu.DESHACER, AccionMenu.TODO, AccionMenu.ESPACIO, AccionMenu.ACTUALIZAR,
         ),
         listOf(
             AccionMenu.BUSCAR, AccionMenu.VER, AccionMenu.ORDENAR, AccionMenu.FAVORITO, AccionMenu.COPIAR_RUTA, AccionMenu.REHACER,
