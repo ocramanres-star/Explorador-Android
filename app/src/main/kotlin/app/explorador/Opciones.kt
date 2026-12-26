@@ -214,6 +214,7 @@ object Opciones {
             if (!datos.getBoolean("menu${tipo.name}ConOcultos", false)) addAll(setOf(AccionMenu.OCULTAR, AccionMenu.VER_OCULTOS))
             if (!datos.getBoolean("menu${tipo.name}ConAbrirCon", false)) add(AccionMenu.ABRIR_CON)
             if (!datos.getBoolean("menu${tipo.name}ConZip", false)) addAll(setOf(AccionMenu.EXTRAER, AccionMenu.COMPRIMIR, AccionMenu.ASPECTO))
+            if (!datos.getBoolean("menu${tipo.name}ConPantallaInicio", false)) add(AccionMenu.PANTALLA_INICIO)
         }
         return tipo.conNuevas(guardado, nuevas)
     }
@@ -221,7 +222,7 @@ object Opciones {
     fun ponerMenu(tipo: TipoMenu, acciones: List<AccionMenu>) =
         datos.edit().putString("menu${tipo.name}", tipo.escribir(acciones))
             .putBoolean("menu${tipo.name}ConOcultos", true).putBoolean("menu${tipo.name}ConAbrirCon", true)
-            .putBoolean("menu${tipo.name}ConZip", true).apply()
+            .putBoolean("menu${tipo.name}ConZip", true).putBoolean("menu${tipo.name}ConPantallaInicio", true).apply()
 
     var abreImagenes: AbreCon
         get() = leer("abreImagenes", AbreCon.VISOR)

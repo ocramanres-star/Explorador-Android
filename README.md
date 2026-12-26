@@ -43,6 +43,7 @@ para publicar la aplicación.
 - `Busqueda.kt`: qué se busca y los resultados, vistos como una carpeta más.
 - `Zip.kt`: los ZIP como carpetas de solo lectura, extraer y comprimir.
 - `Aspecto.kt` e `IconoCarpeta.kt`: el color y el símbolo de cada carpeta.
+- `WidgetCarpeta.kt`: el widget de una carpeta y su acceso directo. `AbrirDeFuera.kt`: lo que se pulsa en ellos, y elegir su carpeta.
 - `Respaldo.kt`: las opciones escritas en un archivo.
 - `Descripcion.kt`: el texto que sale al dejar quieto el ratón o el lápiz encima de algo.
 - `Visor.kt` y `VentanaVisor.kt`: el visor de imágenes y vídeos. `LienzoVisor.kt`: sus gestos.

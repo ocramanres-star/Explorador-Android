@@ -47,6 +47,7 @@ import app.explorador.mega.Mega
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
+import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
@@ -186,6 +187,7 @@ open class MainActivity : Activity() {
         montar()
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::gestoAtras)
         avisoInicial?.let(mensaje::mostrarAlAbrir)
+        intent.getStringExtra(POR_ABRIR)?.let(pedidos::remove)?.let(::abrirPedido)
         if (pestanaPendiente) {
             pestanaPendiente = false
             nuevaPestana()
@@ -338,6 +340,8 @@ open class MainActivity : Activity() {
     override fun onStop() {
         visibles -= this
         zonas.values.forEach(Zona::dejarDeVigilar)
+        // Los cambios hechos fuera de la app, y los de las opciones, se ven al volver al escritorio.
+        WidgetCarpeta.haCambiado(this)
         // Con varias ventanas, lo último abierto es lo de la última en la que se ha estado.
         if (encargo == null && !distribucion.vacia && ultimaActiva == numero && !cerrandoTodas) Opciones.sesion = Sesion.escribir(distribucion)
         getSystemService(StorageManager::class.java).unregisterStorageVolumeCallback(alCambiarUnidades)
@@ -1017,6 +1021,7 @@ open class MainActivity : Activity() {
             AccionMenu.COPIAR_RUTA -> ({ copiarRuta(unico ?: aqui!!) })
             AccionMenu.FAVORITO -> ({ alternarFavoritos(elegidos.ifEmpty { listOf(aqui!!) }) })
             AccionMenu.ASPECTO -> ({ DialogoAspecto.abrir(this, piezas, elegidos.ifEmpty { listOf(aqui!!) }) })
+            AccionMenu.PANTALLA_INICIO -> ({ aPantallaInicio(carpetaElegida ?: aqui!!) })
             AccionMenu.CARPETA_NUEVA -> ::nuevaCarpeta
             AccionMenu.RENOMBRAR -> ::renombrar
             AccionMenu.OCULTAR -> ({ ocultar(elegidos) })
@@ -1054,6 +1059,7 @@ open class MainActivity : Activity() {
             AccionMenu.COPIAR_RUTA -> (unico ?: aqui) != null
             AccionMenu.FAVORITO -> elegidos.ifEmpty { listOfNotNull(aqui) }.let { todos -> todos.isNotEmpty() && todos.all { it.esCarpeta } }
             AccionMenu.ASPECTO -> !zona.enZip && elegidos.ifEmpty { listOfNotNull(aqui) }.let { todos -> todos.isNotEmpty() && todos.all { it.esCarpeta } }
+            AccionMenu.PANTALLA_INICIO -> (carpetaElegida ?: aqui)?.id?.startsWith("/") == true
             AccionMenu.CARPETA_NUEVA -> !sinCarpeta
             AccionMenu.OCULTAR -> elegidos.isNotEmpty() && !sinCambios
             AccionMenu.DESHACER -> Registro.ultimo != null
@@ -1733,6 +1739,27 @@ open class MainActivity : Activity() {
         }
     }
 
+    // ---- Pantalla de inicio de Android ----
+
+    private fun aPantallaInicio(carpeta: Elemento) {
+        AlertDialog.Builder(this)
+            .setTitle("Poner «${carpeta.nombre}» en la pantalla de inicio")
+            .setItems(arrayOf("Un widget con sus archivos", "Un icono que la abre")) { _, cual ->
+                val pedido = if (cual == 0) WidgetCarpeta.pedir(this, carpeta) else WidgetCarpeta.pedirAcceso(this, carpeta)
+                if (!pedido) avisar("Tu pantalla de inicio no deja añadirlo desde aquí")
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /** Desde un widget o un acceso directo, con esta ventana ya abierta. */
+    fun abrirDeFuera(carpeta: String, archivo: String?) {
+        nuevaPestana(Elemento(carpeta, File(carpeta).name, esCarpeta = true))
+        archivo?.let(::abrirPedido)
+    }
+
+    private fun abrirPedido(id: String) = abrirReciente(Elemento(id, File(id).name, esCarpeta = false))
+
     // ---- Guardar y restaurar las opciones ----
 
     /** En Descargas, con la fecha en el nombre. */
@@ -1877,6 +1904,8 @@ open class MainActivity : Activity() {
             if (movidos != Opciones.favoritos) ponerFavoritos(movidos)
             val vestidas = resultado.cambios.filterIsInstance<Cambio.Movido>().fold(Opciones.aspectos, Aspecto::seguir)
             if (vestidas != Opciones.aspectos) ponerAspectos(vestidas)
+            WidgetCarpeta.seguir(this, resultado.cambios.filterIsInstance<Cambio.Movido>())
+            WidgetCarpeta.haCambiado(this)
             val seguidos = resultado.cambios.filterIsInstance<Cambio.Movido>().fold(Recientes.lista, Recientes::seguir)
             if (seguidos != Recientes.lista) ponerRecientes(seguidos)
             abiertas.forEach { it.refrescar() }
@@ -2090,6 +2119,12 @@ open class MainActivity : Activity() {
     companion object {
         private const val NUMERO = "numero"
         const val CARPETA = "carpeta"
+        const val POR_ABRIR = "porAbrir"
+
+        /** Archivos pulsados en un widget. Otra aplicación puede abrir una ventana, pero no conoce estas claves. */
+        private val pedidos = HashMap<String, String>()
+
+        fun apuntarPorAbrir(archivo: String) = UUID.randomUUID().toString().also { pedidos[it] = archivo }
         private const val DISTRIBUCION = "distribucion"
         private const val REPARTO = "reparto"
         private const val OPCIONES = "opciones"
@@ -2151,6 +2186,7 @@ open class MainActivity : Activity() {
         /** Cambia el color y el símbolo de las carpetas en todas las ventanas. */
         fun ponerAspectos(nuevos: Map<String, Aspecto>) {
             Opciones.aspectos = nuevos.filterValues { !it.esNormal }
+            abiertas.firstOrNull()?.let(WidgetCarpeta::haCambiado)
             abiertas.forEach { ventana ->
                 ventana.panel.rellenar(ventana.unidades, ventana.principal.carpeta)
                 ventana.zonas.values.forEach { zona ->

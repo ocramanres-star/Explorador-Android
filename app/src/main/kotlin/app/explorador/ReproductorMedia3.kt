@@ -2,6 +2,9 @@ package app.explorador
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -22,6 +25,21 @@ import kotlin.math.roundToInt
 @OptIn(UnstableApi::class)
 class ReproductorMedia3(contexto: Context, private val oyente: Reproductor.Oyente) : Reproductor {
     private val motor: ExoPlayer
+    private val reloj = Handler(Looper.getMainLooper())
+    private var pantalla: TextureView? = null
+    private var vigia = VigiaVideo()
+    private val vigilar = object : Runnable {
+        override fun run() {
+            val avanza = motor.playWhenReady && !acabado && motor.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+                pantalla?.run { isShown && isAvailable } == true
+            val imagenes = motor.videoDecoderCounters
+            if (vigia.revisar(SystemClock.uptimeMillis(), avanza, motor.currentPosition, imagenes?.queuedInputBufferCount ?: 0, imagenes?.renderedOutputBufferCount ?: 0)) {
+                oyente.alFallar(elSonido = false)
+            } else {
+                reloj.postDelayed(this, VigiaVideo.CADA)
+            }
+        }
+    }
 
     init {
         // Ni en el registro del sistema, donde podría salir el nombre del archivo…
@@ -85,6 +103,10 @@ class ReproductorMedia3(contexto: Context, private val oyente: Reproductor.Oyent
         motor.setMediaItem(MediaItem.fromUri(Uri.fromFile(archivo)), desde)
         motor.playWhenReady = enMarcha
         motor.prepare()
+        this.pantalla = pantalla
+        vigia = VigiaVideo()
+        reloj.removeCallbacks(vigilar)
+        reloj.postDelayed(vigilar, VigiaVideo.CADA)
     }
 
     override fun ir(posicion: Long, exacto: Boolean) {
@@ -93,10 +115,15 @@ class ReproductorMedia3(contexto: Context, private val oyente: Reproductor.Oyent
     }
 
     override fun cerrar() {
+        reloj.removeCallbacks(vigilar)
+        pantalla = null
         motor.stop()
         motor.clearMediaItems()
         motor.clearVideoSurface()
     }
 
-    override fun soltar() = motor.release()
+    override fun soltar() {
+        reloj.removeCallbacks(vigilar)
+        motor.release()
+    }
 }
