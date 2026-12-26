@@ -11,15 +11,16 @@ import app.explorador.mega.Mega
 class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
     override fun rellenar() {
         explicacion("Versión ${Pruebas.version(ventana)}")
+        // Primero, lo que más se cambia.
         enlace(PaginaInterfaz.TITULO, "Barras, paneles, letra y página de inicio") { PaginaInterfaz(panel) }
-        enlace(PaginaOcultos.TITULO, PaginaOcultos.comoEstan(Opciones.ocultos)) { PaginaOcultos(panel) }
         enlace(PaginaVisor.TITULO, "Con qué se abren y cómo se manejan") { PaginaVisor(panel) }
-        enlace("Menú contextual", "Qué lleva y en qué orden") { PaginaMenus(panel) }
-        enlace("Controles", "Teclado, ratón, dedos y lápiz") { PaginaControles(panel) }
-        enlace("Al abrir la aplicación", Opciones.arranque.titulo) { PaginaArranque(panel) }
-        enlace(PaginaVentanas.TITULO, "Qué hace el icono de la aplicación y qué abre cada una") { PaginaVentanas(panel) }
-        enlace("Cuentas y servicios", "MEGA") { PaginaCuentas(panel) }
+        enlace(PaginaPrivacidad.TITULO, "Archivos ocultos, historiales y miniaturas guardadas") { PaginaPrivacidad(panel) }
         enlace(PaginaTema.TITULO, "Claro, oscuro y tus propios colores") { PaginaTema(panel) }
+        enlace("Controles", "Teclado, ratón, dedos y lápiz") { PaginaControles(panel) }
+        enlace("Menú contextual", "Qué lleva y en qué orden") { PaginaMenus(panel) }
+        enlace(PaginaVentanas.TITULO, "Qué hace el icono de la aplicación y qué abre cada una") { PaginaVentanas(panel) }
+        enlace("Al abrir la aplicación", Opciones.arranque.titulo) { PaginaArranque(panel) }
+        enlace("Cuentas y servicios", "MEGA") { PaginaCuentas(panel) }
         enlace(PaginaRespaldo.TITULO, "En un archivo, para volver a ellas o llevarlas a otro dispositivo") { PaginaRespaldo(panel) }
         enlace("Pruebas") { PaginaPruebas(panel) }
         fila("Licencias") { DialogoMega.licencias(ventana) }
@@ -131,28 +132,14 @@ class PaginaBarra(panel: PanelOpciones, private val barra: Barra) : Pagina(panel
             Opciones.maximoRecientes = it
             MainActivity.ponerRecientes(Recientes.lista.take(it))
         }
-        titulo("Archivos ocultos y de carpetas ocultas")
-        elegir(listOf(false, true), Opciones.recientesOcultos, 2, { if (it) "Guardarlos" else "No guardarlos" }) {
-            Opciones.recientesOcultos = it
-        }
-        explicacion("Son los que empiezan por un punto y todo lo que hay dentro de una carpeta así, por lejos que esté. Se aplica a lo que abras a partir de ahora.")
         titulo("Cuántos se ven en la página de inicio")
         elegir(listOf(3, 6, 12, 24), Opciones.recientesEnInicio, 4, { "$it" }) {
             Opciones.recientesEnInicio = it
             MainActivity.ponerRecientes(Recientes.lista)
         }
-        explicacion("Solo se guardan los archivos que abres desde PiExplorer. Lo que se ve en el visor se elige en «${PaginaVisor.TITULO}». Quitar uno del historial no borra el archivo.")
+        explicacion("Solo se guardan los archivos que abres desde PiExplorer. Quitar uno del historial no borra el archivo.")
         boton("Limpiar historial") { ventana.limpiarRecientes() }
-        titulo("Lo que se busca")
-        elegir(listOf(true, false), Opciones.guardarBusquedas, 2, { if (it) "Guardarlo" else "No guardarlo" }) {
-            Opciones.guardarBusquedas = it
-            if (!it) Opciones.busquedas = emptyList()
-        }
-        explicacion("Sale debajo de donde se escribe al buscar. Ahí se puede quitar cada búsqueda o borrarlas todas.")
-        boton("Borrar el historial de búsquedas") {
-            Opciones.busquedas = emptyList()
-            Aviso.mostrar(ventana, "Historial de búsquedas borrado")
-        }
+        enlace(PaginaPrivacidad.TITULO, "Si se guardan los archivos ocultos, lo que se ve en el visor y lo que se busca") { PaginaPrivacidad(panel) }
         explicacion("Que salga en el panel de navegación o en la página de inicio se elige en el apartado de cada uno.")
     }
 
@@ -344,8 +331,18 @@ class PaginaCuentas(panel: PanelOpciones) : Pagina(panel, "Cuentas y servicios")
     }
 }
 
-class PaginaOcultos(panel: PanelOpciones) : Pagina(panel, TITULO) {
+/** Qué se ve y qué se queda guardado de lo que se hace. */
+class PaginaPrivacidad(panel: PanelOpciones) : Pagina(panel, TITULO) {
+    override val restablecer = {
+        MainActivity.mostrarOcultos(false)
+        Opciones.recientesOcultos = false
+        Opciones.visorEnRecientes = true
+        Opciones.guardarBusquedas = true
+        Opciones.guardarMiniaturasZip = true
+    }
+
     override fun rellenar() {
+        titulo("Archivos ocultos")
         elegir(listOf(true, false), Opciones.ocultos, 1, ::comoEstan) { MainActivity.mostrarOcultos(it) }
         explicacion("También se cambia con el botón del ojo de la barra de herramientas, en el menú «Ver» y con ${atajo(AccionTecla.VER_OCULTOS)}.")
         titulo("Ocultar un archivo o una carpeta")
@@ -353,33 +350,28 @@ class PaginaOcultos(panel: PanelOpciones) : Pagina(panel, TITULO) {
             "Elígelo y usa «Ocultar» en su menú contextual. En Android, ocultar es poner un punto delante del nombre: " +
                 "deja de verse en la galería y en otras aplicaciones, pero no lo protege. Para recuperarlo, muestra los archivos ocultos y usa «Dejar de ocultar».",
         )
-    }
-
-    companion object {
-        const val TITULO = "Archivos ocultos"
-        fun comoEstan(seVen: Boolean) = if (seVen) "Se muestran" else "No se muestran"
-    }
-}
-
-/** Con qué se abren las fotos y los vídeos, y cómo se comporta el visor. */
-class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
-    override val restablecer = {
-        Opciones.abreImagenes = AbreCon.VISOR
-        Opciones.abreVideos = AbreCon.VISOR
-        Opciones.abreZip = AbreZip.CARPETA
-        Opciones.guardarMiniaturasZip = true
-        Opciones.visorAparte = false
-        Opciones.videoSiguiente = false
-        Opciones.visorEnRecientes = true
-    }
-
-    override fun rellenar() {
-        titulo("Abrir las imágenes con")
-        elegir(AbreCon.entries, Opciones.abreImagenes, 1, { it.titulo }) { Opciones.abreImagenes = it }
-        titulo("Abrir los vídeos con")
-        elegir(AbreCon.entries, Opciones.abreVideos, 1, { it.titulo }) { Opciones.abreVideos = it }
-        titulo("Abrir los ZIP con")
-        elegir(AbreZip.entries, Opciones.abreZip, 1, { it.titulo }) { Opciones.abreZip = it }
+        titulo("Archivos ocultos y de carpetas ocultas, en Recientes")
+        elegir(listOf(false, true), Opciones.recientesOcultos, 2, { if (it) "Guardarlos" else "No guardarlos" }) {
+            Opciones.recientesOcultos = it
+        }
+        explicacion("Son los que empiezan por un punto y todo lo que hay dentro de una carpeta así, por lejos que esté. Se aplica a lo que abras a partir de ahora.")
+        titulo("Lo que se ve en el visor")
+        elegir(listOf(true, false), Opciones.visorEnRecientes, 1, { if (it) "Pasa a Recientes" else "No pasa a Recientes" }) { Opciones.visorEnRecientes = it }
+        explicacion(
+            "Los archivos ocultos y los de carpetas ocultas siguen lo que hayas elegido arriba. No se recuerda por dónde iba un vídeo. " +
+                "Lo que se descarga para verlo se borra al cerrar el visor. Si usas otra aplicación, esa sí puede guardar su propio historial.",
+        )
+        boton("Limpiar el historial de recientes") { ventana.limpiarRecientes() }
+        titulo("Lo que se busca")
+        elegir(listOf(true, false), Opciones.guardarBusquedas, 2, { if (it) "Guardarlo" else "No guardarlo" }) {
+            Opciones.guardarBusquedas = it
+            if (!it) Opciones.busquedas = emptyList()
+        }
+        explicacion("Sale debajo de donde se escribe al buscar. Ahí se puede quitar cada búsqueda o borrarlas todas.")
+        boton("Borrar el historial de búsquedas") {
+            Opciones.busquedas = emptyList()
+            Aviso.mostrar(ventana, "Historial de búsquedas borrado")
+        }
         titulo("Miniaturas de lo que hay en un ZIP")
         elegir(listOf(true, false), Opciones.guardarMiniaturasZip, 1, { if (it) "Guardarlas en la aplicación" else "Solo en memoria, hasta que se cierre" }) {
             Opciones.guardarMiniaturasZip = it
@@ -391,6 +383,31 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
                 Aviso.mostrar(ventana, if (ocupaban == 0L) "No había miniaturas guardadas" else "Miniaturas borradas: ${Formatter.formatFileSize(ventana, ocupaban)}")
             }
         }
+    }
+
+    companion object {
+        const val TITULO = "Privacidad"
+        fun comoEstan(seVen: Boolean) = if (seVen) "Se muestran" else "No se muestran"
+    }
+}
+
+/** Con qué se abren las fotos y los vídeos, y cómo se comporta el visor. */
+class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
+    override val restablecer = {
+        Opciones.abreImagenes = AbreCon.VISOR
+        Opciones.abreVideos = AbreCon.VISOR
+        Opciones.abreZip = AbreZip.CARPETA
+        Opciones.visorAparte = false
+        Opciones.videoSiguiente = false
+    }
+
+    override fun rellenar() {
+        titulo("Abrir las imágenes con")
+        elegir(AbreCon.entries, Opciones.abreImagenes, 1, { it.titulo }) { Opciones.abreImagenes = it }
+        titulo("Abrir los vídeos con")
+        elegir(AbreCon.entries, Opciones.abreVideos, 1, { it.titulo }) { Opciones.abreVideos = it }
+        titulo("Abrir los ZIP con")
+        elegir(AbreZip.entries, Opciones.abreZip, 1, { it.titulo }) { Opciones.abreZip = it }
         explicacion("Para usar otra aplicación solo una vez, elige «Abrir con» en el menú contextual o en el visor.")
         titulo("El visor se abre")
         elegir(listOf(false, true), Opciones.visorAparte, 1, { if (it) "En otra ventana" else "Encima de los archivos" }) { Opciones.visorAparte = it }
@@ -399,12 +416,7 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
         titulo("Al acabar un vídeo")
         elegir(listOf(false, true), Opciones.videoSiguiente, 1, { if (it) "Empieza el siguiente de la carpeta" else "Se queda al final" }) { Opciones.videoSiguiente = it }
         explicacion("También se cambia en el visor, junto al botón para repetir un vídeo en bucle.")
-        titulo("Lo que se ve en el visor")
-        elegir(listOf(true, false), Opciones.visorEnRecientes, 1, { if (it) "Pasa a Recientes" else "No pasa a Recientes" }) { Opciones.visorEnRecientes = it }
-        explicacion(
-            "Los archivos ocultos y los de carpetas ocultas siguen lo que hayas elegido en el historial de recientes. No se recuerda por dónde iba un vídeo. " +
-                "Lo que se descarga para verlo se borra al cerrar el visor. Si usas otra aplicación, esa sí puede guardar su propio historial.",
-        )
+        enlace(PaginaPrivacidad.TITULO, "Si lo que se ve pasa a Recientes, y las miniaturas de los ZIP") { PaginaPrivacidad(panel) }
     }
 
     companion object {
