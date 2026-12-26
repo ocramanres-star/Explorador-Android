@@ -118,6 +118,7 @@ data class Atajo(val codigo: Int, val ctrl: Boolean = false, val alt: Boolean = 
             KeyEvent.KEYCODE_PAGE_UP to "Re Pág", KeyEvent.KEYCODE_PAGE_DOWN to "Av Pág", KeyEvent.KEYCODE_INSERT to "Insert",
             KeyEvent.KEYCODE_MENU to "Menú", KeyEvent.KEYCODE_COMMA to "Coma", KeyEvent.KEYCODE_PERIOD to "Punto",
             KeyEvent.KEYCODE_MINUS to "Guion", KeyEvent.KEYCODE_PLUS to "Más", KeyEvent.KEYCODE_NUMPAD_ENTER to "Intro (numérico)",
+            KeyEvent.KEYCODE_EQUALS to "Igual", KeyEvent.KEYCODE_NUMPAD_ADD to "Más (numérico)", KeyEvent.KEYCODE_NUMPAD_SUBTRACT to "Menos (numérico)",
         )
 
         private fun tecla(codigo: Int) = when (codigo) {
