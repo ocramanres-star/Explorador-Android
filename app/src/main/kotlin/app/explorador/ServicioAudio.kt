@@ -8,7 +8,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 
 /** Mantiene la música sin ninguna ventana a la vista, con sus controles en una notificación. */
 class ServicioAudio : Service() {
@@ -116,7 +118,10 @@ class ServicioAudio : Service() {
 
         fun parar(contexto: Context) {
             activo?.acabar()
-            contexto.getSystemService(NotificationManager::class.java).cancel(AVISO)
+            val avisos = contexto.getSystemService(NotificationManager::class.java)
+            avisos.cancel(AVISO)
+            // Recién puesta la pausa, Android aún cree que la notificación es obligatoria y no la quita: se repite.
+            Handler(Looper.getMainLooper()).postDelayed({ if (!Audio.activo) avisos.cancel(AVISO) }, 1000)
         }
     }
 }
