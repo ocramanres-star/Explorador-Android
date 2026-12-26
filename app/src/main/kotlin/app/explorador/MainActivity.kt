@@ -1747,8 +1747,11 @@ open class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Poner «${carpeta.nombre}» en la pantalla de inicio")
             .setItems(arrayOf("Un widget con sus archivos", "Un icono que la abre")) { _, cual ->
-                val pedido = if (cual == 0) WidgetCarpeta.pedir(this, carpeta) else WidgetCarpeta.pedirAcceso(this, carpeta)
-                if (!pedido) avisar("Tu pantalla de inicio no deja añadirlo desde aquí")
+                // Android pide que se le pregunte fuera del hilo principal.
+                lector.execute {
+                    val pedido = runCatching { if (cual == 0) WidgetCarpeta.pedir(this, carpeta) else WidgetCarpeta.pedirAcceso(this, carpeta) }.getOrDefault(false)
+                    if (!pedido) runOnUiThread { avisar("Tu pantalla de inicio no deja añadirlo desde aquí") }
+                }
             }
             .setNegativeButton("Cancelar", null)
             .show()
