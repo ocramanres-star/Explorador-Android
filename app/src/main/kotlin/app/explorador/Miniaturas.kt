@@ -2,18 +2,20 @@ package app.explorador
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.ThumbnailUtils
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import android.util.Size
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.Executors
 
 /**
- * Miniaturas de las fotos y los vídeos guardados en el dispositivo, también dentro de un ZIP. Las de un ZIP solo están
- * en la memoria: lo que hay que extraer para hacerlas se borra al momento.
+ * Miniaturas de las fotos y los vídeos guardados en el dispositivo, también dentro de un ZIP. Lo que hay
+ * que extraer de un ZIP para hacerlas se borra al momento, y las hechas se guardan en [MiniaturasZip].
  */
 object Miniaturas {
     private val hilos = Executors.newFixedThreadPool(3)
@@ -23,6 +25,7 @@ object Miniaturas {
 
     /** Donde se extrae, dentro de los datos privados de la aplicación. */
     private var temporal: File? = null
+    private var deZip: MiniaturasZip? = null
     private val principal = Handler(Looper.getMainLooper())
     private val sinMiniatura = Collections.synchronizedSet(HashSet<String>())
     private val guardadas = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 8).toInt()) {
@@ -34,8 +37,19 @@ object Miniaturas {
         if (temporal != null) return
         val sitio = File(contexto.cacheDir, "miniaturas")
         temporal = sitio
-        hiloZip.execute { sitio.deleteRecursively() }
+        // Fuera de las copias de seguridad de Android.
+        val guardadas = MiniaturasZip(File(contexto.noBackupFilesDir, "miniaturas-zip"))
+        deZip = guardadas
+        hiloZip.execute {
+            sitio.deleteRecursively()
+            guardadas.limpiar()
+        }
     }
+
+    /** Puede que ya no esté alguno de los ZIP. */
+    fun limpiarZip() = hiloZip.execute { runCatching { deZip?.limpiar() } }
+
+    fun borrarZip() = hiloZip.execute { runCatching { deZip?.borrarTodas() } }
 
     /**
      * Devuelve la miniatura si ya está hecha. Si no, la prepara y avisa con [alLlegar], salvo que
@@ -53,7 +67,7 @@ object Miniaturas {
         (if (enZip) hiloZip else hilos).execute {
             if (!siguePedida()) return@execute
             val hecha = try {
-                if (enZip) extraida(elemento, siguePedida) { hacer(it, familia, lado) } else hacer(File(elemento.id), familia, lado)
+                if (enZip) deZip(elemento, familia, lado, siguePedida) else hacer(File(elemento.id), familia, lado)
             } catch (_: Cancelado) {
                 return@execute
             } catch (_: Exception) {
@@ -72,6 +86,20 @@ object Miniaturas {
     private fun hacer(archivo: File, familia: Familia, lado: Int): Bitmap {
         val tamano = Size(lado, lado)
         return if (familia == Familia.IMAGEN) ThumbnailUtils.createImageThumbnail(archivo, tamano, null) else ThumbnailUtils.createVideoThumbnail(archivo, tamano, null)
+    }
+
+    private fun deZip(elemento: Elemento, familia: Familia, lado: Int, siguePedida: () -> Boolean): Bitmap? {
+        val (zip, dentro) = UnidadZip.dondeEsta(elemento.id) ?: return null
+        val guardadas = deZip?.takeIf { Opciones.guardarMiniaturasZip }
+        guardadas?.leer(zip, dentro, lado)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { return it }
+        val hecha = extraida(elemento, siguePedida) { hacer(it, familia, lado) } ?: return null
+        // Si no se pueden guardar, por ejemplo por falta de sitio, se ve igual.
+        if (guardadas != null) runCatching {
+            val datos = ByteArrayOutputStream()
+            hecha.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, datos)
+            guardadas.guardar(zip, dentro, lado, datos.toByteArray())
+        }
+        return hecha
     }
 
     private fun extraida(elemento: Elemento, siguePedida: () -> Boolean, hacer: (File) -> Bitmap): Bitmap? {

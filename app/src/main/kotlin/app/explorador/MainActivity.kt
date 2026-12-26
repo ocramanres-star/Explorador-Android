@@ -1911,6 +1911,7 @@ open class MainActivity : Activity() {
             if (vestidas != Opciones.aspectos) ponerAspectos(vestidas)
             WidgetCarpeta.seguir(this, resultado.cambios.filterIsInstance<Cambio.Movido>())
             WidgetCarpeta.haCambiado(this)
+            Miniaturas.limpiarZip()
             val seguidos = resultado.cambios.filterIsInstance<Cambio.Movido>().fold(Recientes.lista, Recientes::seguir)
             if (seguidos != Recientes.lista) ponerRecientes(seguidos)
             abiertas.forEach { it.refrescar() }
@@ -1960,11 +1961,14 @@ open class MainActivity : Activity() {
         val elegidos = lista.seleccion.elementos
         val primero = elegidos.firstOrNull() ?: return
         if (sinCambios) return
-        fun nombres(escrito: String) = if (elegidos.size == 1) listOf(escrito) else nombresEnSerie(elegidos, escrito)
+        // Con uno solo, la extensión ya se puede escribir en el nombre.
+        val extension = elegidos.firstOrNull { !it.esCarpeta }?.takeIf { elegidos.size > 1 }
+            ?.let { dialogos.CampoExtension(partir(it.nombre, esCarpeta = false).second.removePrefix(".")) }
+        fun nombres(escrito: String) = if (elegidos.size == 1) listOf(escrito) else nombresEnSerie(elegidos, escrito, extension?.valor)
         val titulo = if (elegidos.size == 1) "Cambiar nombre" else "Cambiar el nombre de ${elegidos.size} elementos"
         dialogos.nombre(
             titulo, Dialogos.RENOMBRAR, primero.nombre, primero.esCarpeta && elegidos.size == 1,
-            { escrito -> nombres(escrito).any { ocupado(it, menos = elegidos) } },
+            { escrito -> nombres(escrito).any { ocupado(it, menos = elegidos) } }, extension,
         ) { escrito ->
             if (elegidos.size == 1 && escrito == primero.nombre) return@nombre
             enseguida(titulo, { it.renombrar(elegidos, nombres(escrito)) }) { resultado ->

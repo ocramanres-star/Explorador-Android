@@ -165,6 +165,11 @@ object Opciones {
         get() = datos.getString("busquedas", null).orEmpty().split('\n').filter { it.isNotEmpty() }
         set(valor) = datos.edit().putString("busquedas", valor.joinToString("\n")).apply()
 
+    /** Las miniaturas de lo que hay en los ZIP se guardan entre los datos de la aplicación. */
+    var guardarMiniaturasZip: Boolean
+        get() = datos.getBoolean("guardarMiniaturasZip", true)
+        set(valor) = datos.edit().putBoolean("guardarMiniaturasZip", valor).apply()
+
     var guardarBusquedas: Boolean
         get() = datos.getBoolean("guardarBusquedas", true)
         set(valor) = datos.edit().putBoolean("guardarBusquedas", valor).apply()
@@ -350,7 +355,7 @@ object Opciones {
     private fun comprobar() {
         listOf(
             tema, vista, orden, ocultos, extensiones, opcionesFijas, sitioOpciones, atajos, preguntar, encerrar, esperaPestana, alPulsarIcono,
-            pestanaNueva, ventanaNueva, aparte, arranque, todasLasPestanas, almacen, maximoRecientes, recientesOcultos, guardarBusquedas, recientesEnInicio,
+            pestanaNueva, ventanaNueva, aparte, arranque, todasLasPestanas, almacen, maximoRecientes, recientesOcultos, guardarBusquedas, guardarMiniaturasZip, recientesEnInicio,
             unidadesInicio, altoUnidades, favoritos, aspectos, abreImagenes, abreVideos, abreZip, visorAparte, saltoVideo, videoSiguiente, visorEnRecientes,
             temasPropios, botonesVisor, iconosVisor, barraVisor, dobleVideo, dobleFoto, mantenerVisor, deslizarAvanza, bordesPasan,
         )

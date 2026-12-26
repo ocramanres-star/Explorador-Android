@@ -151,6 +151,9 @@ class UnidadZip(private val otras: List<Unidad>) : UnidadVirtual(Elemento(PREFIJ
 
         fun es(elemento: Elemento) = !elemento.esCarpeta && elemento.id.startsWith("/") && Tipos.extension(elemento.nombre) == "zip"
 
+        /** El archivo ZIP en el que está [id] y su ruta dentro. */
+        fun dondeEsta(id: String) = partes(id)
+
         fun existe(id: String) = partes(id)?.first?.isFile == true
 
         /** El archivo [zip] visto como carpeta. */

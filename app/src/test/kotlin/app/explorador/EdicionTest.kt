@@ -270,6 +270,14 @@ class EdicionTest {
         assertEquals(listOf("viaje (1).jpg", "viaje (2).png", "viaje (3)"), nombresEnSerie(lista, "viaje.jpg"))
     }
 
+    @Test fun variosPuedenCambiarDeExtension() {
+        val lista = listOf("x.jpg", "x.png", "z").map { Elemento("/$it", it, esCarpeta = false) } + Elemento("/c.d", "c.d", esCarpeta = true)
+        assertEquals(listOf("viaje (1).txt", "viaje (2).txt", "viaje (3).txt", "viaje (4)"), nombresEnSerie(lista, "viaje.jpg", "txt"))
+        assertEquals("Sin nombre, cada uno conserva el suyo", listOf("x.txt", "x (2).txt", "z.txt", "c.d"), nombresEnSerie(lista, "", "txt"))
+        assertEquals("No puede llevar", problemaDeLaExtension("a/b")?.take(15))
+        assertEquals(null, problemaDeLaExtension("tar.gz"))
+    }
+
     // ---- Deshacer ----
 
     @Test fun deshacerNoSobrescribeSiElSitioSeHaOcupado() {

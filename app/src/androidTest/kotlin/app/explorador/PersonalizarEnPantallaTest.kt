@@ -43,6 +43,28 @@ class PersonalizarEnPantallaTest : PruebaConVentanas() {
         esperar("con su aspecto") { enPrincipal { Opciones.aspectos.keys } == setOf(File(origen, "verano").path) }
     }
 
+    @Test fun variosCambianDeExtensionSiSePide() {
+        File(origen, "b.log").writeText("b")
+        val v = unaVentana(2)
+        enPrincipal {
+            v.seleccionarTodo()
+            MainActivity::class.java.getDeclaredMethod("renombrar").apply { isAccessible = true }.invoke(v)
+        }
+        pulsarTexto("Cambiar también la extensión")
+        SystemClock.sleep(500)
+        capturar("cambiar-extension")
+        fun escribir(campo: String, texto: String) = automatizacion.windows
+            .firstNotNullOf { it.root?.findAccessibilityNodeInfosByText(campo)?.firstOrNull { nodo -> nodo.isEditable && nodo.contentDescription == campo } }
+            .performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply {
+                putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, texto)
+            })
+        escribir("Extensión", "md")
+        escribir("Nombre", "")
+        SystemClock.sleep(300)
+        pulsarTexto(Dialogos.RENOMBRAR)
+        esperar("las extensiones nuevas") { origen.list()!!.toSet() == setOf("a.md", "b.md") }
+    }
+
     @Test fun lasOpcionesSeGuardanYSeRestauranConLasMismasPestanas() {
         descargas.listFiles().orEmpty().filter { it.extension == Respaldo.EXTENSION }.forEach { it.delete() }
         val v = unaVentana(1)

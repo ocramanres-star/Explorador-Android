@@ -367,6 +367,7 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
         Opciones.abreImagenes = AbreCon.VISOR
         Opciones.abreVideos = AbreCon.VISOR
         Opciones.abreZip = AbreZip.CARPETA
+        Opciones.guardarMiniaturasZip = true
         Opciones.visorAparte = false
         Opciones.videoSiguiente = false
         Opciones.visorEnRecientes = true
@@ -379,6 +380,12 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
         elegir(AbreCon.entries, Opciones.abreVideos, 1, { it.titulo }) { Opciones.abreVideos = it }
         titulo("Abrir los ZIP con")
         elegir(AbreZip.entries, Opciones.abreZip, 1, { it.titulo }) { Opciones.abreZip = it }
+        titulo("Miniaturas de lo que hay en un ZIP")
+        elegir(listOf(true, false), Opciones.guardarMiniaturasZip, 1, { if (it) "Guardarlas en PiExplorer" else "Hacerlas cada vez" }) {
+            Opciones.guardarMiniaturasZip = it
+            if (!it) Miniaturas.borrarZip()
+        }
+        explicacion("Otras aplicaciones no pueden verlas, y se borran cuando el ZIP se borra o cambia.")
         explicacion("Para usar otra aplicación solo una vez, elige «Abrir con» en el menú contextual o en el visor.")
         titulo("El visor se abre")
         elegir(listOf(false, true), Opciones.visorAparte, 1, { if (it) "En otra ventana" else "Encima de los archivos" }) { Opciones.visorAparte = it }
