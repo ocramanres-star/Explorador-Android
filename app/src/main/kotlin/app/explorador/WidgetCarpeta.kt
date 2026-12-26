@@ -16,6 +16,7 @@ import android.graphics.drawable.Icon
 import android.media.ThumbnailUtils
 import android.os.Environment
 import android.util.Size
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import java.io.File
@@ -41,7 +42,7 @@ class WidgetCarpeta : AppWidgetProvider() {
 
     override fun onDeleted(contexto: Context, cuales: IntArray) {
         val cambio = datos(contexto).edit()
-        cuales.forEach { cambio.remove("$it") }
+        cuales.forEach { cambio.remove("$it").remove("$it$SIN_NOMBRE") }
         cambio.apply()
     }
 
@@ -63,14 +64,22 @@ class WidgetCarpeta : AppWidgetProvider() {
         /** Todo lo que se manda va a la memoria del escritorio de Android: no puede ser mucho. */
         private const val MAXIMO = 60
         private const val LADO = 88
+        private const val SIN_NOMBRE = "sinNombre"
+
+        /** Desde este tamaño, en dp, se ven los archivos; más pequeño es solo un icono. */
+        private val GRANDE = SizeF(150f, 110f)
+        private val PEQUENO = SizeF(40f, 40f)
         private val hilo = Executors.newSingleThreadExecutor()
 
         private fun datos(contexto: Context) = contexto.getSharedPreferences("widgets", Context.MODE_PRIVATE)
         private fun gestor(contexto: Context) = AppWidgetManager.getInstance(contexto)
         private fun puestos(contexto: Context) = gestor(contexto).getAppWidgetIds(ComponentName(contexto, WidgetCarpeta::class.java))
 
-        fun elegir(contexto: Context, cual: Int, carpeta: String) {
-            datos(contexto).edit().putString("$cual", carpeta).apply()
+        fun conNombre(contexto: Context, cual: Int) = !datos(contexto).getBoolean("$cual$SIN_NOMBRE", false)
+
+        /** [conNombre] solo cuenta cuando es tan pequeño que parece un icono. */
+        fun elegir(contexto: Context, cual: Int, carpeta: String, conNombre: Boolean = true) {
+            datos(contexto).edit().putString("$cual", carpeta).putBoolean("$cual$SIN_NOMBRE", !conNombre).apply()
             pintar(contexto, cual)
         }
 
@@ -121,7 +130,7 @@ class WidgetCarpeta : AppWidgetProvider() {
             )
             vistas.setViewVisibility(R.id.widget_vacio, if (archivos.isNullOrEmpty()) View.VISIBLE else View.GONE)
             if (carpeta != null) {
-                vistas.setOnClickPendingIntent(R.id.widget_cabecera, PendingIntent.getActivity(contexto, cual, abrir(contexto, carpeta.path), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                vistas.setOnClickPendingIntent(R.id.widget_cabecera, alPulsar(contexto, cual, carpeta))
             }
             // Cada fila rellena lo que abre: por eso este se puede modificar. Va a una pantalla de la propia app.
             vistas.setPendingIntentTemplate(
@@ -129,8 +138,22 @@ class WidgetCarpeta : AppWidgetProvider() {
                 PendingIntent.getActivity(contexto, cual, Intent(contexto, AbrirDeFuera::class.java).setAction("$cual"), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
             )
             vistas.setRemoteAdapter(R.id.widget_lista, filas(contexto, carpeta, Opciones.orden.aplicar(archivos.orEmpty()), claro, oscuro))
-            gestor(contexto).updateAppWidget(cual, vistas)
+            gestor(contexto).updateAppWidget(cual, RemoteViews(mapOf(PEQUENO to pequeno(contexto, cual, carpeta), GRANDE to vistas)))
         }
+
+        private fun pequeno(contexto: Context, cual: Int, carpeta: File?): RemoteViews {
+            val vistas = RemoteViews(contexto.packageName, R.layout.widget_pequeno)
+            val nombre = carpeta?.let(::nombreDe) ?: "PiExplorer"
+            vistas.setImageViewBitmap(R.id.widget_dibujo, dibujar(contexto, carpeta?.path.orEmpty(), 168))
+            vistas.setContentDescription(R.id.widget_dibujo, nombre)
+            vistas.setTextViewText(R.id.widget_titulo, nombre)
+            vistas.setViewVisibility(R.id.widget_titulo, if (conNombre(contexto, cual)) View.VISIBLE else View.GONE)
+            if (carpeta != null) vistas.setOnClickPendingIntent(R.id.widget_carpeta, alPulsar(contexto, cual, carpeta))
+            return vistas
+        }
+
+        private fun alPulsar(contexto: Context, cual: Int, carpeta: File) =
+            PendingIntent.getActivity(contexto, cual, abrir(contexto, carpeta.path), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
         private fun filas(contexto: Context, carpeta: File?, archivos: List<Elemento>, claro: Tema, oscuro: Tema): RemoteViews.RemoteCollectionItems {
             // Los que se ven igual comparten el dibujo.
@@ -173,7 +196,7 @@ class WidgetCarpeta : AppWidgetProvider() {
 
         private fun nombreDe(carpeta: File) = if (carpeta == Environment.getExternalStorageDirectory()) "Interno" else carpeta.name
 
-        private fun dibujar(contexto: Context, carpeta: String) = aBitmap(IconoCarpeta(contexto, Opciones.aspectos[carpeta] ?: Aspecto()))
+        private fun dibujar(contexto: Context, carpeta: String, lado: Int = LADO) = aBitmap(IconoCarpeta(contexto, Opciones.aspectos[carpeta] ?: Aspecto()), lado)
 
         private fun aBitmap(dibujo: Drawable, lado: Int = LADO, margen: Int = 0): Bitmap = Bitmap.createBitmap(lado, lado, Bitmap.Config.ARGB_8888).also {
             dibujo.setBounds(margen, margen, lado - margen, lado - margen)

@@ -38,6 +38,7 @@ class AbrirDeFuera : Activity() {
 class VentanaWidget : Activity() {
     private val cual get() = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
     private var dialogo: AlertDialog? = null
+    private var conNombre = true
 
     override fun onCreate(guardado: Bundle?) {
         super.onCreate(guardado)
@@ -46,6 +47,7 @@ class VentanaWidget : Activity() {
         if (cual == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
         Opciones.iniciar(this)
         if (!Environment.isExternalStorageManager()) return sinPermiso()
+        conNombre = WidgetCarpeta.conNombre(this, cual)
         mostrar(null)
     }
 
@@ -76,6 +78,11 @@ class VentanaWidget : Activity() {
             .setTitle(carpeta?.name ?: "¿Qué carpeta quieres en el widget?")
             .setItems(opciones.map { it.first }.toTypedArray()) { _, i -> mostrar(opciones[i].second) }
             .setNegativeButton("Cancelar", null)
+            // Solo se nota cuando el widget es tan pequeño como un icono.
+            .setNeutralButton(if (conNombre) "Con nombre: sí" else "Con nombre: no") { _, _ ->
+                conNombre = !conNombre
+                mostrar(carpeta)
+            }
         if (carpeta != null) nuevo.setPositiveButton("Usar esta") { _, _ -> elegir(carpeta) }
         poner(nuevo)
     }
@@ -86,8 +93,8 @@ class VentanaWidget : Activity() {
 
     private fun elegir(carpeta: File) {
         val app = applicationContext
-        val elegido = cual
-        MainActivity.lector.execute { runCatching { WidgetCarpeta.elegir(app, elegido, carpeta.path) } }
+        val (elegido, nombre) = cual to conNombre
+        MainActivity.lector.execute { runCatching { WidgetCarpeta.elegir(app, elegido, carpeta.path, nombre) } }
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, elegido))
     }
 }

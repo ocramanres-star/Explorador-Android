@@ -42,6 +42,8 @@ class WidgetEnPantallaTest : PruebaConVentanas() {
                 escritorio.createView(v, cual, gestor.getAppWidgetInfo(cual)).also {
                     val densidad = v.resources.displayMetrics.density
                     v.findViewById<ViewGroup>(android.R.id.content).addView(it, FrameLayout.LayoutParams((420 * densidad).toInt(), (320 * densidad).toInt()))
+                    // El escritorio de Android es quien dice cuánto mide.
+                    it.updateAppWidgetSize(android.os.Bundle(), listOf(android.util.SizeF(420f, 320f)))
                 }
             }
             MainActivity.lector.execute { WidgetCarpeta.elegir(contexto, cual, origen.path) }
