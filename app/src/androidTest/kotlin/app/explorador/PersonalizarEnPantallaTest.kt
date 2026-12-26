@@ -47,8 +47,9 @@ class PersonalizarEnPantallaTest : PruebaConVentanas() {
         File(origen, "b.log").writeText("b")
         val v = unaVentana(2)
         enPrincipal {
-            v.seleccionarTodo()
-            MainActivity::class.java.getDeclaredMethod("renombrar").apply { isAccessible = true }.invoke(v)
+            listOf("seleccionarTodo", "renombrar").forEach { orden ->
+                MainActivity::class.java.getDeclaredMethod(orden).apply { isAccessible = true }.invoke(v)
+            }
         }
         pulsarTexto("Cambiar también la extensión")
         SystemClock.sleep(500)
