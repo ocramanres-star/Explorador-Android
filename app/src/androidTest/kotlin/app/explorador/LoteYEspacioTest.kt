@@ -45,8 +45,6 @@ class LoteYEspacioTest : PruebaConVentanas() {
         val boton = automatizacion.rootInActiveWindow.findAccessibilityNodeInfosByText("Eliminar 1").first()
         boton.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
         esperarTexto("Cancelar")
-        // El diálogo aún se está abriendo: si se toca ya, su botón no está todavía en su sitio.
-        SystemClock.sleep(700)
         pulsarTexto("Eliminar")
         esperar("eliminada la copia") { !File(origen, "copia/otra.txt").exists() }
         assertTrue("Se queda la más antigua", File(origen, "a.txt").exists())

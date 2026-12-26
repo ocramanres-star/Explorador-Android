@@ -247,19 +247,24 @@ abstract class PruebaConVentanas {
     protected fun pulsarTexto(texto: String) {
         // El menú se abre en su propia ventana: se busca por accesibilidad en todas.
         var pulsado = false
+        var antes: android.graphics.Rect? = null
         esperar("opción «$texto»") {
-            pulsado = automatizacion.windows.any { ventana ->
+            automatizacion.windows.any { ventana ->
                 // Un diálogo puede llevar en el título las mismas palabras que en el botón.
                 val nodos = ventana.root?.findAccessibilityNodeInfosByText(texto).orEmpty()
                 val iguales = nodos.filter { it.text?.toString().equals(texto, ignoreCase = true) }
                 val nodo = iguales.firstOrNull { it.isClickable } ?: iguales.firstOrNull() ?: nodos.firstOrNull()
                 val zona = android.graphics.Rect().also { nodo?.getBoundsInScreen(it) }
-                if (nodo != null) {
+                // Mientras un diálogo se abre o sube el teclado, su sitio cambia: se toca cuando ya está quieto.
+                val quieto = nodo != null && zona == antes
+                if (nodo != null) antes = zona
+                if (quieto) {
                     val punto = zona.exactCenterX() to zona.exactCenterY()
                     val inicio = SystemClock.uptimeMillis()
                     puntero(MotionEvent.ACTION_DOWN, punto, inicio, raton = false)
                     SystemClock.sleep(60)
                     puntero(MotionEvent.ACTION_UP, punto, inicio, raton = false)
+                    pulsado = true
                 }
                 nodo != null
             }
