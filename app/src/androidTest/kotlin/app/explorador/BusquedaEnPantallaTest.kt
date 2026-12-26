@@ -34,6 +34,11 @@ class BusquedaEnPantallaTest : PruebaConVentanas() {
         capturar("busqueda")
 
         enPrincipal { v.window.decorView.buscar { it is TextView && it.text.startsWith("Tipo:") }!!.performClick() }
+        // «Imágenes» está también en los favoritos: hasta que el menú no se ve entero, se pulsaría allí y el menú se cerraría.
+        esperar("el menú de los tipos") {
+            automatizacion.windows.any { it.root?.findAccessibilityNodeInfosByText(TipoBuscado.COMPRIMIDOS.titulo).orEmpty().isNotEmpty() }
+        }
+        SystemClock.sleep(500)
         pulsarTexto("Imágenes")
         esperar("solo la imagen") { nombres(v) == setOf("camion.jpg") }
         capturar("busqueda-filtrada")
