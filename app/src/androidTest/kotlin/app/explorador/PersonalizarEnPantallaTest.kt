@@ -74,6 +74,31 @@ class PersonalizarEnPantallaTest : PruebaConVentanas() {
         guardado.delete()
     }
 
+    @Test fun unTemaPropioSeVeAlMomentoYLasOpcionesSiguenAbiertas() {
+        val v = unaVentana(1)
+        val antes = enPrincipal { Tema.actual(v) }
+        enPrincipal { v.abrirOpciones(PaginaTema.TITULO) }
+        pulsarTexto("Crear uno a partir del de ahora")
+        esperar("el editor") { rutaOpciones(v) == listOf(PaginaTema.TITULO, "Mi tema") }
+        SystemClock.sleep(500)
+        capturar("tema-editor")
+        pulsarTexto("Destacado")
+        SystemClock.sleep(800)
+        capturar("tema-color")
+        automatizacion.windows.firstNotNullOf { it.root?.findAccessibilityNodeInfosByText("Código del color")?.firstOrNull { nodo -> nodo.isEditable } }
+            .performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply {
+                putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "#B00020")
+            })
+        SystemClock.sleep(300)
+        pulsarTexto("Aceptar")
+        esperar("la ventana repintada, con las opciones en su sitio") {
+            enPrincipal { MainActivity.abiertas.singleOrNull()?.let { it !== v && rutaOpciones(it) == listOf(PaginaTema.TITULO, "Mi tema") } } == true
+        }
+        assertEquals(antes.copy(acento = 0xFFB00020.toInt()), enPrincipal { Tema.actual(MainActivity.abiertas.single()) })
+        SystemClock.sleep(800)
+        capturar("tema-propio")
+    }
+
     private fun unaVentana(archivos: Int): MainActivity {
         abrirEn(origen)
         esperar("ventana con $archivos elementos") {

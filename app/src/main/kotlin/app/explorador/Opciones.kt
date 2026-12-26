@@ -19,6 +19,20 @@ object Opciones {
         get() = leer("tema", Tema.Modo.SISTEMA)
         set(valor) = guardar("tema", valor)
 
+    /** El nombre del tema elegido para cada modo; nulo es el de siempre. */
+    fun temaElegido(oscuro: Boolean) = datos.getString(if (oscuro) "temaOscuro" else "temaClaro", null)
+
+    fun elegirTema(oscuro: Boolean, nombre: String?) = datos.edit().putString(if (oscuro) "temaOscuro" else "temaClaro", nombre).apply()
+
+    private var temasLeidos: List<TemaConNombre>? = null
+
+    var temasPropios: List<TemaConNombre>
+        get() = temasLeidos ?: Temas.leer(datos.getString("temasPropios", null)).also { temasLeidos = it }
+        set(valor) {
+            temasLeidos = valor
+            datos.edit().putString("temasPropios", Temas.escribir(valor)).apply()
+        }
+
     var vista: Vista
         get() = leer("vista", Vista.DETALLES)
         set(valor) = guardar("vista", valor)
@@ -285,6 +299,7 @@ object Opciones {
         leidos = null
         favoritosLeidos = null
         aspectosLeidos = null
+        temasLeidos = null
     }
 
     /** Una opción guardada con otro tipo cerraría la aplicación al leerla: se leen todas. */
@@ -293,11 +308,13 @@ object Opciones {
             tema, vista, orden, ocultos, extensiones, opcionesFijas, sitioOpciones, atajos, preguntar, encerrar, esperaPestana, alPulsarIcono,
             pestanaNueva, ventanaNueva, aparte, arranque, todasLasPestanas, almacen, maximoRecientes, recientesOcultos, recientesEnInicio,
             unidadesInicio, altoUnidades, favoritos, aspectos, abreImagenes, abreVideos, abreZip, visorAparte, saltoVideo, videoSiguiente, visorEnRecientes,
+            temasPropios,
         )
         Barra.entries.forEach(::ajuste)
         Puntero.entries.forEach(::gestos)
         TipoMenu.entries.forEach(::menu)
         for (estrecha in listOf(false, true)) {
+            temaElegido(estrecha)
             panelAbierto(estrecha)
             enPila(estrecha)
         }

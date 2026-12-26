@@ -25,10 +25,10 @@ import java.text.BreakIterator
 class IconoCarpeta(contexto: Context, private val aspecto: Aspecto) : Drawable() {
     private val pintura = Paint(Paint.ANTI_ALIAS_FLAG)
     private val delante = aspecto.color ?: NORMAL
-    private val detras = mezclar(delante, Color.BLACK, 0.2f)
+    private val detras = Temas.mezclar(delante, Color.BLACK, 0.2f)
     private val dibujo = Aspecto.dibujo(aspecto.simbolo)?.let { contexto.getDrawable(it)!!.mutate() }?.apply {
         // Que se distinga sobre cualquier color.
-        setTint(if (Color.luminance(delante) > 0.35f) mezclar(delante, Color.BLACK, 0.7f) else Color.WHITE)
+        setTint(if (Color.luminance(delante) > 0.35f) Temas.mezclar(delante, Color.BLACK, 0.7f) else Color.WHITE)
     }
 
     override fun draw(lienzo: Canvas) {
@@ -46,7 +46,7 @@ class IconoCarpeta(contexto: Context, private val aspecto: Aspecto) : Drawable()
             dibujo.setBounds(77, 101, 163, 187)
             dibujo.draw(lienzo)
         } else if (aspecto.simbolo != null) {
-            pintura.color = if (Color.luminance(delante) > 0.35f) mezclar(delante, Color.BLACK, 0.7f) else Color.WHITE
+            pintura.color = if (Color.luminance(delante) > 0.35f) Temas.mezclar(delante, Color.BLACK, 0.7f) else Color.WHITE
             pintura.textAlign = Paint.Align.CENTER
             pintura.typeface = Typeface.DEFAULT_BOLD
             pintura.textSize = 8.5f
@@ -79,11 +79,6 @@ class IconoCarpeta(contexto: Context, private val aspecto: Aspecto) : Drawable()
             lineTo(4f, 20f)
             arcTo(2f, 16f, 6f, 20f, 90f, 90f, false)
             close()
-        }
-
-        private fun mezclar(color: Int, otro: Int, parte: Float): Int {
-            fun canal(de: (Int) -> Int) = (de(color) * (1 - parte) + de(otro) * parte).toInt()
-            return Color.rgb(canal(Color::red), canal(Color::green), canal(Color::blue))
         }
 
         /** Pone en [vista] la carpeta con su aspecto. */

@@ -2165,8 +2165,11 @@ open class MainActivity : Activity() {
         fun rehacerTodas(contexto: Context) {
             Tema.elegir(contexto, Opciones.tema)
             ProveedorDocumentos.haCambiado(contexto)
-            abiertas.forEach(MainActivity::recreate)
+            repintarTodas()
         }
+
+        /** Un tema se lee al hacer cada ventana. */
+        fun repintarTodas() = abiertas.forEach(MainActivity::recreate)
 
         fun ponerFavoritos(nuevos: List<Favorito>) {
             Opciones.favoritos = nuevos

@@ -19,7 +19,7 @@ class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
         enlace("Al abrir la aplicación", Opciones.arranque.titulo) { PaginaArranque(panel) }
         enlace(PaginaVentanas.TITULO, "Qué hace el icono de la aplicación y qué abre cada una") { PaginaVentanas(panel) }
         enlace("Cuentas y servicios", "MEGA") { PaginaCuentas(panel) }
-        enlace("Tema", Opciones.tema.titulo) { PaginaTema(panel) }
+        enlace(PaginaTema.TITULO, "Claro, oscuro y tus propios colores") { PaginaTema(panel) }
         enlace(PaginaRespaldo.TITULO, "En un archivo, para volver a ellas o llevarlas a otro dispositivo") { PaginaRespaldo(panel) }
         enlace("Pruebas") { PaginaPruebas(panel) }
         fila("Licencias") { DialogoMega.licencias(ventana) }
@@ -389,10 +389,6 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
     companion object {
         const val TITULO = "Visor de imágenes y vídeos"
     }
-}
-
-class PaginaTema(panel: PanelOpciones) : Pagina(panel, "Tema") {
-    override fun rellenar() = elegir(Tema.Modo.entries, Opciones.tema, 1, { it.titulo }) { Tema.elegir(ventana, it) }
 }
 
 class PaginaPruebas(panel: PanelOpciones) : Pagina(panel, "Pruebas") {

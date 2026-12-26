@@ -31,4 +31,13 @@ class RespaldoTest {
         val movido = Cambio.Movido(Elemento("/z/nueva", "nueva", true), Elemento("/a", "a", true), "b")
         assertEquals(setOf("/z/nueva", "/z/nueva/c", "/otra"), Aspecto.seguir(todos, movido).keys)
     }
+
+    @Test fun losTemasPropiosSeGuardan() {
+        val mio = TemaConNombre("Mío\t1", ColorTema.ACENTO.con(Tema.OSCURO, 0xFF123456.toInt()))
+        assertEquals(listOf(mio), Temas.leer(Temas.escribir(listOf(mio))))
+        assertEquals(mio.tema, Temas.buscar("Mío\t1", oscuro = true, listOf(mio)))
+        assertEquals("Uno oscuro no vale para el modo claro", Tema.CLARO, Temas.buscar("Mío\t1", oscuro = false, listOf(mio)))
+        assertEquals("Lo que no se entiende es como siempre", listOf(TemaConNombre("x", Tema.CLARO)), Temas.leer("x\tclaro\tACENTO=zz\tNADA=#112233\n\n"))
+        assertEquals(null, Temas.leerColor("-12345"))
+    }
 }

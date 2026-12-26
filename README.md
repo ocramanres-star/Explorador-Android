@@ -57,7 +57,7 @@ para publicar la aplicación.
 - `MainActivity.kt`: una ventana. `ListaArchivos.kt` y `Cuadricula.kt`: las vistas y sus gestos.
 - `Nombres.kt`: qué nombres sirven, y qué está oculto.
 - `Seleccion.kt`, `Orden.kt`, `Historial.kt`, `Tipos.kt`: reglas sin dependencias de Android.
-- `Tema.kt`: todos los colores. `Fuentes.kt`: los estilos de letra de Android y las fuentes instaladas en el sistema.
+- `Tema.kt`: todos los colores. `Temas.kt`: los que se pueden elegir y los propios. `Fuentes.kt`: los estilos de letra de Android y las fuentes instaladas en el sistema.
 - `Unidades.kt`: qué es una unidad, sea de la tablet o de la nube. Añadir otro servicio consiste en
   escribir otra `UnidadNube`.
 - `Traslado.kt`: copiar y mover entre dos unidades cualesquiera, con los nombres repetidos. `Copiador.kt`:
