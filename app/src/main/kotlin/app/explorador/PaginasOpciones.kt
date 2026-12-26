@@ -7,6 +7,8 @@ import android.text.format.Formatter
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
 import app.explorador.nube.Cuentas
+import app.explorador.nube.SinConexion
+import app.explorador.nube.UnidadConCopias
 import app.explorador.red.DialogoServidor
 import app.explorador.red.Redes
 import app.explorador.red.UnidadRed
@@ -371,10 +373,22 @@ class PaginaCuentas(panel: PanelOpciones) : Pagina(panel, "Cuentas y servicios")
             boton("Quitar la cuenta") {
                 AlertDialog.Builder(ventana)
                     .setTitle("Quitar Google Drive")
-                    .setMessage("Esta app deja de tener permiso para usar tu cuenta. Tus archivos seguirán en Google Drive; las copias en marcha con él se interrumpirán.")
+                    .setMessage("Esta app deja de tener permiso para usar tu cuenta. Tus archivos seguirán en Google Drive; las copias en marcha con él se interrumpirán." + alSalir(Cuentas.unidades.firstOrNull()))
                     .setPositiveButton("Quitar") { _, _ -> Cuentas.quitarDrive() }
                     .setNegativeButton("Cancelar", null)
                     .show()
+            }
+        }
+        titulo(SIN_CONEXION)
+        elegir(listOf(true, false), Opciones.soloWifi, 1, { if (it) "Descargar y subir solo con wifi" else "También con datos móviles" }) {
+            Opciones.soloWifi = it
+            SinConexion.haCambiadoLaOpcion()
+        }
+        explicacion("Con wifi quiere decir sin límite de datos: el que comparte un móvil no suele contar. Los archivos se eligen con el botón de la nube de la barra de herramientas.")
+        SinConexion.unidades.forEach { nube ->
+            nube.copias.elegidos().forEach { elegido ->
+                val cuanto = Formatter.formatShortFileSize(ventana, nube.copias.ocupa(elegido.id))
+                fila(elegido.nombre, "${nube.nombre} · ${nube.copias.estado(elegido.id).titulo} · $cuanto", R.drawable.ic_nube) { ventana.preguntarSiMantener(listOf(elegido)) }
             }
         }
         titulo("Servidores de la red local")
@@ -394,6 +408,18 @@ class PaginaCuentas(panel: PanelOpciones) : Pagina(panel, "Cuentas y servicios")
         explicacion("Todo se abre desde el panel de navegación, en «Almacenamiento externo».")
     }
 
+    companion object {
+        const val SIN_CONEXION = "Archivos disponibles sin conexión"
+
+        /** Lo que hay que saber antes de cerrar una sesión. */
+        fun alSalir(nube: UnidadConCopias?): String {
+            if (nube?.copias?.hayAlgo != true) return ""
+            val sinSubir = nube.copias.faltan().second
+            return "\n\nLo que tienes disponible sin conexión se borrará de este dispositivo." +
+                if (sinSubir == 0) "" else " Hay ${Operaciones.contar(sinSubir)} con cambios sin subir: solo se subirán si vuelves a entrar en la misma cuenta."
+        }
+    }
+
     private fun quitar(unidad: UnidadRed) {
         AlertDialog.Builder(ventana)
             .setTitle("Quitar «${unidad.nombre}»")
@@ -406,7 +432,7 @@ class PaginaCuentas(panel: PanelOpciones) : Pagina(panel, "Cuentas y servicios")
     private fun salir(que: String, despues: () -> Unit) {
         AlertDialog.Builder(ventana)
             .setTitle(que)
-            .setMessage("Se cerrará en esta tablet la sesión de MEGA. Tus archivos seguirán en MEGA; las copias en marcha con esta cuenta se interrumpirán.")
+            .setMessage("Se cerrará en esta tablet la sesión de MEGA. Tus archivos seguirán en MEGA; las copias en marcha con esta cuenta se interrumpirán." + alSalir(Mega.unidad))
             .setPositiveButton(que) { _, _ ->
                 Mega.salir()
                 despues()

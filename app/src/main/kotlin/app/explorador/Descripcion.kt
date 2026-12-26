@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.PopupWindow
+import app.explorador.nube.SinConexion
 import kotlin.math.hypot
 
 /**
@@ -118,6 +119,7 @@ object Descripcion {
         lleva(archivo),
         "Tamaño: ${Formatter.formatFileSize(contexto, archivo.tamano)}".takeIf { !archivo.esCarpeta },
         "Modificado: ${fecha(contexto, archivo.modificado)}".takeIf { archivo.modificado > 0 },
+        SinConexion.estado(archivo.id)?.titulo,
         sitio?.takeIf { it.isNotEmpty() }?.let { "En: $it" },
     ).joinToString("\n")
 

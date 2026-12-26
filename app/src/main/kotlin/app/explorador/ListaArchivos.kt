@@ -16,6 +16,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.ImageView
+import app.explorador.nube.SinConexion
 import kotlin.math.hypot
 
 /** Qué columnas caben en la vista de detalles. */
@@ -291,6 +292,9 @@ class ListaArchivos(
             segunda.ellipsize = if (formato.conSitio) TextUtils.TruncateAt.MIDDLE else TextUtils.TruncateAt.END
             segunda.text = sitios?.let { it[nuevo.id].orEmpty() } ?: listOf(cuando, cuanto).filter { it.isNotEmpty() }.joinToString("  ·  ")
             ponerDibujo(nuevo)
+            val enNube = SinConexion.estado(nuevo.id)
+            icono.foreground = enNube?.let { MarcaNube(contexto, it) }
+            stateDescription = enNube?.titulo
             // Como en Windows, lo oculto se distingue cuando se ve.
             icono.alpha = if (estaOculto(nuevo.nombre)) 0.5f else 1f
             pintarFondo()

@@ -121,6 +121,19 @@ class UnidadMega(
         pedir({ api.remove(nodo, it) }) {}
     }
 
+    override fun vigente(id: String): Elemento? {
+        val nodo = nodoDe(id) ?: return null
+        val papelera = api.rubbishNode?.handle
+        val borrado = generateSequence(nodo) { api.getParentNode(it) }.any { it.handle == papelera }
+        return if (borrado) null else elementoDe(nodo)
+    }
+
+    /** MEGA guarda como otra versión lo que se sube con el mismo nombre. */
+    override fun reemplazar(elemento: Elemento, origen: File, control: Control): Elemento {
+        val carpeta = padre(elemento) ?: throw IOException("ya no existe en MEGA")
+        return subir(origen, carpeta, elemento.nombre, control)
+    }
+
     override fun pausar(pausa: Boolean) = api.pauseTransfers(pausa)
 
     private fun hecho(clave: Long) =
@@ -138,7 +151,9 @@ class UnidadMega(
     private fun nodoDe(id: String): MegaNode? {
         if (!conectada()) throw IOException("MEGA no está conectado")
         if (id == RAIZ.id) return api.rootNode
-        return api.getNodeByHandle(MegaApiJava.base64ToHandle(id.removePrefix(PREFIJO)))
+        val pedido: MegaNode = api.getNodeByHandle(MegaApiJava.base64ToHandle(id.removePrefix(PREFIJO))) ?: return null
+        // Al guardar otra versión de un archivo, la anterior pasa a estar dentro de la nueva: interesa la última.
+        return generateSequence(pedido) { nodo -> api.getParentNode(nodo)?.takeIf { it.isFile } }.last()
     }
 
     private fun nodo(elemento: Elemento) = nodoDe(elemento.id) ?: throw IOException("ya no existe en MEGA")

@@ -155,6 +155,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Sube y descarga, cuando vuelve la conexión, lo que se mantiene en el dispositivo. -->
+        <service
+            android:name=".nube.TrabajoSinConexion"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".ServicioAudio"
             android:exported="false"

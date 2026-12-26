@@ -108,12 +108,19 @@ class Drive(llave: Web.Llave, private val base: String = "https://www.googleapis
     }
 
     override fun subir(origen: File, padre: String, nombre: String, avance: (Long) -> Unit): Ficha {
-        val total = origen.length()
-        val datos = JSONObject().put("name", nombre).put("parents", JSONArray().put(padre))
-            .put("modifiedTime", Instant.ofEpochMilli(origen.lastModified()).toString())
+        return enviarDatos("POST", "", JSONObject().put("name", nombre).put("parents", JSONArray().put(padre)), origen, avance)
+    }
+
+    override fun sustituir(ficha: Ficha, origen: File, avance: (Long) -> Unit): Ficha {
+        val nueva = enviarDatos("PATCH", "/${ficha.real}", JSONObject(), origen, avance)
+        return if (ficha.esAcceso) ficha(ficha.id) ?: throw IOException("ya no existe en Google Drive") else nueva
+    }
+
+    private fun enviarDatos(metodo: String, cual: String, datos: JSONObject, origen: File, avance: (Long) -> Unit): Ficha {
+        datos.put("modifiedTime", Instant.ofEpochMilli(origen.lastModified()).toString())
         val sesion = web.pedir(
-            "POST", "$base/upload/drive/v3/files?uploadType=resumable&fields=$CAMPOS&$TODAS", datos.toString().toByteArray(),
-            cabeceras = mapOf("X-Upload-Content-Length" to total.toString()),
+            metodo, "$base/upload/drive/v3/files$cual?uploadType=resumable&fields=$CAMPOS&$TODAS", datos.toString().toByteArray(),
+            cabeceras = mapOf("X-Upload-Content-Length" to origen.length().toString()),
         ).cabecera("Location") ?: throw IOException("Google Drive no ha empezado la subida")
         return leer(JSONObject(subirPorTrozos(web, sesion, origen, conLlave = true, avance)))
     }

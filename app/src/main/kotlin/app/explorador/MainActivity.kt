@@ -35,6 +35,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -44,9 +45,10 @@ import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
-import app.explorador.mega.UnidadMega
 import app.explorador.nube.Cuentas
-import app.explorador.nube.UnidadServicio
+import app.explorador.nube.EstadoNube
+import app.explorador.nube.SinConexion
+import app.explorador.nube.UnidadConCopias
 import app.explorador.red.DialogoServidor
 import app.explorador.red.Redes
 import app.explorador.red.UnidadRed
@@ -199,6 +201,13 @@ open class MainActivity : Activity() {
         Redes.alCambiar = { abiertas.forEach { it.serviciosHanCambiado() } }
         Cuentas.alCambiar = Redes.alCambiar
         Mega.alCambiar = { archivos -> abiertas.forEach { it.megaHaCambiado(archivos) } }
+        SinConexion.alCambiar = { archivos ->
+            abiertas.forEach { ventana ->
+                ventana.zonas.values.forEach { it.copiasHanCambiado(archivos) }
+                ventana.actualizarComandos()
+            }
+        }
+        SinConexion.alContar = { que -> (visibles.lastOrNull() ?: abiertas.lastOrNull())?.avisar(que) }
 
         tema = Tema.actual(this)
         piezas = Piezas(this, tema)
@@ -356,6 +365,7 @@ open class MainActivity : Activity() {
         // Al crear la ventana ya se ha empezado a leer todo.
         if (recienCreada) zonas.values.forEach(Zona::vigilar) else refrescar()
         recienCreada = false
+        SinConexion.repasar()
         Cronometro.marcar("onResume")
     }
 
@@ -458,6 +468,10 @@ open class MainActivity : Activity() {
             Comando("Limpiar historial", R.drawable.ic_papelera, 0, conTexto = true, visible = enHistorial, disponible = { Recientes.lista.isNotEmpty() }) {
                 limpiarRecientes()
             },
+            Comando(
+                Partes.NUBE, R.drawable.ic_nube, 0, conTexto = true, visible = { enNube }, disponible = { !elegidosDeNube().any { Unidades.de(unidades, it.id) !is UnidadConCopias } },
+                marcado = { enNube && elegidosDeNube().all { SinConexion.de(it.id)?.copias?.mantiene(it.id) == true } },
+            ) { preguntarSiMantener(elegidosDeNube()) },
             Comando("Nueva carpeta", R.drawable.ic_carpeta_nueva, 1, tecla = AccionTecla.CARPETA_NUEVA, conTexto = true, visible = deVerdad, disponible = enCarpeta) { nuevaCarpeta() },
             Comando("Cortar", R.drawable.ic_cortar, 2, tecla = AccionTecla.CORTAR, visible = deVerdad, disponible = conCambio) { alPortapapeles(cortar = true) },
             Comando("Copiar", R.drawable.ic_copiar, 2, tecla = AccionTecla.COPIAR, visible = fuera, disponible = conSeleccion) { alPortapapeles(cortar = false) },
@@ -482,6 +496,64 @@ open class MainActivity : Activity() {
         )
         barraComandos = BarraComandos(this, piezas.para(Barra.COMANDOS), comandos)
         cajonComandos = Cajon(this, piezas, Barra.COMANDOS, barraComandos)
+    }
+
+    private val enNube get() = Unidades.de(unidades, carpeta.id) is UnidadConCopias
+
+    /** Lo seleccionado o, si no hay nada, la carpeta abierta. */
+    private fun elegidosDeNube() = lista.seleccion.elementos.ifEmpty { listOf(carpeta) }
+
+    /** Dos respuestas: mantenerlos en el dispositivo o no. La que hay ahora sale marcada. */
+    fun preguntarSiMantener(elegidos: List<Elemento>) {
+        val unidad = SinConexion.de(elegidos.first().id) ?: return
+        val copias = unidad.copias
+        val mantenidos = elegidos.count { copias.mantiene(it.id) }
+        val actual = when (mantenidos) { elegidos.size -> 0; 0 -> 1; else -> -1 }
+        val ocupan = elegidos.sumOf { copias.ocupa(it.id) }
+        fun tamano(bytes: Long) = Formatter.formatShortFileSize(this, bytes)
+        var pide: Long? = null
+        fun respuestas(): List<String> {
+            val (bajan, suben) = elegidos.map { copias.faltan(it.id) }.let { todos -> todos.sumOf { it.first } to todos.sumOf { it.second } }
+            val si = when {
+                actual != 0 -> pide?.let { "Se podrá abrir sin conexión. Ocupará ${tamano(it)}." } ?: "Se podrá abrir sin conexión."
+                suben > 0 -> "Con cambios sin subir en ${Operaciones.contar(suben)}. Ocupa ${tamano(ocupan)}."
+                bajan > 0 || elegidos.any { copias.estado(it.id) == EstadoNube.PENDIENTE } -> "Falta por descargar. De momento ocupa ${tamano(ocupan)}."
+                else -> "Disponible sin conexión. Ocupa ${tamano(ocupan)}."
+            }
+            val porque = SinConexion.problema(elegidos.first().id)?.takeIf { actual == 0 && bajan + suben > 0 }?.let { " ${it.trimEnd('.')}." }.orEmpty()
+            val no = if (ocupan > 0) "Se borra de aquí, sigue en ${unidad.nombre} y se liberan ${tamano(ocupan)}." else "Está solo en ${unidad.nombre}. Hace falta conexión para abrirlo."
+            return listOf("$MANTENER\n$si$porque", "$NO_MANTENER\n$no")
+        }
+        val filas = ArrayAdapter(this, android.R.layout.simple_list_item_single_choice, respuestas().toMutableList())
+        val quien = elegidos.singleOrNull()?.let { "«${it.nombre}»" } ?: Operaciones.contar(elegidos.size)
+        val dialogo = AlertDialog.Builder(this)
+            .setTitle("¿Qué hacer con $quien?")
+            .setSingleChoiceItems(filas, actual) { dialogo, cual ->
+                dialogo.dismiss()
+                if (cual == 1) return@setSingleChoiceItems SinConexion.noMantener(elegidos)
+                val falta = pide?.minus(ocupan)
+                if (falta != null && falta > filesDir.usableSpace) return@setSingleChoiceItems avisar("No cabe: ocupa ${tamano(pide!!)} y en el dispositivo quedan ${tamano(filesDir.usableSpace)}")
+                pedirAvisos()
+                SinConexion.mantener(elegidos)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+        if (actual == 0) return
+        lector.execute {
+            val suma = runCatching { elegidos.sumOf { unidad.contenido(it).bytes } }.getOrNull() ?: return@execute
+            runOnUiThread {
+                if (isDestroyed || !dialogo.isShowing) return@runOnUiThread
+                pide = suma
+                filas.clear()
+                filas.addAll(respuestas())
+            }
+        }
+    }
+
+    /** Para ver el avance con la app en segundo plano. Si se niega, la copia sigue igual. */
+    private fun pedirAvisos() {
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
     }
 
     /** Pone la barra de herramientas en su borde. */
@@ -921,7 +993,7 @@ open class MainActivity : Activity() {
     // ---- Avisos de las vistas ----
 
     /** Los que se pueden explorar ahora. MEGA, solo si está añadido. */
-    fun almacenamientos() = unidades.filter { it is UnidadLocal || it is UnidadRed || it is UnidadServicio || it is UnidadMega && Mega.estado !is Mega.Estado.Desconectada }
+    fun almacenamientos() = unidades.filter { it is UnidadLocal || it is UnidadRed || it is UnidadConCopias && (it !== Mega.unidad || Mega.estado !is Mega.Estado.Desconectada) }
 
     private fun leerUnidades() {
         val locales = Unidades.locales(this)
@@ -937,7 +1009,7 @@ open class MainActivity : Activity() {
 
     fun entrarEnDrive(abrirla: Boolean = false) = Cuentas.anadirDrive(this, abrirla) { unidad, fallo -> contarDrive(unidad, fallo, abrirla) }
 
-    private fun contarDrive(unidad: UnidadServicio?, fallo: String?, abrirla: Boolean) {
+    private fun contarDrive(unidad: Unidad?, fallo: String?, abrirla: Boolean) {
         when {
             isDestroyed -> Unit
             unidad != null -> if (abrirla) ir(unidad.raiz) else avisar("Google Drive añadido")
@@ -1919,10 +1991,7 @@ open class MainActivity : Activity() {
         if (hacia is UnidadPapelera) return eliminar(archivos)
         if (hacia is UnidadVirtual) return avisar("En «${hacia.nombre}» no se guardan archivos: elige una carpeta")
         if (desde is UnidadPapelera) return avisar("Usa «Restaurar» para sacarlo de la papelera")
-        // Para ver el avance con la app en segundo plano. Si se niega, la copia sigue igual.
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
-        }
+        pedirAvisos()
         val contexto = applicationContext
         val cuantos = Operaciones.contar(archivos.size)
         val tarea = Tarea(
@@ -2397,6 +2466,8 @@ open class MainActivity : Activity() {
     companion object {
         private const val NUMERO = "numero"
         const val CARPETA = "carpeta"
+        const val MANTENER = "Mantener en este dispositivo"
+        const val NO_MANTENER = "No mantener en este dispositivo"
         const val POR_ABRIR = "porAbrir"
 
         /** Archivos pulsados en un widget. Otra aplicación puede abrir una ventana, pero no conoce estas claves. */

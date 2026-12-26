@@ -114,6 +114,20 @@ class DriveTest {
         assertFalse(File(tablet, "Accesos/bucle").exists())
     }
 
+    @Test fun guardaOtraVersionDelMismoArchivo() {
+        val id = google.poner("a.txt", "hola")
+        val antes = drive.hijo(drive.raiz, "a.txt")!!
+        val nuevo = File(tablet, "nuevo").apply { writeText("hola otra vez") }
+        val despues = drive.reemplazar(antes, nuevo, object : app.explorador.Control {
+            override val cancelado get() = false
+            override fun avance(bytes: Long) = Unit
+        })
+        assertEquals("gdrive:$id", despues.id)
+        assertEquals("a.txt", despues.nombre)
+        assertEquals(13L, despues.tamano)
+        assertEquals(1, drive.listar(drive.raiz).size)
+    }
+
     @Test fun explicaLosErrores() {
         google.error = Contestacion(403, """{"error":{"errors":[{"reason":"accessNotConfigured"}]}}""")
         val error = assertThrows(IOException::class.java) { drive.listar(drive.raiz) }
@@ -142,7 +156,10 @@ class DriveTest {
         )
 
         private fun nueva(ficha: JSONObject, contenido: ByteArray?): JSONObject {
-            val id = "id${++cuenta}"
+            // Con identificador, es otra versión de uno que ya estaba.
+            val antes = fichas[ficha.optString("id")]
+            if (antes != null) for (clave in listOf("name", "mimeType", "parents")) ficha.put(clave, antes.get(clave))
+            val id = antes?.getString("id") ?: "id${++cuenta}"
             ficha.put("id", id)
             if (!ficha.has("mimeType")) ficha.put("mimeType", "text/plain")
             if (!ficha.has("modifiedTime")) ficha.put("modifiedTime", "2026-01-02T03:04:05.000Z")
@@ -161,9 +178,11 @@ class DriveTest {
                 prisas--
                 return Contestacion(403, """{"error":{"errors":[{"reason":"userRateLimitExceeded"}]}}""")
             }
-            if (pedido.ruta == "/upload/drive/v3/files") {
+            if (pedido.ruta.startsWith("/upload/drive/v3/files")) {
                 val sesion = "/sesion/${sesiones.size}"
-                sesiones[sesion] = JSONObject(pedido.cuerpo.toString(Charsets.UTF_8)) to ByteArray(0)
+                val cambios = JSONObject(pedido.cuerpo.toString(Charsets.UTF_8))
+                fichas[pedido.ruta.removePrefix("/upload/drive/v3/files").trim('/')]?.let { cambios.put("id", it.getString("id")) }
+                sesiones[sesion] = cambios to ByteArray(0)
                 return Contestacion(200, "", mapOf("Location" to servidor.direccion + sesion))
             }
             sesiones[pedido.ruta]?.let { (ficha, antes) ->

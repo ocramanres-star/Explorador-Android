@@ -7,6 +7,7 @@ import android.content.IntentSender
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import app.explorador.Unidad
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -17,7 +18,8 @@ object Cuentas {
 
     // Cargar lo de Google tarda: no se hace al abrir la app, sino cuando se usa.
     private val google by lazy { LlaveGoogle(app) { correoDrive } }
-    private val drive by lazy { UnidadServicio(Drive(google::dar)) { convertidos } }
+    private val servicioDrive by lazy { UnidadServicio(Drive(google::dar)) { convertidos } }
+    private val drive by lazy { UnidadConCopias(servicioDrive, { SinConexion.copias(DRIVE) }, { SinConexion.hayRed }, alTocar = SinConexion::repasar) }
     private val convertidos get() = File(app.cacheDir, "convertidos")
     private val principal = Handler(Looper.getMainLooper())
 
@@ -31,19 +33,24 @@ object Cuentas {
     val correoDrive: String? get() = datos.getString(DRIVE, null)
 
     /** Solo las que se han añadido. */
-    val unidades: List<UnidadServicio> get() = if (correoDrive == null) emptyList() else listOf(drive)
+    val unidades: List<UnidadConCopias> get() = if (!::datos.isInitialized) emptyList() else listOfNotNull(if (correoDrive == null) null else drive, dePrueba)
+
+    /** Las pruebas ponen aquí un servicio de mentira. */
+    internal var dePrueba: UnidadConCopias? = null
 
     fun iniciar(contexto: Context) {
         if (::datos.isInitialized) return
         app = contexto.applicationContext
         datos = app.getSharedPreferences("cuentas", Context.MODE_PRIVATE)
+        SinConexion.iniciar(app)
+        correoDrive?.let { SinConexion.ponerCuenta(DRIVE, it) }
     }
 
     /**
      * Abre la pantalla de Google para elegir la cuenta. [alAcabar] recibe la unidad, o por qué no se ha podido.
      * Si hay que elegir cuenta, la respuesta llega a [alVolver], porque Android puede haber rehecho la ventana mientras tanto.
      */
-    fun anadirDrive(actividad: Activity, abrirla: Boolean, alAcabar: (UnidadServicio?, String?) -> Unit) = google.pedir(
+    fun anadirDrive(actividad: Activity, abrirla: Boolean, alAcabar: (Unidad?, String?) -> Unit) = google.pedir(
         actividad,
         preguntar = {
             abrirAlEntrar = abrirla
@@ -57,19 +64,20 @@ object Cuentas {
     )
 
     /** Lo llama la ventana al volver de la pantalla de Google. Devuelve false si la respuesta no es de aquí. */
-    fun alVolver(pedido: Int, respuesta: Intent?, alAcabar: (UnidadServicio?, String?) -> Unit): Boolean {
+    fun alVolver(pedido: Int, respuesta: Intent?, alAcabar: (Unidad?, String?) -> Unit): Boolean {
         if (pedido != PEDIDO) return false
         terminar(google.leer(respuesta), alAcabar)
         return true
     }
 
-    private fun terminar(fallo: String?, alAcabar: (UnidadServicio?, String?) -> Unit) {
+    private fun terminar(fallo: String?, alAcabar: (Unidad?, String?) -> Unit) {
         if (fallo != null) return alAcabar(null, fallo)
         thread(name = "cuenta de Google") {
-            val correo = runCatching { (drive.servicio as Drive).correo() }
+            val correo = runCatching { (servicioDrive.servicio as Drive).correo() }
             principal.post {
                 correo.onSuccess {
                     datos.edit().putString(DRIVE, it).apply()
+                    SinConexion.ponerCuenta(DRIVE, it)
                     alCambiar()
                     alAcabar(drive, null)
                 }.onFailure { alAcabar(null, it.message ?: "Google no responde") }
@@ -87,6 +95,7 @@ object Cuentas {
 
     fun quitarDrive() {
         google.retirar()
+        SinConexion.olvidarCuenta(DRIVE)
         datos.edit().remove(DRIVE).apply()
         alCambiar()
     }

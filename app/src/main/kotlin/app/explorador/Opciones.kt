@@ -213,6 +213,11 @@ object Opciones {
         get() = datos.getBoolean("guardarBusquedas", true)
         set(valor) = datos.edit().putBoolean("guardarBusquedas", valor).apply()
 
+    /** Lo que se mantiene en el dispositivo solo se descarga y se sube con una conexión sin límite de datos. */
+    var soloWifi: Boolean
+        get() = datos.getBoolean("soloWifi", true)
+        set(valor) = datos.edit().putBoolean("soloWifi", valor).apply()
+
     var recientesOcultos: Boolean
         get() = datos.getBoolean("recientesOcultos", false)
         set(valor) = datos.edit().putBoolean("recientesOcultos", valor).apply()
@@ -435,7 +440,7 @@ object Opciones {
     private fun comprobar() {
         listOf(
             tema, vista, orden, formaPorCarpeta, formas, ocultos, extensiones, opcionesFijas, sitioOpciones, atajos, atajosVisor, preguntar, encerrar, esperaPestana, alPulsarIcono,
-            pestanaNueva, ventanaNueva, aparte, arranque, todasLasPestanas, almacen, maximoRecientes, recientesOcultos, guardarBusquedas, guardarMiniaturasZip, recientesEnInicio,
+            pestanaNueva, ventanaNueva, aparte, arranque, todasLasPestanas, almacen, maximoRecientes, recientesOcultos, guardarBusquedas, guardarMiniaturasZip, soloWifi, recientesEnInicio,
             unidadesInicio, altoUnidades, favoritos, aspectos, abreImagenes, abreVideos, abreZip, visorAparte, saltoVideo, videoSiguiente, visorEnRecientes,
             temasPropios, botonesVisor, iconosVisor, barraVisor, dobleVideo, dobleFoto, mantenerVisor, deslizarAvanza, bordesPasan,
             abreAudio, audioCarpeta, audioSigue, audioAleatorio, audioRepetir, ecualizador, ecualizacion, curvaPropia, refuerzoGraves,

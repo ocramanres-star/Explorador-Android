@@ -73,4 +73,8 @@ interface Servicio {
 
     @Throws(IOException::class)
     fun subir(origen: File, padre: String, nombre: String, avance: (Long) -> Unit): Ficha
+
+    /** Cambia lo que hay dentro de un archivo, que sigue siendo el mismo. */
+    @Throws(IOException::class)
+    fun sustituir(ficha: Ficha, origen: File, avance: (Long) -> Unit): Ficha
 }

@@ -1,6 +1,7 @@
 package app.explorador
 
 import android.content.Context
+import app.explorador.nube.SinConexion
 import java.io.File
 import java.io.IOException
 
@@ -22,9 +23,9 @@ object CopiaTemporal {
         return copia
     }
 
-    /** La que ya está hecha, o null. */
-    fun lista(contexto: Context, elemento: Elemento) =
-        sitio(contexto, elemento).takeIf { it.isFile && it.length() == elemento.tamano }
+    /** La que ya está hecha, o la que se mantiene en el dispositivo, o null. */
+    fun lista(contexto: Context, elemento: Elemento) = SinConexion.archivo(elemento)
+        ?: sitio(contexto, elemento).takeIf { it.isFile && it.length() == elemento.tamano }
 
     fun ocupan(contexto: Context): Long = raiz(contexto).walk().filter { it.isFile }.sumOf { it.length() }
 

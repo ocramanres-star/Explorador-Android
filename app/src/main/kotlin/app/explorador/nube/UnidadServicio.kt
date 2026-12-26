@@ -2,6 +2,7 @@ package app.explorador.nube
 
 import app.explorador.Borrado
 import app.explorador.Cancelado
+import app.explorador.ComoCopia
 import app.explorador.Contenido
 import app.explorador.Control
 import app.explorador.Elemento
@@ -169,6 +170,22 @@ class UnidadServicio(
             // La lista de una carpeta recién creada puede tardar unos segundos en estar completa.
             subidas[it.id] = Contenido(archivos, bytes)
             elementoDe(it)
+        }
+    }
+
+    override fun reemplazar(elemento: Elemento, origen: File, control: Control): Elemento {
+        val ficha = ficha(elemento)
+        if (ficha.esCarpeta || !ficha.bajable || ficha.conversion != null) throw IOException("no se puede guardar en ${servicio.nombre}")
+        return elementoDe(apuntar(servicio.sustituir(ficha, origen, Cuenta(control)::sumar)))
+    }
+
+    override fun comoCopia(elemento: Elemento): ComoCopia {
+        val ficha = fichas[clave(elemento)] ?: return ComoCopia.IGUAL
+        return when {
+            // Un acceso a otra carpeta puede llevar a la misma en la que está.
+            !ficha.bajable || ficha.esCarpeta && ficha.esAcceso -> ComoCopia.IMPOSIBLE
+            ficha.conversion != null -> ComoCopia.CONVERTIDA
+            else -> ComoCopia.IGUAL
         }
     }
 

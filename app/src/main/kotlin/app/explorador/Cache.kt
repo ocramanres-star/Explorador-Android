@@ -5,6 +5,7 @@ import android.content.Context
 import android.text.format.Formatter
 import app.explorador.mega.Mega
 import app.explorador.nube.Cuentas
+import app.explorador.nube.SinConexion
 import app.explorador.red.Redes
 
 /**
@@ -19,6 +20,10 @@ enum class Guardado(val titulo: String, val alBorrar: String, val cache: Boolean
     FORMAS("Vista y orden de cada carpeta", "Todas vuelven a la vista y al orden generales."),
     ULTIMAS("Últimas carpetas al adjuntar y al guardar", "Son las que se abren cuando otra aplicación te pide un archivo o te da uno."),
     REGISTRO("Registro de pruebas", "Es lo que sale en el informe del apartado «Pruebas»."),
+    SIN_CONEXION(
+        "Archivos disponibles sin conexión", "Dejan de estar en este dispositivo y siguen en la nube. Los que tengan cambios sin subir se quedan hasta que se suban.",
+        cache = false,
+    ),
     PENDIENTES("Copias sin terminar", "Ya no se podrán reintentar. Los archivos originales no se tocan.", cache = false),
     PAPELERA(
         "Papelera", "Los archivos que hay en la papelera de este dispositivo, y en la de las tarjetas que estén puestas, se borran para siempre. " +
@@ -26,7 +31,7 @@ enum class Guardado(val titulo: String, val alBorrar: String, val cache: Boolean
     ),
     CUENTAS(
         "Cuentas y servidores", "Se cierra la sesión de MEGA y de Google Drive y se olvidan los servidores de la red, con sus contraseñas. " +
-            "Tus archivos siguen en su sitio. Las copias en marcha con ellos se interrumpen.", cache = false,
+            "Tus archivos siguen en su sitio, pero dejan de estar disponibles sin conexión. Las copias en marcha con ellos se interrumpen.", cache = false,
     ),
     OPCIONES(
         "Opciones", "Vuelven a ser las del principio: la interfaz, los controles, los menús, los temas, los favoritos y el aspecto de las carpetas. " +
@@ -45,6 +50,7 @@ enum class Guardado(val titulo: String, val alBorrar: String, val cache: Boolean
             FORMAS -> cosas(Opciones.formas.size, "carpeta", "carpetas")
             ULTIMAS -> cosas(listOfNotNull(Opciones.ultimaAlElegir, Opciones.ultimaAlGuardar).size, "carpeta", "carpetas")
             REGISTRO -> cosas(Pruebas.cuantas(contexto), "prueba", "pruebas")
+            SIN_CONEXION -> bytes(SinConexion.ocupan())
             PENDIENTES -> cosas(Pendientes.lista.size, "copia", "copias")
             PAPELERA -> {
                 val papeleras = Unidades.locales(contexto).map { it.papelera }
@@ -82,6 +88,9 @@ enum class Guardado(val titulo: String, val alBorrar: String, val cache: Boolean
                 Opciones.ultimaAlGuardar = null
             }
             REGISTRO -> Pruebas.reiniciar(contexto)
+            SIN_CONEXION -> return SinConexion.borrarTodo { quedan ->
+                alAcabar(if (quedan == 0) null else "${Operaciones.contar(quedan)} con cambios sin subir")
+            }
             PENDIENTES -> Pendientes.quitar(Pendientes.lista)
             PAPELERA -> {
                 val locales = Unidades.locales(contexto)

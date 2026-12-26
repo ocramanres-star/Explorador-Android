@@ -19,7 +19,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
-import app.explorador.mega.UnidadMega
+import app.explorador.nube.UnidadConCopias
 import java.io.IOException
 
 /** Una parte de la ventana que avisa en cuanto se toca, antes de que el toque haga nada. */
@@ -643,6 +643,7 @@ class Zona(
                     vacia.text = if (enPapelera) "La papelera está vacía" else if (enRecientes) PanelRecientes.SIN_NADA else "Esta carpeta está vacía"
                     vacia.visibility = if (it.hijos.isEmpty() && aviso.visibility != View.VISIBLE) View.VISIBLE else View.GONE
                     lista.mostrar(it.hijos)
+                    avisarSiEsDeAqui(unidad)
                     contenidoListo()
                     if (porRecuperar) recuperar(leida)
                     seleccionarPorVer()
@@ -714,8 +715,14 @@ class Zona(
             botonAviso.setOnClickListener { accion() }
             return false
         }
-        if (unidad is UnidadMega) {
-            when (val estado = Mega.estado) {
+        if (unidad === Mega.unidad) {
+            val estado = Mega.estado
+            // Lo que se mantiene en el dispositivo se ve mientras se conecta, y aunque no se pueda.
+            if ((estado is Mega.Estado.Conectando || estado is Mega.Estado.Fallo) && Mega.unidad.copias.hayAlgo && Mega.unidad.copias.conoce(carpeta.id)) {
+                poner(sinConexion(unidad), "Reintentar".takeIf { estado is Mega.Estado.Fallo }) { Mega.reanudar() }
+                return true
+            }
+            when (estado) {
                 is Mega.Estado.Conectada -> Unit
                 is Mega.Estado.Conectando -> return poner(estado.detalle, null)
                 is Mega.Estado.Desconectada -> return poner("Conecta tu cuenta de MEGA para ver aquí tus archivos.", "Conectar") {
@@ -733,6 +740,25 @@ class Zona(
         }
         aviso.visibility = View.GONE
         return true
+    }
+
+    private fun sinConexion(unidad: Unidad) = "Sin conexión con ${unidad.nombre}: se ve lo que tienes guardado en este dispositivo."
+
+    /** Lo que se ve viene de aquí porque el servicio no responde. De MEGA ya se ha avisado antes de leer. */
+    private fun avisarSiEsDeAqui(unidad: Unidad) {
+        if (unidad !is UnidadConCopias || unidad === Mega.unidad || !unidad.desdeAqui) return
+        aviso.visibility = View.VISIBLE
+        textoAviso.text = sinConexion(unidad)
+        botonAviso.visibility = View.VISIBLE
+        botonAviso.text = "Reintentar"
+        botonAviso.setOnClickListener { refrescar() }
+    }
+
+    /** Han cambiado las marcas de lo que se mantiene en el dispositivo y, con [archivos], también lo que hay. */
+    fun copiasHanCambiado(archivos: Boolean) {
+        if (enInicio) return interiores.values.forEach { it.copiasHanCambiado(archivos) }
+        if (Unidades.de(ventana.unidades, carpeta.id) !is UnidadConCopias) return
+        if (archivos) refrescar() else lista.notifyDataSetChanged()
     }
 
     fun megaHaCambiado(archivos: Boolean) {

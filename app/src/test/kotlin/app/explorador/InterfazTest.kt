@@ -11,7 +11,7 @@ class InterfazTest {
             orden = listOf("Ver", "Cortar", "Limpiar historial", "Restaurar", "Copiar"), quitadas = setOf("Limpiar historial", "Cortar"),
         ).escribir()
         val leida = Ajuste.leer(Barra.COMANDOS, deAntes)
-        assertEquals(Partes.DE_SU_SITIO, leida.visibles.take(4).toSet())
+        assertEquals(Partes.DE_SU_SITIO, leida.visibles.take(5).toSet())
         assertEquals("Lo que solo está si se añade tampoco aparece", setOf("Cortar", Partes.IMPRIMIR), leida.quitadas)
         assertEquals(leida, leida.quitar("Restaurar"))
         assertEquals("Lo nuevo no se cuela en medio de lo ya ordenado", Partes.CERRAR_VENTANA, leida.orden.last())

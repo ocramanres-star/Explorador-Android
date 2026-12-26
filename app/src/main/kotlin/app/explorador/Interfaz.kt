@@ -41,7 +41,7 @@ enum class Barra(
     ),
     COMANDOS(
         "Barra de herramientas", Lado.ARRIBA, 36..88, 46, 44..320, 56, 56, 22,
-        Grupito("En la papelera y en Recientes", *Partes.DE_SU_SITIO.toTypedArray()),
+        Grupito("En la papelera, en Recientes y en la nube", *Partes.DE_SU_SITIO.toTypedArray()),
         Grupito(
             "En las carpetas", "Nueva carpeta", "Cortar", "Copiar", "Pegar", "Cambiar nombre", "Eliminar", Partes.IMPRIMIR, "Deshacer", "Rehacer", "Ver", Partes.OCULTOS, "Ordenar",
             "Vista previa", "Historial de recientes", "Vista doble", "Ventana nueva", "Cerrar todas las ventanas", Partes.CERRAR_VENTANA,
@@ -111,10 +111,13 @@ object Partes {
     /** Mientras sea la última, se queda en el extremo de la barra aunque las demás no quepan. */
     const val CERRAR_VENTANA = "Cerrar ventana"
 
-    /** Las herramientas que solo tienen sentido en la papelera o en Recientes. */
-    val DE_SU_SITIO = setOf("Restaurar", "Vaciar papelera", "Quitar del historial", "Limpiar historial")
+    /** Elegir si los archivos de la nube se mantienen en el dispositivo. */
+    const val NUBE = "Disponible sin conexión"
 
-    /** No se pueden quitar: sin ellos la barra, o la papelera y Recientes, no servirían para nada. */
+    /** Las herramientas que solo tienen sentido en la papelera, en Recientes o en la nube. */
+    val DE_SU_SITIO = setOf("Restaurar", "Vaciar papelera", "Quitar del historial", "Limpiar historial", NUBE)
+
+    /** No se pueden quitar: sin ellos la barra, la papelera, Recientes o la nube no servirían para nada. */
     val FIJAS = setOf(PESTANAS, NOMBRE, DIRECCION) + DE_SU_SITIO
 
     /** Solo están si se añaden. */

@@ -115,7 +115,22 @@ interface UnidadNube : UnidadDescargable {
 
     /** Detiene o reanuda las transferencias en curso. */
     fun pausar(pausa: Boolean)
+
+    // Para mantener archivos en el dispositivo.
+
+    /** Como está ahora el que tenía ese identificador, que puede ser otro. Null solo si es seguro que ya no está, o está en la papelera. */
+    @Throws(IOException::class)
+    fun vigente(id: String): Elemento? = elemento(id)
+
+    /** Cambia lo que hay dentro de [elemento] por lo que hay en [origen]. El servicio guarda la versión anterior, si puede. */
+    @Throws(IOException::class)
+    fun reemplazar(elemento: Elemento, origen: File, control: Control): Elemento = throw IOException("no se puede guardar en $nombre")
+
+    fun comoCopia(elemento: Elemento) = ComoCopia.IGUAL
 }
+
+/** Qué se consigue al descargar algo de la nube. Con lo convertido, lo que se cambie no se puede devolver a su sitio. */
+enum class ComoCopia { IGUAL, CONVERTIDA, IMPOSIBLE }
 
 class UnidadLocal(override val nombre: String, private val carpeta: File, override val extraible: Boolean) : Unidad {
     override val raiz = Elemento(carpeta.path, nombre, esCarpeta = true)

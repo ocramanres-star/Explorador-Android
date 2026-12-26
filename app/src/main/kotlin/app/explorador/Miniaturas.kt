@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import android.util.Size
+import app.explorador.nube.SinConexion
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Collections
@@ -73,8 +74,9 @@ object Miniaturas {
     fun pedir(elemento: Elemento, lado: Int, siguePedida: () -> Boolean, alLlegar: (Bitmap) -> Unit): Bitmap? {
         val familia = Tipos.familia(elemento.nombre)
         val enZip = elemento.id.startsWith(UnidadZip.PREFIJO)
-        if (elemento.esCarpeta || !enZip && !elemento.id.startsWith("/")) return null
-        if (familia != Familia.IMAGEN && familia != Familia.VIDEO) return null
+        if (elemento.esCarpeta || familia != Familia.IMAGEN && familia != Familia.VIDEO) return null
+        // De la nube, solo lo que se mantiene en el dispositivo: no se descarga nada para esto.
+        val archivo = if (enZip) null else if (elemento.id.startsWith("/")) File(elemento.id) else SinConexion.archivo(elemento) ?: return null
         if (enZip && elemento.tamano > MAYOR_EN_ZIP) return null
         val clave = "${elemento.id}|${elemento.modificado}|${elemento.tamano}|$lado"
         guardadas.get(clave)?.let { return it }
@@ -82,7 +84,7 @@ object Miniaturas {
         (if (enZip) hiloZip else hilos).execute {
             if (!siguePedida()) return@execute
             val hecha = try {
-                if (enZip) deZip(elemento, familia, lado, siguePedida) else hacer(File(elemento.id), familia, lado)
+                if (enZip) deZip(elemento, familia, lado, siguePedida) else hacer(archivo!!, familia, lado)
             } catch (_: Cancelado) {
                 return@execute
             } catch (_: Exception) {
