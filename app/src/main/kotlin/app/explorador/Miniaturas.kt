@@ -49,7 +49,12 @@ object Miniaturas {
     /** Puede que ya no esté alguno de los ZIP. */
     fun limpiarZip() = hiloZip.execute { runCatching { deZip?.limpiar() } }
 
-    fun borrarZip() = hiloZip.execute { runCatching { deZip?.borrarTodas() } }
+    /** También las que están en la memoria. Avisa con lo que ocupaban las guardadas. */
+    fun borrarZip(alAcabar: (Long) -> Unit = {}) = hiloZip.execute {
+        guardadas.snapshot().keys.filter { it.startsWith(UnidadZip.PREFIJO) }.forEach(guardadas::remove)
+        val ocupaban = runCatching { deZip?.borrarTodas() }.getOrNull() ?: 0L
+        principal.post { alAcabar(ocupaban) }
+    }
 
     /**
      * Devuelve la miniatura si ya está hecha. Si no, la prepara y avisa con [alLlegar], salvo que

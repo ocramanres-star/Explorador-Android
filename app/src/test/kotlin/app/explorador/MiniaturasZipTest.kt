@@ -46,6 +46,17 @@ class MiniaturasZipTest {
         assertArrayEquals(datos, guardadas.leer(b, "1.jpg", 96))
     }
 
+    @Test fun sePuedenBorrarTodas() {
+        val zip = zip("a.zip")
+        val guardadas = MiniaturasZip(raiz)
+        assertEquals(0L, guardadas.borrarTodas())
+        guardadas.guardar(zip, "1.jpg", 96, datos)
+        assertTrue(guardadas.borrarTodas() > datos.size)
+        assertNull(guardadas.leer(zip, "1.jpg", 96))
+        guardadas.guardar(zip, "1.jpg", 96, datos)
+        assertArrayEquals("Se pueden volver a guardar", datos, guardadas.leer(zip, "1.jpg", 96))
+    }
+
     @Test fun siOcupanDemasiadoSeVanLasMasViejas() {
         val (a, b) = zip("a.zip") to zip("b.zip")
         val guardadas = MiniaturasZip(raiz, maximo = 1500)

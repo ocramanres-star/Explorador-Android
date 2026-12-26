@@ -41,8 +41,11 @@ class MiniaturasZip(private val raiz: File, private val maximo: Long = MAXIMO) {
         }
     }
 
-    @Synchronized fun borrarTodas() {
+    /** Devuelve lo que ocupaban. */
+    @Synchronized fun borrarTodas(): Long {
+        val ocupaban = raiz.walk().filter { it.isFile }.sumOf { it.length() }
         raiz.deleteRecursively()
+        return ocupaban
     }
 
     private fun carpeta(zip: File) = File(raiz, clave(zip.path))

@@ -386,6 +386,11 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
             if (!it) Miniaturas.borrarZip()
         }
         explicacion("Otras aplicaciones no pueden verlas, y se borran cuando el ZIP se borra o cambia.")
+        boton("Borrar las miniaturas de todos los ZIP") {
+            Miniaturas.borrarZip { ocupaban ->
+                Aviso.mostrar(ventana, if (ocupaban == 0L) "No había miniaturas guardadas" else "Miniaturas borradas: ${Formatter.formatFileSize(ventana, ocupaban)}")
+            }
+        }
         explicacion("Para usar otra aplicación solo una vez, elige «Abrir con» en el menú contextual o en el visor.")
         titulo("El visor se abre")
         elegir(listOf(false, true), Opciones.visorAparte, 1, { if (it) "En otra ventana" else "Encima de los archivos" }) { Opciones.visorAparte = it }
