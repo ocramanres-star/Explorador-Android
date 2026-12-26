@@ -75,6 +75,14 @@ abstract class PruebaConVentanas {
             Opciones.visorAparte = false
             Opciones.saltoVideo = Opciones.SALTO_VIDEO
             Opciones.videoSiguiente = false
+            Opciones.botonesVisor = BotonVisor.normales
+            Opciones.iconosVisor = Opciones.ICONOS_VISOR
+            Opciones.barraVisor = Opciones.BARRA_VISOR
+            Opciones.dobleVideo = DobleVisor.SALTAR
+            Opciones.dobleFoto = DobleVisor.AMPLIAR
+            Opciones.mantenerVisor = MantenerVisor.AMPLIAR
+            Opciones.deslizarAvanza = true
+            Opciones.bordesPasan = true
             Opciones.encerrar = false
             Opciones.temasPropios = emptyList()
             listOf(true, false).forEach { Opciones.elegirTema(it, null) }

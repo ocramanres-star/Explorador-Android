@@ -254,6 +254,40 @@ object Opciones {
         set(valor) = datos.edit().putInt("saltoVideo", valor).apply()
     const val SALTO_VIDEO = 10
 
+    var botonesVisor: List<BotonVisor>
+        get() = BotonVisor.leer(datos.getString("botonesVisor", null))
+        set(valor) = datos.edit().putString("botonesVisor", BotonVisor.escribir(valor)).apply()
+
+    /** En dp, los iconos del visor y la barra que los lleva. */
+    var iconosVisor: Int
+        get() = datos.getInt("iconosVisor", ICONOS_VISOR).coerceIn(16, 64)
+        set(valor) = datos.edit().putInt("iconosVisor", valor).apply()
+    var barraVisor: Int
+        get() = datos.getInt("barraVisor", BARRA_VISOR).coerceIn(36, 96)
+        set(valor) = datos.edit().putInt("barraVisor", valor).apply()
+    const val ICONOS_VISOR = 24
+    const val BARRA_VISOR = 48
+
+    var dobleVideo: DobleVisor
+        get() = leer("dobleVideo", DobleVisor.SALTAR)
+        set(valor) = guardar("dobleVideo", valor)
+    var dobleFoto: DobleVisor
+        get() = leer("dobleFoto", DobleVisor.AMPLIAR)
+        set(valor) = guardar("dobleFoto", valor)
+    var mantenerVisor: MantenerVisor
+        get() = leer("mantenerVisor", MantenerVisor.AMPLIAR)
+        set(valor) = guardar("mantenerVisor", valor)
+
+    /** Deslizar a los lados en un vídeo lo avanza; si no, pasa a otro archivo, como en las fotos. */
+    var deslizarAvanza: Boolean
+        get() = datos.getBoolean("deslizarAvanza", true)
+        set(valor) = datos.edit().putBoolean("deslizarAvanza", valor).apply()
+
+    /** Un toque en los bordes pasa a otro archivo. */
+    var bordesPasan: Boolean
+        get() = datos.getBoolean("bordesPasan", true)
+        set(valor) = datos.edit().putBoolean("bordesPasan", valor).apply()
+
     /** Al acabar un vídeo empieza el siguiente de la carpeta. */
     var videoSiguiente: Boolean
         get() = datos.getBoolean("videoSiguiente", false)
@@ -318,7 +352,7 @@ object Opciones {
             tema, vista, orden, ocultos, extensiones, opcionesFijas, sitioOpciones, atajos, preguntar, encerrar, esperaPestana, alPulsarIcono,
             pestanaNueva, ventanaNueva, aparte, arranque, todasLasPestanas, almacen, maximoRecientes, recientesOcultos, guardarBusquedas, recientesEnInicio,
             unidadesInicio, altoUnidades, favoritos, aspectos, abreImagenes, abreVideos, abreZip, visorAparte, saltoVideo, videoSiguiente, visorEnRecientes,
-            temasPropios,
+            temasPropios, botonesVisor, iconosVisor, barraVisor, dobleVideo, dobleFoto, mantenerVisor, deslizarAvanza, bordesPasan,
         )
         Barra.entries.forEach(::ajuste)
         Puntero.entries.forEach(::gestos)

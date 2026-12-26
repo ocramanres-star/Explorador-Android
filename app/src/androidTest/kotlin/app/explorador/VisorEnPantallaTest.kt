@@ -136,6 +136,55 @@ class VisorEnPantallaTest : PruebaConVentanas() {
         sinRegistro()
     }
 
+    @Test fun losBotonesYLosGestosDelVisorSeEligen() {
+        video("a2.mp4")
+        video("a3.mp4")
+        enPrincipal {
+            Opciones.botonesVisor = listOf(BotonVisor.MARCHA, BotonVisor.AVANZAR, BotonVisor.VELOCIDAD)
+            Opciones.iconosVisor = 40
+            Opciones.barraVisor = 72
+            Opciones.dobleVideo = DobleVisor.AMPLIAR
+            Opciones.deslizarAvanza = false
+        }
+        val v = unaVentana(3)
+        enPrincipal { v.abrir(elemento("a2.mp4")) }
+        val visor = esperarVisor("a2.mp4")
+        esperar("reproducirse") { enPrincipal { (motor(visor)?.posicion ?: 0) > 300 } }
+        capturar("visor-botones-elegidos")
+        enPrincipal {
+            assertTrue("Los que no se han elegido no están", visor.window.decorView.buscar { it.contentDescription == "Repetir en bucle" } == null)
+            assertEquals((72 * visor.resources.displayMetrics.density).toInt(), visor.window.decorView.buscar { it.contentDescription == "Pausa" }!!.height)
+            visor.window.decorView.buscar { it.contentDescription == "Velocidad: 1×" }!!.performClick()
+        }
+        pulsarTexto("2×")
+        esperar("el doble de velocidad") { enPrincipal { motor(visor)!!.velocidad } == 2f }
+        SystemClock.sleep(800)
+
+        // El dedo se deja quieto y después se mueve hacia arriba y hacia abajo.
+        fun escala() = enPrincipal { lienzo(visor).actual.encuadre.escala }
+        val (x, y) = punto(visor, 0.5f, 0.6f)
+        val inicio = SystemClock.uptimeMillis()
+        val densidad = visor.resources.displayMetrics.density
+        puntero(MotionEvent.ACTION_DOWN, x to y, inicio, raton = false)
+        SystemClock.sleep(900)
+        for (i in 1..10) puntero(MotionEvent.ACTION_MOVE, x to y - i * 12 * densidad, inicio, raton = false).also { SystemClock.sleep(30) }
+        esperar("más cerca") { escala() > 2.5f }
+        capturar("visor-mantener")
+        for (i in 10 downTo -15) puntero(MotionEvent.ACTION_MOVE, x to y - i * 12 * densidad, inicio, raton = false).also { SystemClock.sleep(30) }
+        esperar("entero otra vez") { escala() == 1f }
+        puntero(MotionEvent.ACTION_UP, x to y + 180 * densidad, inicio, raton = false)
+
+        dobleToque(punto(visor, 0.7f, 0.4f))
+        esperar("dos toques acercan") { escala() == 2.5f }
+        SystemClock.sleep(800)
+        dobleToque(punto(visor, 0.7f, 0.4f))
+        esperar("y otros dos lo dejan entero") { escala() == 1f }
+        SystemClock.sleep(800)
+        deslizar(visor, 0.7f, 0.2f)
+        esperarVisor("a3.mp4")
+        esperar("la misma velocidad en el siguiente") { enPrincipal { motor(visor)?.velocidad } == 2f }
+    }
+
     @Test fun desdeRecientesTambienPasaALosDeSuCarpeta() {
         foto("uno.png", 1)
         foto("dos.png", 2)

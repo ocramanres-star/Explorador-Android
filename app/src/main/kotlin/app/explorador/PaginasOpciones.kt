@@ -368,7 +368,6 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
         Opciones.abreVideos = AbreCon.VISOR
         Opciones.abreZip = AbreZip.CARPETA
         Opciones.visorAparte = false
-        Opciones.saltoVideo = Opciones.SALTO_VIDEO
         Opciones.videoSiguiente = false
         Opciones.visorEnRecientes = true
     }
@@ -383,8 +382,8 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
         explicacion("Para usar otra aplicación solo una vez, elige «Abrir con» en el menú contextual o en el visor.")
         titulo("El visor se abre")
         elegir(listOf(false, true), Opciones.visorAparte, 1, { if (it) "En otra ventana" else "Encima de los archivos" }) { Opciones.visorAparte = it }
-        medida("Doble toque en un lado de un vídeo", 0..60, Opciones.saltoVideo, " s") { Opciones.saltoVideo = it }
-        explicacion("A la derecha avanza y a la izquierda retrocede. Con 0 no hace nada.")
+        enlace(PaginaBotonesVisor.TITULO, "Cuáles se ven, en qué orden y de qué tamaño") { PaginaBotonesVisor(panel) }
+        enlace(PaginaGestosVisor.TITULO, "Dos toques, mantener el dedo, deslizar y los bordes") { PaginaGestosVisor(panel) }
         titulo("Al acabar un vídeo")
         elegir(listOf(false, true), Opciones.videoSiguiente, 1, { if (it) "Empieza el siguiente de la carpeta" else "Se queda al final" }) { Opciones.videoSiguiente = it }
         explicacion("También se cambia en el visor, junto al botón para repetir un vídeo en bucle.")
@@ -398,6 +397,62 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
 
     companion object {
         const val TITULO = "Visor de imágenes y vídeos"
+    }
+}
+
+class PaginaBotonesVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
+    override val restablecer = {
+        Opciones.botonesVisor = BotonVisor.normales
+        Opciones.iconosVisor = Opciones.ICONOS_VISOR
+        Opciones.barraVisor = Opciones.BARRA_VISOR
+    }
+
+    override fun rellenar() {
+        medida("Tamaño de los iconos", 16..64, Opciones.iconosVisor) { Opciones.iconosVisor = it }
+        medida("Alto de la barra", 36..96, Opciones.barraVisor) { Opciones.barraVisor = it }
+        titulo("Botones")
+        val puestos = Opciones.botonesVisor
+        conjunto(
+            puestos, BotonVisor.entries - puestos.toSet(), { it.titulo }, { true },
+            mover = { boton, sitio -> Opciones.botonesVisor = (Opciones.botonesVisor - boton).toMutableList().apply { add(sitio.coerceIn(0, size), boton) } },
+            quitar = { Opciones.botonesVisor -= it },
+            poner = { Opciones.botonesVisor += it },
+        )
+        explicacion("En las fotos solo se ven «Anterior» y «Siguiente». Si no caben todos, la barra se desplaza. Se aplica la próxima vez que se abra el visor.")
+    }
+
+    companion object {
+        const val TITULO = "Botones del visor"
+    }
+}
+
+class PaginaGestosVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
+    override val restablecer = {
+        Opciones.dobleVideo = DobleVisor.SALTAR
+        Opciones.dobleFoto = DobleVisor.AMPLIAR
+        Opciones.saltoVideo = Opciones.SALTO_VIDEO
+        Opciones.mantenerVisor = MantenerVisor.AMPLIAR
+        Opciones.deslizarAvanza = true
+        Opciones.bordesPasan = true
+    }
+
+    override fun rellenar() {
+        titulo("Dos toques en un vídeo")
+        elegir(DobleVisor.entries, Opciones.dobleVideo, 1, { it.titulo }) { Opciones.dobleVideo = it }
+        medida("Lo que avanza o retrocede", 0..60, Opciones.saltoVideo, " s") { Opciones.saltoVideo = it }
+        titulo("Dos toques en una foto")
+        elegir(listOf(DobleVisor.AMPLIAR, DobleVisor.NADA), Opciones.dobleFoto, 1, { it.titulo }) { Opciones.dobleFoto = it }
+        titulo("Dejar el dedo quieto")
+        elegir(MantenerVisor.entries, Opciones.mantenerVisor, 1, { it.titulo }) { Opciones.mantenerVisor = it }
+        titulo("Deslizar a los lados en un vídeo")
+        elegir(listOf(true, false), Opciones.deslizarAvanza, 1, { if (it) "Avanza o retrocede" else "Pasa a otro archivo, como en las fotos" }) { Opciones.deslizarAvanza = it }
+        titulo("Tocar en un borde")
+        elegir(listOf(true, false), Opciones.bordesPasan, 1, { if (it) "Pasa al anterior o al siguiente" else "Como en el resto de la pantalla" }) { Opciones.bordesPasan = it }
+        explicacion("Con dos dedos siempre se acerca y se aleja. El lápiz hace lo mismo que el dedo.")
+    }
+
+    companion object {
+        const val TITULO = "Gestos del visor"
     }
 }
 

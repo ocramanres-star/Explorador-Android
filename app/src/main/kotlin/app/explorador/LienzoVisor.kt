@@ -7,6 +7,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -14,6 +15,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.pow
 
@@ -33,6 +35,12 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
         /** Un solo toque, o un clic. */
         fun alTocar(puntero: Puntero)
 
+        /** Dos toques, si se ha elegido que paren y sigan el vídeo. */
+        fun alAlternar()
+
+        /** El dedo se deja quieto sobre un vídeo, si se ha elegido que vaya más rápido, y cuando se levanta. */
+        fun alMantener(puesto: Boolean)
+
         /** Dos toques o más en un lado de un vídeo: 1 hacia delante, -1 hacia atrás. */
         fun alSaltar(sentido: Int)
 
@@ -41,7 +49,7 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
         fun alAmpliar(hoja: HojaVisor)
     }
 
-    private enum class Modo { NADA, OTRO, PAGINA, DESLIZAR, MOVER, AMPLIAR }
+    private enum class Modo { NADA, OTRO, PAGINA, DESLIZAR, MOVER, AMPLIAR, LUPA, RAPIDO }
 
     private val hojas = List(3) { HojaVisor(contexto, piezas) }
     private var base = 1
@@ -61,6 +69,20 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
     private val espera = Handler(Looper.getMainLooper())
     private val toques = Toques()
     private var modo = Modo.NADA
+    private val alQuedarse = Runnable {
+        if (modo != Modo.NADA) return@Runnable
+        modo = when (Opciones.mantenerVisor) {
+            MantenerVisor.AMPLIAR -> Modo.LUPA
+            MantenerVisor.RAPIDO -> if (actual.esVideo) Modo.RAPIDO else return@Runnable
+            MantenerVisor.NADA -> return@Runnable
+        }
+        toques.olvidar()
+        espera.removeCallbacksAndMessages(null)
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        antesY = ultimaY
+        if (modo == Modo.RAPIDO) oyente.alMantener(true)
+    }
+    private var ultimaY = 0f
     private var velocidad: VelocityTracker? = null
     private var inicioX = 0f
     private var inicioY = 0f
@@ -198,6 +220,9 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
                 antesY = evento.y
                 velocidad = VelocityTracker.obtain()
                 velocidad?.addMovement(evento)
+                ultimaY = evento.y
+                removeCallbacks(alQuedarse)
+                if (modo == Modo.NADA && Puntero.de(evento) != Puntero.RATON) postDelayed(alQuedarse, ViewConfiguration.getLongPressTimeout().toLong())
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 dejar()
@@ -226,11 +251,12 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
 
     private fun mover(evento: MotionEvent) {
         val (dx, dy) = evento.x - inicioX to evento.y - inicioY
+        ultimaY = evento.y
         if (modo == Modo.NADA && hypot(dx, dy) > margen) {
             modo = when {
                 actual.encuadre.ampliado -> Modo.MOVER
                 abs(dy) > abs(dx) -> Modo.OTRO
-                actual.esVideo -> Modo.DESLIZAR
+                actual.esVideo && Opciones.deslizarAvanza -> Modo.DESLIZAR
                 else -> Modo.PAGINA
             }
             if (modo != Modo.DESLIZAR) {
@@ -257,7 +283,12 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
                 actual.encuadre.mover(antesX - x, antesY - y)
                 if (separados > 0) ampliar(antesSeparados / separados, antesX, antesY)
             }
-            Modo.NADA, Modo.OTRO -> Unit
+            // Alrededor del punto en el que se puso el dedo.
+            Modo.LUPA -> {
+                ampliar(exp((antesY - evento.y) / (LUPA * resources.displayMetrics.density)), inicioX, inicioY)
+                antesY = evento.y
+            }
+            Modo.NADA, Modo.OTRO, Modo.RAPIDO -> Unit
         }
     }
 
@@ -271,6 +302,7 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
         when (modo) {
             Modo.NADA -> toque(evento)
             Modo.DESLIZAR -> oyente.alDeslizar(null)
+            Modo.RAPIDO -> oyente.alMantener(false)
             Modo.PAGINA -> {
                 velocidad?.computeCurrentVelocity(1000)
                 val rapidez = velocidad?.xVelocity ?: 0f
@@ -285,14 +317,17 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
 
     /** Se abandona lo que se estuviera haciendo con un dedo. */
     private fun dejar() {
+        removeCallbacks(alQuedarse)
         when (modo) {
             Modo.PAGINA -> colocar(0f)
             Modo.DESLIZAR -> oyente.alDeslizar(null)
+            Modo.RAPIDO -> oyente.alMantener(false)
             else -> Unit
         }
     }
 
     private fun terminar() {
+        removeCallbacks(alQuedarse)
         modo = Modo.NADA
         velocidad?.recycle()
         velocidad = null
@@ -304,21 +339,26 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
         // En los bordes, un toque cambia de archivo; ahí no hay que esperar a si llega otro.
         val borde = (width * BORDE).coerceIn(BORDE_MENOR * resources.displayMetrics.density, BORDE_MAYOR * resources.displayMetrics.density)
         val sentido = if (evento.x < width / 2f) -1 else 1
-        if (!actual.encuadre.ampliado && (evento.x < borde || evento.x > width - borde)) {
+        if (Opciones.bordesPasan && !actual.encuadre.ampliado && (evento.x < borde || evento.x > width - borde)) {
             toques.olvidar()
             espera.removeCallbacksAndMessages(null)
             if (!pasar(sentido)) oyente.alTocar(puntero)
             return
         }
         if (puntero == Puntero.RATON && video) return oyente.alTocar(puntero)
-        val salta = video && Opciones.saltoVideo > 0
-        if (video && !salta) return oyente.alTocar(puntero)
+        val doble = (if (video) Opciones.dobleVideo else Opciones.dobleFoto).takeIf { it != DobleVisor.SALTAR || Opciones.saltoVideo > 0 }
+        // Si no hay nada que esperar, los controles salen al momento.
+        if (doble == null || doble == DobleVisor.NADA) return oyente.alTocar(puntero)
         val tiempo = Opciones.gestos(puntero).tiempoDoble
-        val cuantos = toques.otro(actual.turno to if (video) sentido else 0, evento.downTime, evento.eventTime, tiempo)
+        val cuantos = toques.otro(actual.turno to if (doble == DobleVisor.SALTAR) sentido else 0, evento.downTime, evento.eventTime, tiempo)
         espera.removeCallbacksAndMessages(null)
         when {
             cuantos == 1 -> espera.postAtTime({ oyente.alTocar(puntero) }, evento.eventTime + tiempo)
-            video -> oyente.alSaltar(sentido)
+            doble == DobleVisor.SALTAR -> oyente.alSaltar(sentido)
+            doble == DobleVisor.PAUSA -> {
+                toques.olvidar()
+                oyente.alAlternar()
+            }
             else -> {
                 toques.olvidar()
                 if (actual.encuadre.ampliado) verEntero() else ampliar(DOBLE, evento.x, evento.y)
@@ -345,6 +385,7 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         espera.removeCallbacksAndMessages(null)
+        removeCallbacks(alQuedarse)
     }
 
     companion object {
@@ -354,6 +395,9 @@ class LienzoVisor(contexto: Context, piezas: Piezas, private val oyente: Oyente)
         private const val BORDE_MAYOR = 120f
         private const val RAPIDEZ = 400
         private const val DOBLE = 2.5f
+
+        /** Los dp que hay que mover el dedo para que se vea unas 2,7 veces más grande. */
+        private const val LUPA = 110f
         const val PASO = 1.25f
         private const val ENTRE_RUEDAS = 120L
     }

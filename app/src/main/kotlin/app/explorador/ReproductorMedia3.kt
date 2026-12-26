@@ -89,6 +89,9 @@ class ReproductorMedia3(contexto: Context, private val oyente: Reproductor.Oyent
         set(valor) {
             motor.volume = if (valor) 0f else 1f
         }
+    override var velocidad: Float
+        get() = motor.playbackParameters.speed
+        set(valor) = motor.setPlaybackSpeed(valor)
     override var enBucle: Boolean
         get() = motor.repeatMode == Player.REPEAT_MODE_ONE
         set(valor) {

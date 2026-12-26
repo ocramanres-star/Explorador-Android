@@ -41,6 +41,8 @@ para publicar la aplicación.
 - `Inicio.kt` y `PaginaInicio.kt`: la página de inicio. Las unidades abiertas en ella son otras `Zona` dentro de la suya. `Entradas.kt`: lo que comparte con el panel de navegación.
 - `Previa.kt` y `PanelPrevia.kt`: la vista previa. `Recientes.kt` y `PanelRecientes.kt`: el historial.
 - `Busqueda.kt`: qué se busca y los resultados, vistos como una carpeta más.
+- `Busquedas.kt` y `ListaBusquedas.kt`: el historial de búsquedas.
+- `AjusteVisor.kt`: los botones y los gestos del visor que se pueden elegir.
 - `Zip.kt`: los ZIP como carpetas de solo lectura, extraer y comprimir.
 - `Aspecto.kt` e `IconoCarpeta.kt`: el color y el símbolo de cada carpeta.
 - `WidgetCarpeta.kt`: el widget de una carpeta y su acceso directo. `AbrirDeFuera.kt`: lo que se pulsa en ellos, y elegir su carpeta.

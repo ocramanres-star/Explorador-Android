@@ -19,7 +19,9 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -60,10 +62,18 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private lateinit var marcha: ImageButton
     private lateinit var siguiente: ImageButton
     private lateinit var silencio: ImageButton
-    private lateinit var sonido: LinearLayout
     private lateinit var bucle: ImageButton
     private lateinit var seguir: ImageButton
-    private lateinit var modos: LinearLayout
+    private lateinit var retroceder: ImageButton
+    private lateinit var avanzar: ImageButton
+    private lateinit var ritmo: Button
+    private lateinit var botones: LinearLayout
+
+    /** Los botones que hay puestos y sus medidas, para cambiarlos si se cambian en Opciones con el visor abierto. */
+    private var puestos: Any? = null
+
+    /** Vale para todos los vídeos hasta que se cierra el visor. */
+    private var velocidad = 1f
     private val indicador by lazy { piezas.texto(tamano = 22f) }
 
     private var motor: Reproductor? = null
@@ -83,7 +93,10 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private var moviendoTiempo = false
 
     private val audio by lazy { getSystemService(AudioManager::class.java) }
-    private val ocultar = Runnable { if (puedeOcultarse()) mostrarControles(false) }
+    private val ocultar: Runnable = Runnable {
+        // Mientras se elige en un menú, no se quita el botón del que cuelga.
+        if (hayMenu) mostrarControles() else if (puedeOcultarse()) mostrarControles(false)
+    }
     private var apuntado: Elemento? = null
     private val apuntar = Runnable {
         val elemento = lienzo.actual.elemento
@@ -116,6 +129,8 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         @Suppress("DEPRECATION") // Desde Android 15 ya es así siempre.
         window.setDecorFitsSystemWindows(false)
         setContentView(construir())
+        ponerVelocidad(velocidad)
+        ponerBotones()
         window.insetsController?.run {
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
@@ -132,6 +147,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     override fun onStart() {
         super.onStart()
         visible = true
+        if (::botones.isInitialized) ponerBotones()
         if (::lienzo.isInitialized && hojaAbierta == null) abrirVideo()
         principal.post(reloj)
     }
@@ -209,11 +225,12 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             // Con «No molestar», Android puede no dejar cambiarlo.
             setOnSeekBarChangeListener(alMover({ runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0) } }) { mostrarControles() })
         }
-        sonido = piezas.fila().apply {
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            addView(silencio, dp(48), dp(48))
-            addView(barraVolumen, dp(130), dp(44))
-        }
+        retroceder = piezas.botonIcono(R.drawable.ic_atrasar, "Retroceder unos segundos") { saltar(-1) }
+        avanzar = piezas.botonIcono(R.drawable.ic_adelantar, "Avanzar unos segundos") { saltar(1) }
+        ritmo = piezas.boton(Velocidades.nombre(velocidad)) { ancla ->
+            menu(ancla) { opciones(this, 1, Velocidades.todas, velocidad, Velocidades::nombre) { ponerVelocidad(it) } }
+            mostrarControles()
+        }.apply { setTextColor(piezas.tema.texto) }
         bucle = piezas.botonIcono(R.drawable.ic_bucle, "Repetir en bucle") {
             enBucle = !enBucle
             // O se repite o se sigue: las dos cosas no pueden ser.
@@ -233,11 +250,13 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             mostrarControles()
             refrescar()
         }
-        modos = piezas.fila().apply { listOf(bucle, seguir).forEach { addView(it, dp(48), dp(48)) } }
-        val botones = piezas.fila().apply {
-            addView(modos, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            listOf(anterior, marcha, siguiente).forEach { addView(it, dp(56), dp(48)) }
-            addView(sonido, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        botones = piezas.fila().apply { gravity = Gravity.CENTER }
+        // Si se ponen más de los que caben, se desplazan.
+        val desplazable = HorizontalScrollView(this).apply {
+            isFillViewport = true
+            isHorizontalScrollBarEnabled = false
+            isFocusable = false
+            addView(botones, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         abajo = piezas.columna().apply {
             setBackgroundColor(FONDO)
@@ -245,7 +264,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             // Si no, tras usar el dedo, la primera flecha del teclado solo le daría el foco.
             isFocusable = false
             addView(filaTiempo, MATCH_PARENT, WRAP_CONTENT)
-            addView(botones, MATCH_PARENT, WRAP_CONTENT)
+            addView(desplazable, MATCH_PARENT, WRAP_CONTENT)
         }
         indicador.apply {
             background = piezas.fondo(FONDO, radio = 8)
@@ -267,9 +286,63 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             addOnLayoutChangeListener { _, izquierda, _, derecha, _, _, _, _, _ ->
                 // En un móvil no cabe; ahí están los botones de volumen.
                 val cabe = derecha - izquierda >= dp(560)
-                if (cabe != (barraVolumen.visibility == View.VISIBLE)) post { barraVolumen.visibility = if (cabe) View.VISIBLE else View.GONE }
+                if (cabe != cabeVolumen) post {
+                    cabeVolumen = cabe
+                    refrescar()
+                }
             }
         }
+    }
+
+    private var cabeVolumen = false
+
+    private fun vista(boton: BotonVisor): View = when (boton) {
+        BotonVisor.BUCLE -> bucle
+        BotonVisor.SEGUIR -> seguir
+        BotonVisor.VELOCIDAD -> ritmo
+        BotonVisor.ANTERIOR -> anterior
+        BotonVisor.RETROCEDER -> retroceder
+        BotonVisor.MARCHA -> marcha
+        BotonVisor.AVANZAR -> avanzar
+        BotonVisor.SIGUIENTE -> siguiente
+        BotonVisor.SONIDO -> silencio
+        BotonVisor.VOLUMEN -> barraVolumen
+    }
+
+    /** Los elegidos en Opciones, en su orden y con sus medidas. */
+    private fun ponerBotones() {
+        val elegidos = Opciones.botonesVisor
+        val alto = maxOf(Opciones.barraVisor, Opciones.iconosVisor + 8)
+        val icono = Opciones.iconosVisor
+        val nuevos = Triple(elegidos, alto, icono)
+        if (puestos == nuevos) return
+        puestos = nuevos
+        botones.removeAllViews()
+        for (boton in elegidos) {
+            val vista = vista(boton)
+            if (vista is ImageButton) piezas.medir(vista, icono, alto, alto)
+            if (vista is Button) vista.textSize = icono * 0.62f
+            val ancho = when (vista) {
+                barraVolumen -> piezas.dp(130)
+                ritmo -> WRAP_CONTENT
+                else -> piezas.dp(alto)
+            }
+            botones.addView(vista, ancho, piezas.dp(alto))
+        }
+        refrescar()
+    }
+
+    private fun ponerVelocidad(nueva: Float) {
+        velocidad = nueva
+        motor?.velocidad = nueva
+        ritmo.text = Velocidades.nombre(nueva)
+        ritmo.contentDescription = "Velocidad: ${Velocidades.nombre(nueva)}"
+        mostrarControles()
+    }
+
+    private fun saltar(sentido: Int) {
+        alSaltar(sentido)
+        mostrarControles()
     }
 
     private fun alMover(accion: (Int) -> Unit, agarrada: (Boolean) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
@@ -296,9 +369,10 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private fun refrescar() {
         val video = lienzo.actual.esVideo
         filaTiempo.visibility = if (video) View.VISIBLE else View.GONE
-        marcha.visibility = filaTiempo.visibility
-        sonido.visibility = if (video) View.VISIBLE else View.INVISIBLE
-        modos.visibility = sonido.visibility
+        for (boton in BotonVisor.entries) {
+            val seVe = (video || !boton.soloVideo) && (boton != BotonVisor.VOLUMEN || cabeVolumen)
+            vista(boton).visibility = if (seVe) View.VISIBLE else View.GONE
+        }
         marcar(bucle, enBucle)
         marcar(seguir, Opciones.videoSiguiente)
         anterior.isEnabled = lienzo.puede(-1)
@@ -528,6 +602,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             val motor = motor ?: ReproductorMedia3(this, this).also { motor = it }
             motor.enSilencio = enSilencio
             motor.enBucle = enBucle
+            motor.velocidad = velocidad
             // Al volver a la ventana se queda donde estaba, en pausa.
             motor.abrir(archivo, hoja.ponerPantalla(), desde ?: 0, enMarcha = desde == null)
             refrescar()
@@ -584,6 +659,15 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         motor?.enSilencio = enSilencio
         refrescar()
         mostrarControles()
+    }
+
+    override fun alAlternar() = alternarMarcha()
+
+    /** Al levantar el dedo vuelve a la velocidad que tenía. */
+    override fun alMantener(puesto: Boolean) {
+        val motor = motor?.takeIf { hojaAbierta != null } ?: return
+        motor.velocidad = if (puesto) maxOf(2f, velocidad * 2).coerceAtMost(4f) else velocidad
+        if (puesto) indicar(Velocidades.nombre(motor.velocidad))
     }
 
     private var saltado = 0
