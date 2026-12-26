@@ -381,11 +381,11 @@ class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
         titulo("Abrir los ZIP con")
         elegir(AbreZip.entries, Opciones.abreZip, 1, { it.titulo }) { Opciones.abreZip = it }
         titulo("Miniaturas de lo que hay en un ZIP")
-        elegir(listOf(true, false), Opciones.guardarMiniaturasZip, 1, { if (it) "Guardarlas en PiExplorer" else "Hacerlas cada vez" }) {
+        elegir(listOf(true, false), Opciones.guardarMiniaturasZip, 1, { if (it) "Guardarlas en la aplicación" else "Solo en memoria, hasta que se cierre" }) {
             Opciones.guardarMiniaturasZip = it
             if (!it) Miniaturas.borrarZip()
         }
-        explicacion("Otras aplicaciones no pueden verlas, y se borran cuando el ZIP se borra o cambia.")
+        explicacion("Las guardadas no las pueden ver otras aplicaciones, y se borran cuando el ZIP se borra o cambia. Al elegir «Solo en memoria» se borran las que haya.")
         boton("Borrar las miniaturas de todos los ZIP") {
             Miniaturas.borrarZip { ocupaban ->
                 Aviso.mostrar(ventana, if (ocupaban == 0L) "No había miniaturas guardadas" else "Miniaturas borradas: ${Formatter.formatFileSize(ventana, ocupaban)}")
