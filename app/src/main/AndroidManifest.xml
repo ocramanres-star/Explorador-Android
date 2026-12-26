@@ -19,8 +19,12 @@
     <!-- Para que las copias y transferencias sigan sin ninguna ventana a la vista. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Para el ecualizador. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <application
         android:allowBackup="false"
@@ -83,6 +87,14 @@
             android:resizeableActivity="true"
             android:theme="@style/Visor" />
 
+        <!-- La música y su cola. Solo hay una. -->
+        <activity
+            android:name=".VentanaAudio"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation"
+            android:exported="false"
+            android:resizeableActivity="true" />
+
         <activity
             android:name=".TraerVentana"
             android:excludeFromRecents="true"
@@ -90,6 +102,35 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Lo que se pulsa en un widget o en un acceso directo. No es pública: otra aplicación no puede hacer que se abra un archivo. -->
+        <activity
+            android:name=".AbrirDeFuera"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Elegir la carpeta de un widget. La abre Android al ponerlo. -->
+        <activity
+            android:name=".VentanaWidget"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Elegir" />
+
+        <receiver
+            android:name=".WidgetCarpeta"
+            android:exported="false"
+            android:label="@string/widget_carpeta">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_carpeta" />
+        </receiver>
 
         <provider
             android:name=".ProveedorArchivos"
@@ -113,5 +154,10 @@
             android:name=".ServicioTransferencias"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".ServicioAudio"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

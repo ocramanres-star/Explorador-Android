@@ -102,6 +102,8 @@ class ServicioTransferencias : Service() {
     companion object {
         private const val AVISO = 1
         private const val CANAL = "transferencias"
+        private const val AVISO_PENDIENTES = 2
+        private const val CANAL_PENDIENTES = "pendientes"
         private const val PAUSAR = "app.explorador.PAUSAR"
         private const val CANCELAR = "app.explorador.CANCELAR"
         private const val LIMITE = 6 * 60 * 60 * 1000L
@@ -114,6 +116,25 @@ class ServicioTransferencias : Service() {
 
         fun actualizar() {
             activo?.refrescar()
+        }
+
+        /** Sin ninguna ventana a la vista, lo que ha fallado se dice en una notificación. */
+        fun avisarPendientes(contexto: Context) {
+            val avisos = contexto.getSystemService(NotificationManager::class.java)
+            val ultima = Pendientes.lista.lastOrNull() ?: return avisos.cancel(AVISO_PENDIENTES)
+            if (MainActivity.visibles.isNotEmpty()) return
+            avisos.createNotificationChannel(NotificationChannel(CANAL_PENDIENTES, "Copias que han fallado", NotificationManager.IMPORTANCE_DEFAULT))
+            val abrir = PendingIntent.getActivity(contexto, 0, Intent(contexto, TraerVentana::class.java), PendingIntent.FLAG_IMMUTABLE)
+            avisos.notify(
+                AVISO_PENDIENTES,
+                Notification.Builder(contexto, CANAL_PENDIENTES)
+                    .setSmallIcon(R.drawable.ic_documentos)
+                    .setContentTitle(ultima.titulo)
+                    .setContentText("${ultima.motivo ?: "Se interrumpió"}. Toca para reintentarlo.")
+                    .setAutoCancel(true)
+                    .setContentIntent(abrir)
+                    .build(),
+            )
         }
     }
 }

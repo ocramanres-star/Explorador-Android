@@ -6,6 +6,7 @@ import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
@@ -43,7 +44,17 @@ import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
+import app.explorador.mega.UnidadMega
+import app.explorador.nube.Cuentas
+import app.explorador.nube.UnidadServicio
+import app.explorador.red.DialogoServidor
+import app.explorador.red.Redes
+import app.explorador.red.UnidadRed
 import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.time.LocalDate
+import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
@@ -78,6 +89,8 @@ open class MainActivity : Activity() {
     private lateinit var recientes: PanelRecientes
     private lateinit var acoplados: List<Cajon>
     private lateinit var barraProgreso: BarraProgreso
+    private lateinit var barraAudio: BarraAudio
+    private val musicaHaCambiado: () -> Unit = { if (::barraAudio.isInitialized) barraAudio.mostrar() }
     private lateinit var mensaje: Mensaje
     private lateinit var dialogos: Dialogos
     private lateinit var panel: PanelNavegacion
@@ -111,11 +124,14 @@ open class MainActivity : Activity() {
     private val carpeta get() = zona.carpeta
     private val enPapelera get() = zona.enPapelera
 
-    /** La papelera, la página de inicio o el historial: ahí no se puede crear, pegar ni cambiar nada. */
-    private val sinCambios get() = zona.enPapelera || zona.enInicio || zona.enRecientes
+    /** La papelera, la página de inicio, el historial o un ZIP: ahí no se puede crear, pegar ni cambiar nada. */
+    private val sinCambios get() = zona.enPapelera || zona.enInicio || zona.enRecientes || zona.enZip
+
+    /** Tampoco se puede crear ni pegar en los resultados de una búsqueda, pero lo encontrado sí se puede cambiar. */
+    private val sinCarpeta get() = sinCambios || zona.enBusqueda
 
     /** La carpeta en la que se está, si es una de verdad. */
-    val carpetaVisible get() = carpeta.takeIf { !sinCambios }
+    val carpetaVisible get() = carpeta.takeIf { !sinCarpeta }
 
     /** En ventanas estrechas el panel solo se ve al pedirlo. */
     private var estrecha = false
@@ -143,15 +159,20 @@ open class MainActivity : Activity() {
         Cronometro.marcar("onCreate")
         super.onCreate(guardado)
         Opciones.iniciar(this)
+        Miniaturas.iniciar(applicationContext)
         if (guardado == null && bastaConLaAbierta()) return
         if (!hayAlgoQueHacer()) return
         Recientes.iniciar(this)
+        Pendientes.iniciar(this)
+        Audio.iniciar(this)
         numero = guardado?.getInt(NUMERO) ?: (ultimoNumero + 1)
         ultimoNumero = maxOf(ultimoNumero, numero)
         reparto = guardado?.getFloat(REPARTO, 0.5f) ?: 0.5f
         cerrandoTodas = false
         Cronometro.marcar("ajustes")
         Mega.iniciar(this)
+        Redes.iniciar(this)
+        Cuentas.iniciar(this)
         leerUnidades()
         Cronometro.marcar("unidades")
         distribucion = inicial(guardado)
@@ -166,10 +187,17 @@ open class MainActivity : Activity() {
             }
         }
         abiertas += this
+        Audio.oyentes += musicaHaCambiado
         Operaciones.alCambiar = {
             abiertas.forEach { it.mostrarTareas() }
             repartirPreguntas()
         }
+        Pendientes.alCambiar = {
+            abiertas.forEach { it.mostrarTareas() }
+            abiertas.firstOrNull()?.let { ServicioTransferencias.avisarPendientes(it.applicationContext) }
+        }
+        Redes.alCambiar = { abiertas.forEach { it.serviciosHanCambiado() } }
+        Cuentas.alCambiar = Redes.alCambiar
         Mega.alCambiar = { archivos -> abiertas.forEach { it.megaHaCambiado(archivos) } }
 
         tema = Tema.actual(this)
@@ -180,12 +208,15 @@ open class MainActivity : Activity() {
         montar()
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::gestoAtras)
         avisoInicial?.let(mensaje::mostrarAlAbrir)
+        intent.getStringExtra(POR_ABRIR)?.let(pedidos::remove)?.let(::abrirPedido)
         if (pestanaPendiente) {
             pestanaPendiente = false
             nuevaPestana()
         }
         // Al elegir un tema la ventana se vuelve a crear, y las opciones siguen donde estaban.
-        guardado?.getStringArrayList(OPCIONES)?.let { ruta -> raiz.post { if (!isFinishing) abrirOpciones(*ruta.toTypedArray()) } }
+        guardado?.getStringArrayList(OPCIONES)?.let { ruta ->
+            raiz.post { if (!isFinishing) abrirOpciones(ruta, guardado.getInt(DESPLAZADO)) }
+        }
     }
 
     /**
@@ -229,6 +260,7 @@ open class MainActivity : Activity() {
     fun contenidoListo() {
         Cronometro.terminar(this)
         Mega.conectar()
+        Pendientes.leer(lector)
         if (selectorAvisado || !Environment.isExternalStorageManager()) return
         // El selector de Android pudo mirar lo que había antes de tener permiso.
         selectorAvisado = true
@@ -282,6 +314,7 @@ open class MainActivity : Activity() {
     private fun disponible(carpeta: Elemento) = when (Unidades.de(unidades, carpeta.id)) {
         null -> false
         is UnidadLocal -> !Environment.isExternalStorageManager() || File(carpeta.id).isDirectory
+        is UnidadZip -> UnidadZip.existe(carpeta.id)
         else -> true
     }
 
@@ -303,7 +336,7 @@ open class MainActivity : Activity() {
         AlAbrirNueva.MISMA -> carpeta
     }
 
-    private fun pestanaEn(destino: Elemento) = Pestana(destino, vista = Opciones.vista, orden = Opciones.orden)
+    private fun pestanaEn(destino: Elemento) = Pestana(destino)
 
     override fun onStart() {
         super.onStart()
@@ -329,6 +362,8 @@ open class MainActivity : Activity() {
     override fun onStop() {
         visibles -= this
         zonas.values.forEach(Zona::dejarDeVigilar)
+        // Los cambios hechos fuera de la app, y los de las opciones, se ven al volver al escritorio.
+        WidgetCarpeta.haCambiado(this)
         // Con varias ventanas, lo último abierto es lo de la última en la que se ha estado.
         if (encargo == null && !distribucion.vacia && ultimaActiva == numero && !cerrandoTodas) Opciones.sesion = Sesion.escribir(distribucion)
         getSystemService(StorageManager::class.java).unregisterStorageVolumeCallback(alCambiarUnidades)
@@ -345,6 +380,7 @@ open class MainActivity : Activity() {
     override fun onDestroy() {
         opciones?.dismiss()
         abiertas -= this
+        Audio.oyentes -= musicaHaCambiado
         super.onDestroy()
     }
 
@@ -352,7 +388,10 @@ open class MainActivity : Activity() {
         super.onSaveInstanceState(salida)
         salida.putInt(NUMERO, numero)
         salida.putFloat(REPARTO, reparto)
-        opciones?.let { salida.putStringArrayList(OPCIONES, ArrayList(it.ruta)) }
+        opciones?.let {
+            salida.putStringArrayList(OPCIONES, ArrayList(it.ruta))
+            salida.putInt(DESPLAZADO, it.desplazado)
+        }
         if (!distribucion.vacia) salida.putString(DISTRIBUCION, Sesion.escribir(distribucion))
     }
 
@@ -376,7 +415,7 @@ open class MainActivity : Activity() {
         }
         cabezas = Horizontal(this)
         pies = Horizontal(this)
-        barraProgreso = BarraProgreso(this, piezas)
+        barraProgreso = BarraProgreso(this, piezas, ::reintentar) { Pendientes.quitar(listOf(it)) }
         construirComandos()
         construirCentro()
         construirAcoplados()
@@ -387,6 +426,8 @@ open class MainActivity : Activity() {
         raiz.addView(franja, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         raiz.addView(piezas.linea(), MATCH_PARENT, dp(1))
         raiz.addView(barraProgreso, MATCH_PARENT, WRAP_CONTENT)
+        barraAudio = BarraAudio(this, piezas)
+        raiz.addView(barraAudio, MATCH_PARENT, WRAP_CONTENT)
         raiz.addView(pies, MATCH_PARENT, WRAP_CONTENT)
         barraEncargo = encargo?.let(::hacerBarraEncargo)?.also {
             raiz.addView(piezas.linea(), MATCH_PARENT, dp(1))
@@ -401,10 +442,11 @@ open class MainActivity : Activity() {
 
     private fun construirComandos() {
         val fuera = { !enPapelera }
-        val enCarpeta = { !sinCambios }
+        val enCarpeta = { !sinCarpeta }
         val enHistorial = { zona.enRecientes }
         val deVerdad = { !enPapelera && !zona.enRecientes }
         val conSeleccion = { lista.seleccion.cantidad > 0 }
+        val conCambio = { conSeleccion() && !zona.enZip }
         val comandos = listOf(
             Comando("Restaurar", R.drawable.ic_restaurar, 0, conTexto = true, visible = { enPapelera }, disponible = conSeleccion) { restaurar() },
             Comando(
@@ -416,23 +458,27 @@ open class MainActivity : Activity() {
             Comando("Limpiar historial", R.drawable.ic_papelera, 0, conTexto = true, visible = enHistorial, disponible = { Recientes.lista.isNotEmpty() }) {
                 limpiarRecientes()
             },
-            Comando("Nueva carpeta", R.drawable.ic_carpeta_nueva, 1, conTexto = true, visible = deVerdad, disponible = enCarpeta) { nuevaCarpeta() },
-            Comando("Cortar", R.drawable.ic_cortar, 2, visible = deVerdad, disponible = conSeleccion) { alPortapapeles(cortar = true) },
-            Comando("Copiar", R.drawable.ic_copiar, 2, visible = fuera, disponible = conSeleccion) { alPortapapeles(cortar = false) },
-            Comando("Pegar", R.drawable.ic_pegar, 2, visible = deVerdad, disponible = { Portapapeles.archivos.isNotEmpty() && !sinCambios }) { pegar(carpeta) },
-            Comando("Cambiar nombre", R.drawable.ic_renombrar, 2, visible = deVerdad, disponible = conSeleccion) { renombrar() },
-            Comando("Eliminar", R.drawable.ic_papelera, 2, visible = deVerdad, disponible = conSeleccion) { eliminar(lista.seleccion.elementos) },
-            Comando("Deshacer", R.drawable.ic_deshacer, 3, disponible = { Registro.ultimo != null }) { deshacer() },
-            Comando("Rehacer", R.drawable.ic_rehacer, 3, disponible = { Registro.ultimoDeshecho != null }) { deshacer(rehacer = true) },
+            Comando("Nueva carpeta", R.drawable.ic_carpeta_nueva, 1, tecla = AccionTecla.CARPETA_NUEVA, conTexto = true, visible = deVerdad, disponible = enCarpeta) { nuevaCarpeta() },
+            Comando("Cortar", R.drawable.ic_cortar, 2, tecla = AccionTecla.CORTAR, visible = deVerdad, disponible = conCambio) { alPortapapeles(cortar = true) },
+            Comando("Copiar", R.drawable.ic_copiar, 2, tecla = AccionTecla.COPIAR, visible = fuera, disponible = conSeleccion) { alPortapapeles(cortar = false) },
+            Comando("Pegar", R.drawable.ic_pegar, 2, tecla = AccionTecla.PEGAR, visible = deVerdad, disponible = { Portapapeles.archivos.isNotEmpty() && !sinCarpeta }) { pegar(carpeta) },
+            Comando("Cambiar nombre", R.drawable.ic_renombrar, 2, tecla = AccionTecla.RENOMBRAR, visible = deVerdad, disponible = conCambio) { renombrar() },
+            Comando("Eliminar", R.drawable.ic_papelera, 2, tecla = AccionTecla.ELIMINAR, visible = deVerdad, disponible = conCambio) { eliminar(lista.seleccion.elementos) },
+            Comando(
+                Partes.IMPRIMIR, R.drawable.ic_imprimir, 2, tecla = AccionTecla.IMPRIMIR, visible = fuera,
+                disponible = { sePuedeImprimir(lista.seleccion.elementos) },
+            ) { imprimir(lista.seleccion.elementos) },
+            Comando("Deshacer", R.drawable.ic_deshacer, 3, tecla = AccionTecla.DESHACER, disponible = { Registro.ultimo != null }) { deshacer() },
+            Comando("Rehacer", R.drawable.ic_rehacer, 3, tecla = AccionTecla.REHACER, disponible = { Registro.ultimoDeshecho != null }) { deshacer(rehacer = true) },
             Comando("Ver", R.drawable.ic_ver, 4, conTexto = true, disponible = { !zona.enInicio }, accion = ::menuVer),
-            Comando(Partes.OCULTOS, R.drawable.ic_ocultos, 4, disponible = { !zona.enInicio }, marcado = { Opciones.ocultos }) { alternarOcultos() },
+            Comando(Partes.OCULTOS, R.drawable.ic_ocultos, 4, tecla = AccionTecla.VER_OCULTOS, disponible = { !zona.enInicio }, marcado = { Opciones.ocultos }) { alternarOcultos() },
             Comando("Ordenar", R.drawable.ic_ordenar, 4, conTexto = true, disponible = { !zona.enInicio }, accion = ::menuOrdenar),
-            Comando("Vista previa", R.drawable.ic_previa, 5, marcado = { seVe(Barra.PREVIA) }) { alternarPanel(Barra.PREVIA) },
-            Comando("Historial de recientes", R.drawable.ic_recientes, 5, marcado = { seVe(Barra.RECIENTES) }) { alternarPanel(Barra.RECIENTES) },
-            Comando("Vista doble", R.drawable.ic_vista_doble, 5, conTexto = true, marcado = { distribucion.doble }) { alternarVistaDoble() },
-            Comando("Ventana nueva", R.drawable.ic_ventana, 5, conTexto = true) { ventanaNueva() },
-            Comando("Cerrar todas las ventanas", R.drawable.ic_cerrar_todas, 5) { cerrarTodas() },
-            Comando(Partes.CERRAR_VENTANA, R.drawable.ic_cerrar, 6) { cerrarVentana() },
+            Comando("Vista previa", R.drawable.ic_previa, 5, tecla = AccionTecla.VISTA_PREVIA, marcado = { seVe(Barra.PREVIA) }) { alternarPanel(Barra.PREVIA) },
+            Comando("Historial de recientes", R.drawable.ic_recientes, 5, tecla = AccionTecla.RECIENTES, marcado = { seVe(Barra.RECIENTES) }) { alternarPanel(Barra.RECIENTES) },
+            Comando("Vista doble", R.drawable.ic_vista_doble, 5, tecla = AccionTecla.VISTA_DOBLE, conTexto = true, marcado = { distribucion.doble }) { alternarVistaDoble() },
+            Comando("Ventana nueva", R.drawable.ic_ventana, 5, tecla = AccionTecla.VENTANA_NUEVA, conTexto = true) { ventanaNueva() },
+            Comando("Cerrar todas las ventanas", R.drawable.ic_cerrar_todas, 5, tecla = AccionTecla.CERRAR_VENTANAS) { cerrarTodas() },
+            Comando(Partes.CERRAR_VENTANA, R.drawable.ic_cerrar, 6, tecla = AccionTecla.CERRAR_VENTANA) { cerrarVentana() },
         )
         barraComandos = BarraComandos(this, piezas.para(Barra.COMANDOS), comandos)
         cajonComandos = Cajon(this, piezas, Barra.COMANDOS, barraComandos)
@@ -509,7 +555,7 @@ open class MainActivity : Activity() {
     }
 
     private fun construirAcoplados() {
-        previa = PanelPrevia(this, piezas.para(Barra.PREVIA)) { abrirAqui(it) }
+        previa = PanelPrevia(this, piezas.para(Barra.PREVIA), ::imprimir) { abrirAqui(it) }
         recientes = PanelRecientes(this, piezas.para(Barra.RECIENTES), gestosRecientes, lector)
         acoplados = listOf(Cajon(this, piezas, Barra.PREVIA, previa), Cajon(this, piezas, Barra.RECIENTES, recientes))
         filaCentro = Horizontal(this)
@@ -716,20 +762,25 @@ open class MainActivity : Activity() {
     }
 
     /** Las opciones, abiertas por el apartado de [ruta]. */
-    fun abrirOpciones(vararg ruta: String) {
+    fun abrirOpciones(vararg ruta: String) = abrirOpciones(ruta.toList(), desplazado = 0)
+
+    private fun abrirOpciones(ruta: List<String>, desplazado: Int) {
         opciones?.dismiss()
         opciones = PanelOpciones(this, piezas).apply {
             setOnDismissListener { if (opciones === this) opciones = null }
-            abrir(ruta.toList())
+            abrir(ruta, desplazado)
         }
     }
 
     private fun anadirAlmacenamiento() {
-        // Aquí se añadirán otros servicios y los servidores de la red local.
         val tipos = listOf<Pair<String, () -> Unit>>(
             "MEGA" to {
                 if (Mega.estado is Mega.Estado.Desconectada) DialogoMega.entrar(this) { ir(Mega.unidad.raiz) } else avisar("MEGA ya está añadido")
             },
+            "Google Drive" to {
+                if (Cuentas.correoDrive != null) avisar("Google Drive ya está añadido") else entrarEnDrive(abrirla = true)
+            },
+            "Servidor de la red local" to { DialogoServidor.abrir(this) { ir(it.raiz) } },
         )
         AlertDialog.Builder(this)
             .setTitle("Añadir almacenamiento externo")
@@ -812,6 +863,7 @@ open class MainActivity : Activity() {
         override fun elegir(pestana: Pestana) = cambiar { zona.grupo.activar(pestana) }
         override fun cerrar(pestana: Pestana) = cerrarPestana(pestana)
         override fun nueva() = nuevaPestana()
+        override fun describir(pestana: Pestana) = Descripcion.ruta(unidades, pestana.carpeta)
         override fun menu(pestana: Pestana, ancla: View) = menuPestana(pestana, ancla)
 
         override fun arrastrar(pestana: Pestana, vista: View, puntero: Puntero) {
@@ -869,17 +921,58 @@ open class MainActivity : Activity() {
     // ---- Avisos de las vistas ----
 
     /** Los que se pueden explorar ahora. MEGA, solo si está añadido. */
-    fun almacenamientos() = unidades.filter { it is UnidadLocal || it is UnidadNube && Mega.estado !is Mega.Estado.Desconectada }
+    fun almacenamientos() = unidades.filter { it is UnidadLocal || it is UnidadRed || it is UnidadServicio || it is UnidadMega && Mega.estado !is Mega.Estado.Desconectada }
 
     private fun leerUnidades() {
         val locales = Unidades.locales(this)
-        unidades = locales + UnidadInicio + UnidadRecientes + UnidadPapelera(locales) + Mega.unidad
+        val reales = locales + UnidadInicio + UnidadRecientes + UnidadPapelera(locales) + Mega.unidad + Cuentas.unidades + Redes.unidades
+        unidades = (reales + UnidadZip(reales)).let { it + UnidadBusqueda(it) }
     }
 
     private fun refrescar() {
         leerUnidades()
         panel.rellenar(unidades, principal.carpeta)
         zonas.values.forEach(Zona::refrescar)
+    }
+
+    fun entrarEnDrive(abrirla: Boolean = false) = Cuentas.anadirDrive(this, abrirla) { unidad, fallo -> contarDrive(unidad, fallo, abrirla) }
+
+    private fun contarDrive(unidad: UnidadServicio?, fallo: String?, abrirla: Boolean) {
+        when {
+            isDestroyed -> Unit
+            unidad != null -> if (abrirla) ir(unidad.raiz) else avisar("Google Drive añadido")
+            else -> {
+                val registro = "Paquete: $packageName\nSHA-1: ${huella()}"
+                AlertDialog.Builder(this)
+                    .setTitle("No se ha podido entrar en Google Drive")
+                    .setMessage(
+                        "Motivo: ${fallo?.trimEnd('.')}.\n\nSi no lo has cancelado tú, lo más probable es que falte registrar esta aplicación en la consola de Google, " +
+                            "o que esté registrada con otros datos o con otra cuenta. Tienen que ser exactamente estos:\n\n$registro",
+                    )
+                    .setPositiveButton("Cerrar", null)
+                    .setNeutralButton("Copiar los datos") { _, _ ->
+                        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Registro en Google", registro))
+                    }
+                    .show()
+            }
+        }
+    }
+
+    /** La de la firma con la que está instalada la app, que es por la que la reconoce Google. */
+    private fun huella(): String = runCatching {
+        val firma = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo!!.apkContentsSigners.first()
+        MessageDigest.getInstance("SHA-1").digest(firma.toByteArray()).joinToString(":") { "%02X".format(it) }
+    }.getOrDefault("no se ha podido leer")
+
+    @Deprecated("Android recomienda otra forma que solo existe en las ventanas de AndroidX")
+    override fun onActivityResult(pedido: Int, resultado: Int, datos: Intent?) {
+        super.onActivityResult(pedido, resultado, datos)
+        if (Cuentas.alVolver(pedido, datos) { unidad, fallo -> contarDrive(unidad, fallo, Cuentas.abrirAlEntrar) } && resultado == RESULT_OK) avisar("Entrando en Google Drive…")
+    }
+
+    private fun serviciosHanCambiado() {
+        refrescar()
+        opciones?.alCambiarFuera()
     }
 
     private fun megaHaCambiado(archivos: Boolean) {
@@ -919,15 +1012,25 @@ open class MainActivity : Activity() {
     // ---- Menús ----
 
     private fun menuVer(boton: View) = menu(boton) {
-        opciones(this, 1, Vista.entries, zona.pestana.vista, { it.titulo }) {
-            Opciones.vista = it
-            ponerVista(it)
-        }
+        opciones(this, 1, Vista.entries, zona.forma.vista, { it.titulo }, ::ponerVista)
+        if (Opciones.formaPorCarpeta && !zona.enRecientes) orden(this, "Usar esta vista y este orden en todas") { usarEnTodas(zona.forma) }
         marca(this, "Extensiones de los archivos", Opciones.extensiones) {
             Opciones.extensiones = it
             abiertas.forEach { ventana -> ventana.zonas.values.flatMap(Zona::todas).forEach { zona -> zona.lista.extensiones = it } }
         }
         marca(this, Partes.OCULTOS, Opciones.ocultos) { alternarOcultos() }
+    }
+
+    private fun usarEnTodas(forma: Forma) {
+        val (general, suyas) = Forma(Opciones.vista, Opciones.orden) to Opciones.formas
+        fun poner(nueva: Forma, propias: Map<String, Forma>) {
+            Opciones.vista = nueva.vista
+            Opciones.orden = nueva.orden
+            Opciones.formas = propias
+            formasHanCambiado()
+        }
+        poner(forma, suyas.filterKeys { it == UnidadRecientes.raiz.id })
+        mensaje.mostrar("Todas las carpetas se ven como esta") { poner(general, suyas) }
     }
 
     private fun menuOrdenar(boton: View) = menu(boton) {
@@ -953,7 +1056,11 @@ open class MainActivity : Activity() {
         val tipo = if (elegidos.isEmpty()) TipoMenu.HUECO else TipoMenu.ARCHIVOS
         val puestas = Opciones.menu(tipo).mapNotNull { accion -> hacer(accion, elegidos, ancla)?.let { accion to it } }
         if (puestas.isEmpty()) return avisar("El menú está vacío: elige qué lleva en Opciones > Menú contextual")
+        val acceso = elegidos.singleOrNull()?.takeIf(Acceso::es)
+        zona.subirAncla(puestas.size + (if (zona.enBusqueda) 1 else 0) + if (acceso != null) 1 else 0)
         menu(ancla) {
+            if (zona.enBusqueda) elegidos.singleOrNull()?.let { unico -> orden(this, "Abrir la ubicación") { abrirUbicacion(unico) } }
+            acceso?.let { orden(this, "Ir a donde está el destino") { seguirAcceso(it, ::abrirUbicacion) } }
             puestas.forEach { (accion, hacer) ->
                 val titulo = when (accion) {
                     AccionMenu.DESHACER -> "Deshacer: ${Registro.ultimo?.titulo}"
@@ -987,15 +1094,24 @@ open class MainActivity : Activity() {
         val hecho: () -> Unit = when (accion) {
             AccionMenu.ABRIR -> ({ abrirAqui(unico!!) })
             AccionMenu.ABRIR_CON -> ({ Unidades.de(unidades, unico!!.id)?.let { apertura.abrir(unico, it, elegir = true) } })
-            AccionMenu.ABRIR_PESTANA -> ({ nuevaPestana(carpetaElegida!!) })
-            AccionMenu.ABRIR_OTRA_VISTA -> ({ nuevaPestana(carpetaElegida!!, enLaOtra = true) })
-            AccionMenu.ABRIR_VENTANA -> ({ ventanaNueva(carpetaElegida!!) })
+            AccionMenu.REPRODUCIR_DESPUES -> ({ aLaCola(elegidos, aContinuacion = true) })
+            AccionMenu.A_LA_COLA -> ({ aLaCola(elegidos, aContinuacion = false) })
+            AccionMenu.ABRIR_PESTANA -> ({ conDestino(unico!!) { nuevaPestana(it) } })
+            AccionMenu.ABRIR_OTRA_VISTA -> ({ conDestino(unico!!) { nuevaPestana(it, enLaOtra = true) } })
+            AccionMenu.ABRIR_VENTANA -> ({ conDestino(unico!!) { ventanaNueva(it) } })
             AccionMenu.CORTAR -> ({ alPortapapeles(cortar = true) })
             AccionMenu.COPIAR -> ({ alPortapapeles(cortar = false) })
             AccionMenu.COMPARTIR -> ({ Compartir.enviar(this, elegidos) })
+            AccionMenu.IMPRIMIR -> ({ imprimir(elegidos) })
+            AccionMenu.EXTRAER -> ({ extraer(unico!!) })
+            AccionMenu.COMPRIMIR -> ({ comprimir(elegidos) })
             AccionMenu.PEGAR -> ({ pegar(carpetaElegida ?: aqui!!) })
             AccionMenu.COPIAR_RUTA -> ({ copiarRuta(unico ?: aqui!!) })
             AccionMenu.FAVORITO -> ({ alternarFavoritos(elegidos.ifEmpty { listOf(aqui!!) }) })
+            AccionMenu.ACCESO -> ({ crearAccesos(elegidos, carpetaVisible!!) })
+            AccionMenu.PEGAR_ACCESO -> ({ crearAccesos(Portapapeles.archivos, carpetaElegida ?: aqui!!) })
+            AccionMenu.ASPECTO -> ({ DialogoAspecto.abrir(this, piezas, elegidos.ifEmpty { listOf(aqui!!) }) })
+            AccionMenu.PANTALLA_INICIO -> ({ aPantallaInicio(elegidos.ifEmpty { listOf(aqui!!) }.single()) })
             AccionMenu.CARPETA_NUEVA -> ::nuevaCarpeta
             AccionMenu.RENOMBRAR -> ::renombrar
             AccionMenu.OCULTAR -> ({ ocultar(elegidos) })
@@ -1018,21 +1134,34 @@ open class MainActivity : Activity() {
             AccionMenu.CERRAR_VENTANAS -> ::cerrarTodas
             AccionMenu.OPCIONES -> ({ abrirOpciones() })
             AccionMenu.ACTUALIZAR -> ::refrescar
+            AccionMenu.BUSCAR -> ({ ancla.post { principal.buscar() } })
+            AccionMenu.ESPACIO -> ({ analizar(carpetaElegida ?: aqui!!) })
             AccionMenu.PROPIEDADES -> ({ propiedades(elegidos.ifEmpty { listOf(aqui!!) }) })
         }
         val sePuede = when (accion) {
             AccionMenu.ABRIR -> unico != null
-            AccionMenu.ABRIR_CON -> unico != null && !unico.esCarpeta && encargo == null
-            AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA -> carpetaElegida != null
+            AccionMenu.ABRIR_CON -> unico != null && !unico.esCarpeta && !Acceso.es(unico) && encargo == null
+            AccionMenu.REPRODUCIR_DESPUES -> Audio.activo && vaALaCola(elegidos)
+            AccionMenu.A_LA_COLA -> vaALaCola(elegidos)
+            AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA -> carpetaElegida != null || unico?.let(Acceso::conocido)?.esCarpeta == true
             AccionMenu.COMPARTIR -> Compartir.sePuede(elegidos)
+            AccionMenu.IMPRIMIR -> sePuedeImprimir(elegidos)
+            AccionMenu.EXTRAER -> unico != null && UnidadZip.es(unico)
+            AccionMenu.COMPRIMIR -> elegidos.isNotEmpty() && !sinCambios && elegidos.all { it.id.startsWith("/") }
+            AccionMenu.CORTAR, AccionMenu.RENOMBRAR, AccionMenu.ELIMINAR, AccionMenu.BORRAR -> !zona.enZip
             AccionMenu.PEGAR -> (carpetaElegida ?: aqui) != null && Portapapeles.archivos.isNotEmpty()
             AccionMenu.COPIAR_RUTA -> (unico ?: aqui) != null
             AccionMenu.FAVORITO -> elegidos.ifEmpty { listOfNotNull(aqui) }.let { todos -> todos.isNotEmpty() && todos.all { it.esCarpeta } }
-            AccionMenu.CARPETA_NUEVA -> !sinCambios
+            AccionMenu.ACCESO -> carpetaVisible?.let { sePuedenAccesos(elegidos, it) } == true
+            AccionMenu.PEGAR_ACCESO -> (carpetaElegida ?: aqui)?.let { sePuedenAccesos(Portapapeles.archivos, it) } == true
+            AccionMenu.ASPECTO -> !zona.enZip && elegidos.ifEmpty { listOfNotNull(aqui) }.let { todos -> todos.isNotEmpty() && todos.all { it.esCarpeta } }
+            AccionMenu.PANTALLA_INICIO -> elegidos.ifEmpty { listOfNotNull(aqui) }.singleOrNull()?.let { it.esCarpeta && it.id.startsWith("/") } == true
+            AccionMenu.CARPETA_NUEVA -> !sinCarpeta
             AccionMenu.OCULTAR -> elegidos.isNotEmpty() && !sinCambios
             AccionMenu.DESHACER -> Registro.ultimo != null
             AccionMenu.REHACER -> Registro.ultimoDeshecho != null
             AccionMenu.TODO, AccionMenu.VER, AccionMenu.ORDENAR, AccionMenu.VER_OCULTOS -> !zona.enInicio
+            AccionMenu.ESPACIO -> (carpetaElegida ?: aqui)?.let { !zona.enZip && !esPapelera(it) && Unidades.de(unidades, it.id).let { suya -> suya is UnidadLocal || suya is UnidadNube } } == true
             AccionMenu.PROPIEDADES -> elegidos.isNotEmpty() || aqui != null
             else -> true
         }
@@ -1094,9 +1223,71 @@ open class MainActivity : Activity() {
         if (encargo is Encargo.Elegir) entregar(listOf(real)) else abrirArchivo(real, unidad)
     }
 
-    /** Las fotos y los vídeos, en el visor. */
+    /** Las fotos y los vídeos, en el visor; los ZIP, como carpetas. */
     private fun abrirArchivo(archivo: Elemento, unidad: Unidad, carpeta: List<Elemento> = emptyList()) =
-        if (Visor.esElElegido(archivo)) Visor.abrir(this, unidad, archivo, carpeta) else apertura.abrir(archivo, unidad)
+        when {
+            Acceso.es(archivo) -> seguirAcceso(archivo, ::abrirAqui)
+            Respaldo.es(archivo) && encargo == null -> restaurarOpciones(archivo, unidad)
+            Visor.esElElegido(archivo) -> Visor.abrir(this, unidad, archivo, carpeta)
+            Audio.puede(archivo) && Opciones.abreAudio == AbreCon.VISOR -> oir(archivo, unidad, carpeta)
+            UnidadZip.es(archivo) && Opciones.abreZip == AbreZip.CARPETA && encargo == null -> {
+                anotarReciente(archivo)
+                principal.ir(UnidadZip.carpetaDe(archivo))
+            }
+            else -> apertura.abrir(archivo, unidad)
+        }
+
+    /** Suena enseguida; las demás de la carpeta, si no se saben, se añaden al encontrarlas. */
+    private fun oir(archivo: Elemento, unidad: Unidad, carpeta: List<Elemento>) {
+        if (Opciones.visorEnRecientes) anotarReciente(archivo)
+        val alrededor = if (Opciones.audioCarpeta) Audio.canciones(carpeta, unidad) else emptyList()
+        val conocida = alrededor.indexOfFirst { it.elemento == archivo }
+        if (conocida >= 0 || !Opciones.audioCarpeta) {
+            Audio.poner(if (conocida >= 0) alrededor else Audio.canciones(listOf(archivo), unidad), maxOf(conocida, 0))
+            return Audio.ver(this)
+        }
+        val conOcultos = Opciones.ocultos
+        lector.execute {
+            val suya = runCatching { unidad.padre(archivo) }.getOrNull()
+            val orden = Opciones.forma(suya?.id.orEmpty()).orden
+            val otras = runCatching { suya?.let(unidad::listar) }.getOrNull().orEmpty()
+            val todas = Audio.canciones(orden.aplicar(otras.filter { it == archivo || conOcultos || !estaOculto(it.nombre) }), unidad)
+                .takeIf { suyas -> suyas.any { it.elemento == archivo } } ?: Audio.canciones(listOf(archivo), unidad)
+            runOnUiThread {
+                Audio.poner(todas, todas.indexOfFirst { it.elemento == archivo })
+                if (!isDestroyed) Audio.ver(this)
+            }
+        }
+    }
+
+    /** Las canciones elegidas y las de las carpetas elegidas, con las de dentro. */
+    private fun aLaCola(elegidos: List<Elemento>, aContinuacion: Boolean) {
+        val unidad = Unidades.de(unidades, elegidos.first().id) ?: return
+        val conOcultos = Opciones.ocultos
+        lector.execute {
+            val encontradas = mutableListOf<Elemento>()
+            fun buscar(elementos: List<Elemento>) {
+                for (elemento in elementos) when {
+                    encontradas.size >= MAXIMO_COLA -> return
+                    elemento.esCarpeta -> buscar(
+                        Opciones.forma(elemento.id).orden.aplicar(runCatching { unidad.listar(elemento) }.getOrDefault(emptyList()).filter { conOcultos || !estaOculto(it.nombre) }),
+                    )
+                    Audio.puede(elemento) -> encontradas += elemento
+                }
+            }
+            buscar(elegidos)
+            runOnUiThread {
+                val canciones = Audio.canciones(encontradas, unidad)
+                if (canciones.isEmpty()) return@runOnUiThread avisar("No hay música en lo que has elegido")
+                Audio.anadir(canciones, aContinuacion)
+                avisar(if (canciones.size == 1) "Añadida a la cola" else "${canciones.size} canciones añadidas a la cola")
+            }
+        }
+    }
+
+    /** Sobre una carpeta, solo si ya suena algo: no se sabe si tiene música hasta que se mira. */
+    private fun vaALaCola(elegidos: List<Elemento>) = encargo == null && elegidos.none(::esPapelera) &&
+        (elegidos.any(Audio::puede) || Audio.activo && elegidos.any { it.esCarpeta })
 
     /** Puede haberse movido o borrado desde otra aplicación. */
     private fun buscarReciente(archivo: Elemento, hacer: (Elemento, Unidad) -> Unit) {
@@ -1292,9 +1483,10 @@ open class MainActivity : Activity() {
             val elemento = elegidos.first()
             listOfNotNull(
                 "Tipo: ${Tipos.descripcion(elemento)}",
+                Descripcion.lleva(elemento),
                 "Tamaño: ${Formatter.formatFileSize(this, elemento.tamano)}".takeIf { !elemento.esCarpeta },
                 "Modificado: ${fechaLarga(elemento.modificado)}".takeIf { elemento.modificado > 0 },
-                "Ubicación: ${if (zona.enRecientes) File(elemento.id).parent ?: carpeta.nombre else carpeta.nombre}",
+                "Ubicación: ${if (zona.enRecientes) File(elemento.id).parent ?: carpeta.nombre else lista.sitios?.get(elemento.id) ?: carpeta.nombre}",
             ).joinToString("\n")
         } else {
             val archivos = elegidos.filter { !it.esCarpeta }
@@ -1346,7 +1538,10 @@ open class MainActivity : Activity() {
 
     /** Doble clic, doble toque o Intro. Con Ctrl, una carpeta se abre aparte, donde digan las opciones. */
     fun abrir(archivo: Elemento) {
-        if (Teclas.ctrl && archivo.esCarpeta) abrirAparte(archivo) else abrirAqui(archivo)
+        when {
+            !Teclas.ctrl || !archivo.esCarpeta && !Acceso.es(archivo) || esPapelera(archivo) -> abrirAqui(archivo)
+            else -> conDestino(archivo) { if (it.esCarpeta) abrirAparte(it) else abrirAqui(it) }
+        }
     }
 
     private fun abrirAparte(archivo: Elemento) {
@@ -1362,9 +1557,61 @@ open class MainActivity : Activity() {
         when {
             zona.enRecientes && !archivo.esCarpeta -> abrirReciente(archivo)
             esPapelera(archivo) && archivo != UnidadPapelera.RAIZ -> avisar("Restáuralo para poder abrirlo")
+            Acceso.es(archivo) -> seguirAcceso(archivo, ::abrirAqui)
             !archivo.esCarpeta && encargo is Encargo.Elegir -> entregar(listOf(archivo))
-            !archivo.esCarpeta -> Unidades.de(unidades, archivo.id)?.let { abrirArchivo(archivo, it, lista.archivos) }
+            // Lo que se abre desde un acceso directo no está en esta carpeta.
+            !archivo.esCarpeta -> Unidades.de(unidades, archivo.id)?.let { abrirArchivo(archivo, it, lista.archivos.takeIf { suyos -> archivo in suyos }.orEmpty()) }
             else -> zona.ir(archivo)
+        }
+    }
+
+    // ---- Accesos directos ----
+
+    /** Con [elemento] o, si es un acceso directo, con aquello a lo que lleva. */
+    private fun conDestino(elemento: Elemento, hacer: (Elemento) -> Unit) = if (Acceso.es(elemento)) seguirAcceso(elemento, hacer) else hacer(elemento)
+
+    private fun seguirAcceso(acceso: Elemento, hacer: (Elemento) -> Unit) {
+        val donde = unidades
+        val unidad = Unidades.de(donde, acceso.id) ?: return
+        apertura.conArchivo(acceso, unidad) { copia ->
+            lector.execute {
+                val leido = runCatching { Acceso.leer(copia).also { Acceso.recordar(acceso, it) } }
+                val destino = leido.mapCatching { Acceso.buscar(it, acceso, donde) }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    val nombre = leido.getOrNull()?.nombre
+                    destino.onSuccess { encontrado ->
+                        when {
+                            encontrado == null -> sinDestino(acceso, "«$nombre» se ha movido, ha cambiado de nombre o se ha eliminado.", conEliminar = true)
+                            // Uno que llevase a otro podría no acabar nunca.
+                            Acceso.es(encontrado) -> sinDestino(acceso, "Lleva a otro acceso directo.", conEliminar = false)
+                            else -> hacer(encontrado)
+                        }
+                    }.onFailure { sinDestino(acceso, "No se puede abrir${nombre?.let { suyo -> " «$suyo»" }.orEmpty()}: ${motivo(it)}.", conEliminar = false) }
+                }
+            }
+        }
+    }
+
+    private fun sinDestino(acceso: Elemento, porQue: String, conEliminar: Boolean) {
+        AlertDialog.Builder(this)
+            .setTitle("El acceso directo no funciona")
+            .setMessage(porQue)
+            .setPositiveButton("Cerrar", null)
+            .apply { if (conEliminar) setNeutralButton("Eliminar el acceso directo") { _, _ -> eliminar(listOf(acceso)) } }
+            .show()
+    }
+
+    /** Un acceso directo a otro acceso directo no sirve de nada. */
+    private fun sePuedenAccesos(destinos: List<Elemento>, carpeta: Elemento) = destinos.isNotEmpty() && destinos.none { Acceso.es(it) || esPapelera(it) } &&
+        !esPapelera(carpeta) && Unidades.de(unidades, carpeta.id).let { it is UnidadLocal || it is UnidadNube }
+
+    private fun crearAccesos(destinos: List<Elemento>, carpeta: Elemento) {
+        val titulo = if (destinos.size == 1) "Crear acceso directo" else "Crear accesos directos"
+        enseguida(titulo, { it.crearAccesos(destinos, carpeta, cacheDir) }) { resultado ->
+            anotar(titulo, resultado)
+            verDespues(resultado)
+            contarResultado(if (resultado.hechos == 1) "Acceso directo creado" else "Accesos directos creados", resultado, "No se han podido crear algunos accesos directos")
         }
     }
 
@@ -1446,13 +1693,16 @@ open class MainActivity : Activity() {
         val elegidos = lista.seleccion.elementos
         when (accion) {
             AccionTecla.ABRIR -> abrirAqui(elegidos.singleOrNull() ?: return false)
-            AccionTecla.ABRIR_APARTE -> elegidos.singleOrNull()?.let { if (it.esCarpeta) abrirAparte(it) else abrirAqui(it) } ?: return false
+            AccionTecla.ABRIR_APARTE -> elegidos.singleOrNull()?.let { unico ->
+                if (esPapelera(unico)) abrirAqui(unico) else conDestino(unico) { if (it.esCarpeta) abrirAparte(it) else abrirAqui(it) }
+            } ?: return false
             AccionTecla.PROPIEDADES -> propiedades(realesDe(zona, elegidos).ifEmpty { return false })
             AccionTecla.SUBIR -> zona.subir()
             AccionTecla.ATRAS -> zona.atras()
             AccionTecla.ADELANTE -> zona.adelante()
             AccionTecla.DIRECCION -> zona.editarDireccion()
             AccionTecla.ACTUALIZAR -> refrescar()
+            AccionTecla.BUSCAR -> principal.buscar()
             AccionTecla.COPIAR -> alPortapapeles(cortar = false)
             AccionTecla.CORTAR -> alPortapapeles(cortar = true)
             AccionTecla.PEGAR -> pegar(carpeta)
@@ -1481,6 +1731,7 @@ open class MainActivity : Activity() {
             AccionTecla.VER_ICONOS -> ponerVista(Vista.ICONOS)
             AccionTecla.VER_LISTA -> ponerVista(Vista.LISTA)
             AccionTecla.VER_DETALLES -> ponerVista(Vista.DETALLES)
+            AccionTecla.IMPRIMIR -> realesDe(zona, elegidos).let { if (sePuedeImprimir(it)) imprimir(it) else return false }
         }
         return true
     }
@@ -1503,7 +1754,7 @@ open class MainActivity : Activity() {
             lista.avisarSeleccion()
         }
         when (accion) {
-            AccionGesto.PESTANA -> if (tocado.esCarpeta && !esPapelera(tocado)) nuevaPestana(tocado) else abrirAqui(tocado)
+            AccionGesto.PESTANA -> if (esPapelera(tocado)) abrirAqui(tocado) else conDestino(tocado) { if (it.esCarpeta) nuevaPestana(it) else abrirAqui(it) }
             AccionGesto.PROPIEDADES -> propiedades(realesDe(zona, seleccion.elementos))
             AccionGesto.RENOMBRAR -> renombrar()
             AccionGesto.ELIMINAR -> eliminarElegidos(paraSiempre = zona.enPapelera)
@@ -1638,17 +1889,21 @@ open class MainActivity : Activity() {
         if (Teclas.mayus) Pruebas.superada(this, Pruebas.Prueba.MAYUS)
 
         if (accion != Accion.PREGUNTAR || esPapelera(destino)) {
-            transferir(arrastre.archivos, destino, mover = accion == Accion.MOVER)
+            transferir(arrastre.archivos, destino, llevar = accion == Accion.MOVER)
             return
         }
         val ancla = if (vista === zona.vistaLista) zona.ancla(evento.x, evento.y) else zona.ancla()
         PopupMenu(this, ancla).apply {
             menu.add("Copiar aquí").setOnMenuItemClickListener {
-                transferir(arrastre.archivos, destino, mover = false)
+                transferir(arrastre.archivos, destino, llevar = false)
                 true
             }
             menu.add("Mover aquí").setOnMenuItemClickListener {
-                transferir(arrastre.archivos, destino, mover = true)
+                transferir(arrastre.archivos, destino, llevar = true)
+                true
+            }
+            if (sePuedenAccesos(arrastre.archivos, destino)) menu.add("Crear acceso directo aquí").setOnMenuItemClickListener {
+                crearAccesos(arrastre.archivos, destino)
                 true
             }
             menu.add("Cancelar")
@@ -1656,8 +1911,10 @@ open class MainActivity : Activity() {
         }
     }
 
-    private fun transferir(archivos: List<Elemento>, destino: Elemento, mover: Boolean) {
+    private fun transferir(archivos: List<Elemento>, destino: Elemento, llevar: Boolean) {
         val desde = Unidades.de(unidades, archivos.first().id) ?: return
+        // De un ZIP no se puede quitar nada: siempre se copia.
+        val mover = llevar && desde !is UnidadZip
         val hacia = Unidades.de(unidades, destino.id) ?: return
         if (hacia is UnidadPapelera) return eliminar(archivos)
         if (hacia is UnidadVirtual) return avisar("En «${hacia.nombre}» no se guardan archivos: elige una carpeta")
@@ -1672,7 +1929,18 @@ open class MainActivity : Activity() {
             "${if (mover) "Moviendo" else "Copiando"} $cuantos a ${destino.nombre}",
             conDatos = true, nube = desde as? UnidadNube ?: hacia as? UnidadNube,
         )
-        lanzar(tarea, { Traslado(it).transferir(archivos, desde, destino, hacia, mover) }) { resultado ->
+        var pendientes = emptyList<Pendiente>()
+        val trabajo = { guia: Tarea ->
+            val diario = Pendientes.empezar(archivos, destino, mover)
+            try {
+                Traslado(guia, diario::hecho).transferir(archivos, desde, destino, hacia, mover).also { resultado ->
+                    pendientes = Pendientes.de(resultado.fallos, mover).onEach(Pendientes::escribir)
+                }
+            } finally {
+                diario.cerrar()
+            }
+        }
+        lanzar(tarea, trabajo) { resultado ->
             val velocidad = if (resultado.bytesCopiados > 0 && resultado.msCopiando > 0) {
                 "${resultado.bytesCopiados / 1000 / resultado.msCopiando} MB/s"
             } else {
@@ -1688,11 +1956,140 @@ open class MainActivity : Activity() {
             if (desde is UnidadNube || hacia is UnidadNube) Mega.actualizarEspacio()
             val verbo = if (mover) "Movido" else "Copiado"
             anotar(if (mover) "Mover $cuantos" else "Copiar $cuantos", resultado)
-            contarResultado(verbo, resultado, "Algunos elementos no se han podido ${if (mover) "mover" else "copiar"}") {
-                resultado.fallos.groupBy { it.destino ?: destino }.forEach { (sitio, fallos) ->
-                    transferir(fallos.map { it.elemento }, sitio, mover)
+            Pendientes.anadir(pendientes)
+            contarResultado(
+                verbo, resultado, "Algunos elementos no se han podido ${if (mover) "mover" else "copiar"}",
+                alReintentar = pendientes.takeIf { it.isNotEmpty() }?.let { { it.forEach(::reintentar) } },
+                alDescartar = pendientes.takeIf { it.isNotEmpty() }?.let { { Pendientes.quitar(it) } },
+            )
+        }
+    }
+
+    /** Si falta la tarjeta o la unidad, sigue anotado para cuando se conecte. */
+    private fun reintentar(pendiente: Pendiente) {
+        // Se ha podido pulsar a la vez en otra ventana.
+        if (pendiente !in Pendientes.lista) return
+        leerUnidades()
+        if (Unidades.de(unidades, pendiente.origenes.first().id) == null) return avisar("Conecta antes la unidad de la que se copiaba")
+        if (Unidades.de(unidades, pendiente.destino.id) == null) return avisar("Conecta antes la unidad en la que está «${pendiente.destino.nombre}»")
+        Pendientes.quitar(listOf(pendiente))
+        transferir(pendiente.origenes, pendiente.destino, pendiente.mover)
+    }
+
+    // ---- Imprimir ----
+
+    private fun sePuedeImprimir(elegidos: List<Elemento>) =
+        encargo == null && elegidos.none(::esPapelera) && Impresion.de(elegidos) != null && Impresion.disponible(this)
+
+    private fun imprimir(elegidos: List<Elemento>) {
+        val modo = Impresion.de(elegidos) ?: return
+        fun traer(faltan: List<Elemento>, listos: List<File>) {
+            val siguiente = faltan.firstOrNull()
+                ?: return Impresion.empezar(this, listos, modo) { avisar("No se puede imprimir: $it") }
+            val unidad = Unidades.de(unidades, siguiente.id) ?: return
+            if (modo == Impresion.OTRA) {
+                // Esa aplicación va a tapar esta ventana: el aviso tiene que verse encima.
+                Toast.makeText(applicationContext, "Imprímelo con el menú de la aplicación que se abre", Toast.LENGTH_LONG).show()
+                return apertura.abrir(siguiente, unidad)
+            }
+            apertura.conArchivo(siguiente, unidad) { traer(faltan.drop(1), listos + it) }
+        }
+        traer(elegidos, emptyList())
+    }
+
+    // ---- Pantalla de inicio de Android ----
+
+    private fun aPantallaInicio(carpeta: Elemento) {
+        AlertDialog.Builder(this)
+            .setTitle("Poner «${carpeta.nombre}» en la pantalla de inicio")
+            .setItems(arrayOf("Un widget con sus archivos", "Un icono que la abre")) { _, cual ->
+                // Android pide que se le pregunte fuera del hilo principal.
+                lector.execute {
+                    val pedido = runCatching { if (cual == 0) WidgetCarpeta.pedir(this, carpeta) else WidgetCarpeta.pedirAcceso(this, carpeta) }.getOrDefault(false)
+                    if (!pedido) runOnUiThread { avisar("Tu pantalla de inicio no deja añadirlo desde aquí") }
                 }
             }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /** Desde un widget o un acceso directo, con esta ventana ya abierta. */
+    fun abrirDeFuera(carpeta: String, archivo: String?) {
+        nuevaPestana(Elemento(carpeta, File(carpeta).name, esCarpeta = true))
+        archivo?.let(::abrirPedido)
+    }
+
+    private fun abrirPedido(id: String) = abrirReciente(Elemento(id, File(id).name, esCarpeta = false))
+
+    // ---- Guardar y restaurar las opciones ----
+
+    /** En Descargas, con la fecha en el nombre. */
+    fun guardarOpciones(alTerminar: () -> Unit) {
+        val texto = Opciones.respaldo()
+        lector.execute {
+            val hecho = runCatching {
+                val carpeta = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
+                val nombre = nombreLibre("Opciones ${LocalDate.now()}.${Respaldo.EXTENSION}", esCarpeta = false) { File(carpeta, it).exists() }
+                File(carpeta, nombre).apply { writeText(texto) }
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                hecho.onSuccess { avisar("Guardadas en Descargas: ${it.name}") }.onFailure { avisar("No se han podido guardar: ${it.message}") }
+                alTerminar()
+            }
+        }
+    }
+
+    fun restaurarOpciones(archivo: Elemento, unidad: Unidad) = apertura.conArchivo(archivo, unidad) { copia ->
+        lector.execute {
+            val leidas = runCatching {
+                if (copia.length() > 5_000_000) throw IOException("no es un archivo de opciones de PiExplorer")
+                Respaldo.leer(copia.readText())
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                leidas.onFailure { avisar("No se pueden restaurar: ${it.message}") }.onSuccess { preguntarRestaurar(archivo.nombre, it) }
+            }
+        }
+    }
+
+    private fun preguntarRestaurar(nombre: String, nuevas: Map<String, Any>) {
+        AlertDialog.Builder(this)
+            .setTitle("¿Restaurar las opciones?")
+            .setMessage("Las de «$nombre» sustituirán a todas las de ahora. Tus archivos, tus pestañas y tu cuenta de MEGA no cambian.")
+            .setPositiveButton("Restaurar") { _, _ ->
+                runCatching { Opciones.restaurar(nuevas) }
+                    .onSuccess { rehacerTodas(this) }
+                    .onFailure { avisar("No se pueden restaurar: ${it.message}") }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    // ---- ZIP ----
+
+    private fun extraer(zip: Elemento) {
+        val hacia = Unidades.de(unidades, zip.id) as? UnidadLocal ?: return
+        val unidad = unidades.filterIsInstance<UnidadZip>().first()
+        lanzar(Tarea("Extrayendo ${zip.nombre}", conDatos = true), { TrabajoZip(it).extraer(zip, unidad, hacia) }) { resultado ->
+            anotar("Extraer ${zip.nombre}", resultado)
+            verDespues(resultado)
+            contarResultado("Extraído", resultado, "No se ha podido extraer") { extraer(zip) }
+        }
+    }
+
+    /** El ZIP queda en la carpeta en la que se está o, en una búsqueda, al lado del primero. */
+    private fun comprimir(elegidos: List<Elemento>) {
+        val hacia = Unidades.de(unidades, elegidos.first().id) as? UnidadLocal ?: return
+        val aqui = carpetaVisible
+        val cuantos = Operaciones.contar(elegidos.size)
+        lanzar(
+            Tarea("Comprimiendo $cuantos", conDatos = true),
+            { TrabajoZip(it).comprimir(elegidos, aqui ?: hacia.padre(elegidos.first()) ?: hacia.raiz, hacia) },
+        ) { resultado ->
+            anotar("Comprimir $cuantos", resultado)
+            verDespues(resultado)
+            contarResultado("Comprimido", resultado, "No se ha podido comprimir") { comprimir(elegidos) }
         }
     }
 
@@ -1719,6 +2116,7 @@ open class MainActivity : Activity() {
     /** Da los archivos a la otra aplicación, y esta ventana termina. Los de la nube hay que traerlos antes. */
     private fun entregar(elegidos: List<Elemento>) {
         val pedido = encargo as? Encargo.Elegir ?: return
+        elegidos.singleOrNull()?.takeIf(Acceso::es)?.let { return seguirAcceso(it, ::abrirAqui) }
         if (elegidos.isEmpty() || elegidos.any { it.esCarpeta || esPapelera(it) }) return avisar("Elige archivos, no carpetas")
         if (!elegidos.all(pedido::admite)) return avisar("La otra aplicación no pide este tipo de archivo. Puedes verlos con «Ver todos los archivos»")
         fun traer(faltan: List<Elemento>, listos: List<File>) {
@@ -1766,6 +2164,13 @@ open class MainActivity : Activity() {
         Operaciones.lanzar(applicationContext, tarea, trabajo) { resultado ->
             val movidos = resultado.cambios.filterIsInstance<Cambio.Movido>().fold(Opciones.favoritos, Favoritos::seguir)
             if (movidos != Opciones.favoritos) ponerFavoritos(movidos)
+            val vestidas = resultado.cambios.filterIsInstance<Cambio.Movido>().fold(Opciones.aspectos, Aspecto::seguir)
+            if (vestidas != Opciones.aspectos) ponerAspectos(vestidas)
+            val formas = resultado.cambios.filterIsInstance<Cambio.Movido>().fold(Opciones.formas, Formas::seguir)
+            if (formas != Opciones.formas) Opciones.formas = formas
+            WidgetCarpeta.seguir(this, resultado.cambios.filterIsInstance<Cambio.Movido>())
+            WidgetCarpeta.haCambiado(this)
+            Miniaturas.limpiarZip()
             val seguidos = resultado.cambios.filterIsInstance<Cambio.Movido>().fold(Recientes.lista, Recientes::seguir)
             if (seguidos != Recientes.lista) ponerRecientes(seguidos)
             abiertas.forEach { it.refrescar() }
@@ -1785,7 +2190,7 @@ open class MainActivity : Activity() {
     private fun anotar(titulo: String, resultado: Resultado) = Registro.anotar(Registro.Paso(titulo, resultado.cambios))
 
     /** Dice cómo ha ido y ofrece deshacerlo o, si algo ha fallado, volver a intentarlo. */
-    private fun contarResultado(hecho: String, resultado: Resultado, tituloFallos: String, alReintentar: (() -> Unit)? = null) {
+    private fun contarResultado(hecho: String, resultado: Resultado, tituloFallos: String, alDescartar: (() -> Unit)? = null, alReintentar: (() -> Unit)? = null) {
         val texto = "$hecho: ${Operaciones.contar(resultado.hechos)}"
         val paso = Registro.ultimo?.takeIf { it.cambios === resultado.cambios }
         when {
@@ -1795,11 +2200,11 @@ open class MainActivity : Activity() {
                 paso?.let { { if (Registro.ultimo === it) deshacer() else avisar("Ya has hecho otra cosa después. Usa el botón «Deshacer»") } },
             )
         }
-        if (resultado.fallos.isNotEmpty() && !isDestroyed) dialogos.fallos(tituloFallos, resultado.fallos, alReintentar)
+        if (resultado.fallos.isNotEmpty() && !isDestroyed) dialogos.fallos(tituloFallos, resultado.fallos, alReintentar, alDescartar)
     }
 
     private fun nuevaCarpeta() {
-        if (sinCambios) return
+        if (sinCarpeta) return
         val sitio = carpeta
         val propuesto = nombreLibre("Nueva carpeta", esCarpeta = true) { ocupado(it) }
         dialogos.nombre("Nueva carpeta", Dialogos.CREAR, propuesto, esCarpeta = true, { ocupado(it) }) { nombre ->
@@ -1815,19 +2220,23 @@ open class MainActivity : Activity() {
         val elegidos = lista.seleccion.elementos
         val primero = elegidos.firstOrNull() ?: return
         if (sinCambios) return
-        fun nombres(escrito: String) = if (elegidos.size == 1) listOf(escrito) else nombresEnSerie(elegidos, escrito)
+        // Con uno solo, la extensión ya se puede escribir en el nombre.
+        val extension = elegidos.firstOrNull { !it.esCarpeta }?.takeIf { elegidos.size > 1 }
+            ?.let { dialogos.CampoExtension(partir(it.nombre, esCarpeta = false).second.removePrefix(".")) }
+        // La extensión de un acceso directo no se ve: tampoco se puede quitar sin querer.
+        val acceso = elegidos.size == 1 && Acceso.es(primero)
+        fun nombres(escrito: String) = if (elegidos.size == 1) listOf(if (acceso) "$escrito.${Acceso.EXTENSION}" else escrito) else nombresEnSerie(elegidos, escrito, extension?.valor)
         val titulo = if (elegidos.size == 1) "Cambiar nombre" else "Cambiar el nombre de ${elegidos.size} elementos"
-        dialogos.nombre(
-            titulo, Dialogos.RENOMBRAR, primero.nombre, primero.esCarpeta && elegidos.size == 1,
-            { escrito -> nombres(escrito).any { ocupado(it, menos = elegidos) } },
-        ) { escrito ->
-            if (elegidos.size == 1 && escrito == primero.nombre) return@nombre
-            enseguida(titulo, { it.renombrar(elegidos, nombres(escrito)) }) { resultado ->
-                anotar(titulo, resultado)
-                verDespues(resultado)
-                contarResultado("Nombre cambiado", resultado, "No se ha podido cambiar el nombre")
-            }
+        fun cambiar(nuevos: List<String>) = enseguida(titulo, { it.renombrar(elegidos, nuevos) }) { resultado ->
+            anotar(titulo, resultado)
+            verDespues(resultado)
+            contarResultado("Nombre cambiado", resultado, "No se ha podido cambiar el nombre")
         }
+        dialogos.nombre(
+            titulo, Dialogos.RENOMBRAR, if (acceso) Tipos.nombreVisible(primero, conExtension = false) else primero.nombre, primero.esCarpeta && elegidos.size == 1 || acceso,
+            { escrito -> nombres(escrito).any { ocupado(it, menos = elegidos) } }, extension,
+            { DialogoLote(this, piezas, dialogos, elegidos).abrir({ ocupado(it, menos = elegidos) }, ::cambiar) }.takeIf { elegidos.size > 1 },
+        ) { escrito -> if (elegidos.size > 1 || nombres(escrito).single() != primero.nombre) cambiar(nombres(escrito)) }
     }
 
     // ---- Archivos ocultos ----
@@ -1852,20 +2261,29 @@ open class MainActivity : Activity() {
         }
     }
 
+    /** Lo encontrado en una búsqueda está en carpetas distintas: allí se comprueba al cambiarlo. */
     private fun ocupado(nombre: String, menos: List<Elemento> = emptyList()) =
-        lista.archivos.any { it.nombre.equals(nombre, ignoreCase = true) && it !in menos }
+        !zona.enBusqueda && lista.archivos.any { it.nombre.equals(nombre, ignoreCase = true) && it !in menos }
 
-    /** A la papelera, sin preguntar: se puede deshacer. */
-    private fun eliminar(elegidos: List<Elemento>) {
+    private fun analizar(sitio: Elemento) {
+        val unidad = Unidades.de(unidades, sitio.id) ?: return
+        PanelEspacio(this, piezas, sitio, unidad, ::eliminar, ::abrirUbicacion).show()
+    }
+
+    /** A la papelera, sin preguntar: se puede deshacer. [alAcabar] recibe los que ya no están. */
+    private fun eliminar(elegidos: List<Elemento>, alAcabar: (Set<String>) -> Unit = {}) {
         if (elegidos.isEmpty()) return
         // Depende de dónde están los elementos, no de lo que muestra esta ventana: pueden venir arrastrados de otra.
         val unidad = Unidades.de(unidades, elegidos.first().id)
-        if (unidad is UnidadPapelera) return borrarParaSiempre(elegidos)
+        // En un servidor, como en Windows, no hay papelera.
+        if (unidad is UnidadPapelera || unidad?.conPapelera == false) return borrarParaSiempre(elegidos, alAcabar)
         val enNube = unidad as? UnidadNube
         enseguida("Eliminar", { it.aPapelera(elegidos) }) { resultado ->
             anotar("Eliminar ${Operaciones.contar(resultado.hechos)}", resultado)
             val sitio = if (enNube == null) "En la papelera" else "En la papelera de ${enNube.nombre}"
             contarResultado(sitio, resultado, "Algunos elementos no se han podido eliminar")
+            val quedan = resultado.fallos.map { it.elemento.id }.toSet()
+            if (!resultado.cancelado) alAcabar(elegidos.map { it.id }.toSet() - quedan)
         }
     }
 
@@ -1875,18 +2293,20 @@ open class MainActivity : Activity() {
         when {
             elegidos.isEmpty() -> Unit
             zona.enRecientes -> quitarRecientes(elegidos)
+            zona.enZip -> avisar("Dentro de un ZIP no se puede eliminar nada")
             paraSiempre -> borrarParaSiempre(elegidos)
             else -> eliminar(elegidos)
         }
     }
 
-    private fun borrarParaSiempre(elegidos: List<Elemento>) {
+    private fun borrarParaSiempre(elegidos: List<Elemento>, alAcabar: (Set<String>) -> Unit = {}) {
         if (elegidos.isEmpty()) return
         val que = elegidos.singleOrNull()?.let { "«${it.nombre}»" } ?: Operaciones.contar(elegidos.size)
         dialogos.confirmarBorrado(que) {
             enseguida("Borrar", { it.borrar(elegidos) }) { resultado ->
                 if (resultado.hechos > 0) Mega.actualizarEspacio()
                 contarResultado("Borrado", resultado, "Algunos elementos no se han podido borrar")
+                if (!resultado.cancelado) alAcabar(elegidos.map { it.id }.toSet() - resultado.fallos.map { it.elemento.id }.toSet())
             }
         }
     }
@@ -1932,7 +2352,7 @@ open class MainActivity : Activity() {
     )
 
     private fun mostrarTareas() {
-        barraProgreso.mostrar(Operaciones.tareas)
+        barraProgreso.mostrar(Operaciones.tareas, Pendientes.lista)
         // Si la operación se ha cancelado desde otro sitio, la pregunta ya no hace falta.
         val abierta = preguntaAbierta ?: return
         if (Operaciones.tareas.none { it.pregunta === abierta.first }) soltarPregunta()
@@ -1977,15 +2397,23 @@ open class MainActivity : Activity() {
     companion object {
         private const val NUMERO = "numero"
         const val CARPETA = "carpeta"
+        const val POR_ABRIR = "porAbrir"
+
+        /** Archivos pulsados en un widget. Otra aplicación puede abrir una ventana, pero no conoce estas claves. */
+        private val pedidos = HashMap<String, String>()
+
+        fun apuntarPorAbrir(archivo: String) = UUID.randomUUID().toString().also { pedidos[it] = archivo }
         private const val DISTRIBUCION = "distribucion"
         private const val REPARTO = "reparto"
         private const val OPCIONES = "opciones"
+        private const val DESPLAZADO = "desplazado"
 
         /** Ancho mínimo de la ventana, en dp, para dejar el panel siempre a la vista. */
         private const val ANCHO_CON_PANEL = 600
 
         /** Ancho mínimo de la ventana, en dp, para poner dos vistas en columnas. */
         private const val ANCHO_DOBLE = 700
+        private const val MAXIMO_COLA = 2000
         private var ultimoNumero = 0
 
         /** El número de la última ventana en la que se ha estado. */
@@ -2034,6 +2462,38 @@ open class MainActivity : Activity() {
             abiertas.forEach { it.recientesHanCambiado() }
         }
 
+        /** Cambia el color y el símbolo de las carpetas en todas las ventanas. */
+        fun ponerAspectos(nuevos: Map<String, Aspecto>) {
+            Opciones.aspectos = nuevos.filterValues { !it.esNormal }
+            abiertas.firstOrNull()?.let(WidgetCarpeta::haCambiado)
+            abiertas.forEach { ventana ->
+                ventana.panel.rellenar(ventana.unidades, ventana.principal.carpeta)
+                ventana.zonas.values.forEach { zona ->
+                    zona.todas.forEach { it.lista.notifyDataSetChanged() }
+                    zona.mostrarPestanas()
+                    zona.refrescarInicio()
+                }
+            }
+        }
+
+        fun refrescarTodas() = abiertas.forEach(MainActivity::refrescar)
+
+        /** Se ha elegido otra vista u otro orden, para una carpeta o para todas. */
+        fun formasHanCambiado() {
+            abiertas.firstOrNull()?.let(WidgetCarpeta::haCambiado)
+            abiertas.forEach { ventana -> ventana.zonas.values.flatMap(Zona::todas).forEach(Zona::formaHaCambiado) }
+        }
+
+        /** Las opciones han cambiado enteras: todas las ventanas se vuelven a hacer, con sus pestañas. */
+        fun rehacerTodas(contexto: Context) {
+            Tema.elegir(contexto, Opciones.tema)
+            ProveedorDocumentos.haCambiado(contexto)
+            repintarTodas()
+        }
+
+        /** Un tema se lee al hacer cada ventana. */
+        fun repintarTodas() = abiertas.forEach(MainActivity::recreate)
+
         fun ponerFavoritos(nuevos: List<Favorito>) {
             Opciones.favoritos = nuevos
             abiertas.firstOrNull()?.let(ProveedorDocumentos::haCambiado)
@@ -2052,6 +2512,9 @@ open class MainActivity : Activity() {
                 ProveedorDocumentos.haCambiado(it)
             }
         }
+
+        /** Todas las ventanas ven las mismas unidades. */
+        fun unidadesALaVista() = abiertas.lastOrNull()?.unidades.orEmpty()
 
         fun refrescarInicio() = abiertas.forEach { it.zonas.values.forEach(Zona::refrescarInicio) }
 

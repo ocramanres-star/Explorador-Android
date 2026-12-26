@@ -162,10 +162,9 @@ private class ZonaPrueba(contexto: Context, private val piezas: Piezas) : TextVi
 }
 
 /** La lista de acciones con su combinación. Al pulsar una, se espera a la combinación nueva. */
-class PaginaTeclado(panel: PanelOpciones) : Pagina(panel, "Atajos de teclado") {
+abstract class PaginaCombinaciones<A : ConAtajo>(panel: PanelOpciones, nombre: String, private val acciones: List<A>) : Pagina(panel, nombre) {
     private val filas = piezas.columna()
-
-    override val restablecer = { Opciones.atajos = Atajos() }
+    protected abstract var atajos: Combinaciones<A>
 
     override fun rellenar() {
         val filtro = EditText(ventana).apply {
@@ -184,15 +183,15 @@ class PaginaTeclado(panel: PanelOpciones) : Pagina(panel, "Atajos de teclado") {
 
     private fun listar(buscado: String) {
         filas.removeAllViews()
-        AccionTecla.entries.filter { it.titulo.contains(buscado, ignoreCase = true) }.forEach { accion ->
-            val atajos = Opciones.atajos.de(accion).joinToString("\n") { it.nombre }.ifEmpty { "Sin atajo" }
+        acciones.filter { it.titulo.contains(buscado, ignoreCase = true) }.forEach { accion ->
+            val suyos = atajos.de(accion).joinToString("\n") { it.nombre }.ifEmpty { "Sin atajo" }
             val fila = piezas.fila().apply {
                 minimumHeight = dp(48)
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 background = piezas.pulsable()
                 addView(piezas.texto(accion.titulo).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                val combinacion = piezas.texto(atajos, tema.tamanoSecundario, tema.textoSecundario).apply {
-                    maxLines = 3
+                val combinacion = piezas.texto(suyos, tema.tamanoSecundario, tema.textoSecundario).apply {
+                    maxLines = Int.MAX_VALUE
                     gravity = Gravity.END
                 }
                 addView(combinacion, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(12) })
@@ -202,14 +201,14 @@ class PaginaTeclado(panel: PanelOpciones) : Pagina(panel, "Atajos de teclado") {
         }
     }
 
-    private fun pedir(accion: AccionTecla, alTerminar: () -> Unit) {
+    private fun pedir(accion: A, alTerminar: () -> Unit) {
         var elegido: Atajo? = null
         val aviso = piezas.texto("Pulsa la combinación nueva en el teclado.").apply {
             maxLines = 4
             setPadding(dp(24), dp(12), dp(24), dp(12))
         }
         fun guardar(atajo: Atajo?) {
-            Opciones.atajos = Opciones.atajos.poner(accion, atajo)
+            atajos = atajos.poner(accion, atajo)
             alTerminar()
         }
         val dialogo = AlertDialog.Builder(ventana)
@@ -223,7 +222,7 @@ class PaginaTeclado(panel: PanelOpciones) : Pagina(panel, "Atajos de teclado") {
                 if (evento.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(codigo)) {
                     val atajo = Atajo(codigo, evento.isCtrlPressed, evento.isAltPressed, evento.isShiftPressed)
                     elegido = atajo
-                    val otra = Opciones.atajos.accion(atajo)?.takeIf { it != accion }
+                    val otra = atajos.accion(atajo)?.takeIf { it != accion }
                     aviso.text = atajo.nombre + if (otra == null) "" else "\n\nAhora lo usa «${otra.titulo}», que se quedará sin él."
                     (cuadro as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                 }
@@ -232,5 +231,19 @@ class PaginaTeclado(panel: PanelOpciones) : Pagina(panel, "Atajos de teclado") {
             .create()
         dialogo.show()
         dialogo.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+    }
+}
+
+class PaginaTeclado(panel: PanelOpciones) : PaginaCombinaciones<AccionTecla>(panel, "Atajos de teclado", AccionTecla.entries) {
+    override var atajos by Opciones::atajos
+    override val restablecer = { Opciones.atajos = Atajos() }
+}
+
+class PaginaTecladoVisor(panel: PanelOpciones) : PaginaCombinaciones<AccionVisor>(panel, TITULO, AccionVisor.entries) {
+    override var atajos by Opciones::atajosVisor
+    override val restablecer = { Opciones.atajosVisor = AtajosVisor() }
+
+    companion object {
+        const val TITULO = "Teclas del visor"
     }
 }

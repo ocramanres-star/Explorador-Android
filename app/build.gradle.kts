@@ -11,8 +11,8 @@ android {
         applicationId = "app.explorador.prototipo"
         minSdk = 34
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.16.1-previa"
+        versionCode = 34
+        versionName = "0.27.0-previa"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -36,6 +36,9 @@ android {
         }
     }
 
+    // Lo traen repetido Bouncy Castle y otras, y en Android no sirve.
+    packaging.resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -48,8 +51,16 @@ dependencies {
     // Los vídeos del visor.
     implementation("androidx.media3:media3-exoplayer:1.11.2")
 
+    // Elegir la cuenta de Google y pedirle permiso. Es de Google: gratuita, pero no de código abierto.
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
+
+    // Los servidores de la red local, y preguntarles qué carpetas comparten.
+    implementation("com.hierynomus:smbj:0.15.0")
+    implementation("com.rapid7.client:dcerpc:0.12.13")
+
     // Solo para pruebas: nada de esto se incluye en el APK.
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20260522")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

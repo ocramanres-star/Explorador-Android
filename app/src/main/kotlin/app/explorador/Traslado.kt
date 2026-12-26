@@ -2,13 +2,14 @@ package app.explorador
 
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 
 /**
  * Copia y mueve entre unidades de cualquier tipo, sin arriesgar los originales. La copia se hace en un
  * sitio aparte, se comprueba, recibe su nombre definitivo y solo entonces se quita el original. Lo que
  * se reemplaza va antes a la papelera, así que todo se puede deshacer.
  */
-class Traslado(private val guia: Guia = GuiaAutomatica()) {
+class Traslado(private val guia: Guia = GuiaAutomatica(), private val alAcabar: (Elemento) -> Unit = {}) {
     private var total = 0L
     private var terminado = 0L
     private var hechos = 0
@@ -28,7 +29,11 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
         try {
             if (guia.cancelado) throw Cancelado()
             if (preparar(origenes, desde, destino, hacia, mover)) {
-                origenes.forEach { intentar(it, desde, destino, hacia, mover) }
+                origenes.forEach {
+                    val antes = fallos.size
+                    intentar(it, desde, destino, hacia, mover)
+                    if (fallos.size == antes) alAcabar(it)
+                }
             }
         } catch (_: Cancelado) {
             parado = true
@@ -73,25 +78,25 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
         } catch (e: Cancelado) {
             throw e
         } catch (e: Exception) {
-            fallos += Fallo(origen, motivo(e), destino)
+            fallos += Fallo(origen, motivo(e), destino.takeIf { e !is SinRemedio })
         }
     }
 
     private fun uno(pedido: Elemento, desde: Unidad, destino: Elemento, hacia: Unidad, mover: Boolean) {
-        val origen = desde.elemento(pedido.id) ?: throw IOException("ya no existe")
+        val origen = desde.elemento(pedido.id) ?: throw IOException("ya no existe o su unidad no está conectada")
         if (hacia.elemento(destino.id)?.esCarpeta != true) throw IOException("el destino ya no existe")
         val misma = desde.raiz == hacia.raiz
         if (misma && origen.esCarpeta && generateSequence(destino) { hacia.padre(it) }.any { hacia.esElMismo(it, origen) }) {
-            throw IOException("no se puede poner una carpeta dentro de sí misma")
+            throw SinRemedio("no se puede poner una carpeta dentro de sí misma")
         }
-        val carpeta = desde.padre(origen) ?: throw IOException("no se puede ${if (mover) "mover" else "copiar"} una unidad entera")
+        val carpeta = desde.padre(origen) ?: throw SinRemedio("no se puede ${if (mover) "mover" else "copiar"} una unidad entera")
         val enSuSitio = misma && hacia.esElMismo(carpeta, destino)
         if (enSuSitio && mover) {
             hechos++
             return
         }
         // La nube admite nombres que una tarjeta SD no puede guardar.
-        val nombre = if (desde is UnidadNube && hacia !is UnidadNube) nombreValido(origen.nombre) else origen.nombre
+        val nombre = if (desde is UnidadDescargable && hacia !is UnidadNube) nombreValido(origen.nombre) else origen.nombre
         val existente = if (enSuSitio) null else hacia.hijo(destino, nombre)
         when (existente?.let { decidir(Conflicto(origen, it)) }) {
             Decision.CANCELAR -> throw Cancelado()
@@ -131,11 +136,15 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
                 val nuevo = enLugarDe(reemplazado, hacia) { hacia.mover(origen, destino, nombre) }
                 cambios += Cambio.Movido(nuevo, carpeta, origen.nombre)
             }
-            desde is UnidadNube && hacia is UnidadNube -> {
-                if (desde.raiz != hacia.raiz) throw IOException("todavía no se puede pasar directamente de una nube a otra")
+            desde is UnidadNube && desde.raiz == hacia.raiz -> {
+                hacia as UnidadNube
                 cambios += Cambio.Creado(enLugarDe(reemplazado, hacia) { hacia.copiar(origen, destino, nombre) })
             }
-            desde is UnidadNube -> {
+            desde is UnidadDescargable && hacia is UnidadNube -> {
+                cambios += Cambio.Creado(pasar(origen, desde, destino, hacia, nombre, reemplazado))
+                if (mover) cambios += Cambio.Eliminado(desde.aPapelera(origen))
+            }
+            desde is UnidadDescargable -> {
                 cambios += Cambio.Creado(bajar(origen, desde, destino, hacia as UnidadLocal, nombre, reemplazado))
                 // El original queda en la papelera de la nube: deshacer lo saca de allí sin volver a subirlo.
                 if (mover) cambios += Cambio.Eliminado(desde.aPapelera(origen))
@@ -148,7 +157,7 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
                 }
                 if (mover && !File(origen.id).deleteRecursively()) {
                     cambios += Cambio.Creado(nuevo)
-                    throw IOException("copiado, pero no se pudo borrar del todo el original")
+                    throw SinRemedio("copiado, pero no se pudo borrar del todo el original")
                 }
                 cambios += if (mover) Cambio.Movido(nuevo, carpeta, origen.nombre) else Cambio.Creado(nuevo)
             }
@@ -186,7 +195,7 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
     }
 
     private fun bajar(
-        origen: Elemento, nube: UnidadNube, destino: Elemento, hacia: UnidadLocal, nombre: String, reemplazado: Elemento?,
+        origen: Elemento, nube: UnidadDescargable, destino: Elemento, hacia: UnidadLocal, nombre: String, reemplazado: Elemento?,
     ): Elemento {
         val esperado = nube.contenido(origen)
         val parcial = hacia.papelera.parcial()
@@ -204,14 +213,31 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
         }
     }
 
-    private fun subir(origen: File, nube: UnidadNube, destino: Elemento, nombre: String, reemplazado: Elemento?): Elemento {
+    /** De una nube, un servidor o un ZIP a otro sitio que tampoco es el dispositivo: los datos pasan por aquí. */
+    private fun pasar(
+        origen: Elemento, desde: UnidadDescargable, destino: Elemento, hacia: UnidadNube, nombre: String, reemplazado: Elemento?,
+    ): Elemento {
+        val esperado = desde.contenido(origen)
+        val paso = Files.createTempDirectory("paso").toFile()
+        try {
+            if (paso.usableSpace < esperado.bytes) throw IOException("no hay espacio en el dispositivo para pasar por él los datos")
+            desde.descargar(origen, paso, NOMBRE_PASO, control(esperado.bytes, Tramo.IDA))
+            val traido = File(paso, NOMBRE_PASO)
+            if (!traido.exists() || contenido(traido) != esperado) throw IOException("la descarga no está completa; el original sigue en ${desde.nombre}")
+            return subir(traido, hacia, destino, nombre, reemplazado, aMedias = true)
+        } finally {
+            paso.deleteRecursively()
+        }
+    }
+
+    private fun subir(origen: File, nube: UnidadNube, destino: Elemento, nombre: String, reemplazado: Elemento?, aMedias: Boolean = false): Elemento {
         val esperado = contenido(origen)
         // Si reemplaza a otro, sube con un nombre libre y recibe el suyo cuando ya está comprobado.
         val provisional =
             if (reemplazado == null) nombre else nombreLibre(nombre, origen.isDirectory) { nube.hijo(destino, it) != null }
         var subido: Elemento? = null
         try {
-            subido = nube.subir(origen, destino, provisional, control(esperado.bytes))
+            subido = nube.subir(origen, destino, provisional, control(esperado.bytes, if (aMedias) Tramo.VUELTA else Tramo.TODO))
             // Se vuelve a medir el original: si ha cambiado durante la subida, no se puede borrar.
             if (nube.contenido(subido) != esperado || contenido(origen) != esperado) {
                 throw IOException("la copia en ${nube.nombre} no coincide; se conserva el original")
@@ -230,13 +256,30 @@ class Traslado(private val guia: Guia = GuiaAutomatica()) {
         }
     }
 
-    private fun control(maximo: Long) = object : Control {
+    private fun control(maximo: Long, tramo: Tramo = Tramo.TODO) = object : Control {
         override val cancelado get() = guia.cancelado
-        override fun avance(bytes: Long) = guia.progreso(terminado + bytes.coerceIn(0, maximo), total)
+        override fun avance(bytes: Long) {
+            val hecho = bytes.coerceIn(0, maximo)
+            guia.progreso(
+                terminado + when (tramo) {
+                    Tramo.TODO -> hecho
+                    Tramo.IDA -> hecho / 2
+                    Tramo.VUELTA -> (maximo + hecho) / 2
+                },
+                total,
+            )
+        }
+    }
+
+    /** Al pasar por el dispositivo, traer los datos es la primera mitad y llevarlos, la segunda. */
+    private enum class Tramo { TODO, IDA, VUELTA }
+
+    private companion object {
+        const val NOMBRE_PASO = "datos"
     }
 
     private fun contenido(unidad: Unidad, elemento: Elemento) =
-        if (unidad is UnidadNube) unidad.contenido(elemento) else contenido(File(elemento.id), cancelable = true)
+        if (unidad is UnidadDescargable) unidad.contenido(elemento) else contenido(File(elemento.id), cancelable = true)
 
     /** Contar una carpeta enorme se puede cancelar; comprobar una copia ya terminada, no: habría que tirarla. */
     private fun contenido(archivo: File, cancelable: Boolean = false): Contenido {

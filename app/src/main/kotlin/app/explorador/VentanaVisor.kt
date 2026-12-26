@@ -19,7 +19,9 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -33,7 +35,8 @@ import kotlin.math.sqrt
 class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private var cual = 0L
     private lateinit var peticion: Visor.Peticion
-    private val nube get() = peticion.unidad as? UnidadNube
+    private val nube get() = peticion.unidad as? UnidadDescargable
+    private val trayendo get() = if (nube is UnidadZip) "Extrayendo" else "Descargando de ${nube?.nombre}"
 
     private val principal = Handler(Looper.getMainLooper())
     private val lector = Executors.newFixedThreadPool(2)
@@ -55,14 +58,24 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private val barraTiempo by lazy { SeekBar(this) }
     private val barraVolumen by lazy { SeekBar(this) }
     private val filaTiempo by lazy { piezas.fila() }
+    private lateinit var imprimir: ImageButton
+    private lateinit var brillo: BrilloVisor
     private lateinit var anterior: ImageButton
     private lateinit var marcha: ImageButton
     private lateinit var siguiente: ImageButton
     private lateinit var silencio: ImageButton
-    private lateinit var sonido: LinearLayout
     private lateinit var bucle: ImageButton
     private lateinit var seguir: ImageButton
-    private lateinit var modos: LinearLayout
+    private lateinit var retroceder: ImageButton
+    private lateinit var avanzar: ImageButton
+    private lateinit var ritmo: Button
+    private lateinit var botones: LinearLayout
+
+    /** Los botones que hay puestos y sus medidas, para cambiarlos si se cambian en Opciones con el visor abierto. */
+    private var puestos: Any? = null
+
+    /** Vale para todos los vídeos hasta que se cierra el visor. */
+    private var velocidad = 1f
     private val indicador by lazy { piezas.texto(tamano = 22f) }
 
     private var motor: Reproductor? = null
@@ -82,7 +95,10 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private var moviendoTiempo = false
 
     private val audio by lazy { getSystemService(AudioManager::class.java) }
-    private val ocultar = Runnable { if (puedeOcultarse()) mostrarControles(false) }
+    private val ocultar: Runnable = Runnable {
+        // Mientras se elige en un menú, no se quita el botón del que cuelga.
+        if (hayMenu) mostrarControles() else if (puedeOcultarse()) mostrarControles(false)
+    }
     private var apuntado: Elemento? = null
     private val apuntar = Runnable {
         val elemento = lienzo.actual.elemento
@@ -115,6 +131,8 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         @Suppress("DEPRECATION") // Desde Android 15 ya es así siempre.
         window.setDecorFitsSystemWindows(false)
         setContentView(construir())
+        ponerVelocidad(velocidad)
+        ponerBotones()
         window.insetsController?.run {
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
@@ -131,6 +149,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     override fun onStart() {
         super.onStart()
         visible = true
+        if (::botones.isInitialized) ponerBotones()
         if (::lienzo.isInitialized && hojaAbierta == null) abrirVideo()
         principal.post(reloj)
     }
@@ -180,6 +199,9 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
                 addView(cuenta)
             }
             addView(textos, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(dp(8), 0, dp(8), 0) })
+            addView(piezas.botonIcono(R.drawable.ic_brillo, "Brillo") { brillo.alternar() }, dp(48), dp(48))
+            imprimir = piezas.botonIcono(R.drawable.ic_imprimir, AccionMenu.IMPRIMIR.titulo) { imprimir() }
+            addView(imprimir, dp(48), dp(48))
             addView(piezas.boton(AccionMenu.ABRIR_CON.titulo) { abrirCon() }, WRAP_CONTENT, dp(48))
         }
         filaTiempo.apply {
@@ -208,11 +230,12 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             // Con «No molestar», Android puede no dejar cambiarlo.
             setOnSeekBarChangeListener(alMover({ runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0) } }) { mostrarControles() })
         }
-        sonido = piezas.fila().apply {
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            addView(silencio, dp(48), dp(48))
-            addView(barraVolumen, dp(130), dp(44))
-        }
+        retroceder = piezas.botonIcono(R.drawable.ic_atrasar, "Retroceder unos segundos") { saltar(-1) }
+        avanzar = piezas.botonIcono(R.drawable.ic_adelantar, "Avanzar unos segundos") { saltar(1) }
+        ritmo = piezas.boton(Velocidades.nombre(velocidad)) { ancla ->
+            menu(ancla) { opciones(this, 1, Velocidades.todas, velocidad, Velocidades::nombre) { ponerVelocidad(it) } }
+            mostrarControles()
+        }.apply { setTextColor(piezas.tema.texto) }
         bucle = piezas.botonIcono(R.drawable.ic_bucle, "Repetir en bucle") {
             enBucle = !enBucle
             // O se repite o se sigue: las dos cosas no pueden ser.
@@ -232,11 +255,13 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             mostrarControles()
             refrescar()
         }
-        modos = piezas.fila().apply { listOf(bucle, seguir).forEach { addView(it, dp(48), dp(48)) } }
-        val botones = piezas.fila().apply {
-            addView(modos, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            listOf(anterior, marcha, siguiente).forEach { addView(it, dp(56), dp(48)) }
-            addView(sonido, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        botones = piezas.fila().apply { gravity = Gravity.CENTER }
+        // Si se ponen más de los que caben, se desplazan.
+        val desplazable = HorizontalScrollView(this).apply {
+            isFillViewport = true
+            isHorizontalScrollBarEnabled = false
+            isFocusable = false
+            addView(botones, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         abajo = piezas.columna().apply {
             setBackgroundColor(FONDO)
@@ -244,7 +269,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             // Si no, tras usar el dedo, la primera flecha del teclado solo le daría el foco.
             isFocusable = false
             addView(filaTiempo, MATCH_PARENT, WRAP_CONTENT)
-            addView(botones, MATCH_PARENT, WRAP_CONTENT)
+            addView(desplazable, MATCH_PARENT, WRAP_CONTENT)
         }
         indicador.apply {
             background = piezas.fondo(FONDO, radio = 8)
@@ -256,6 +281,16 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             addView(lienzo, MATCH_PARENT, MATCH_PARENT)
             addView(indicador, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = dp(96) })
             addView(arriba, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
+            brillo = BrilloVisor(this@VentanaVisor, piezas, lienzo) { mostrarControles() }
+            addView(brillo, FrameLayout.LayoutParams(dp(300), WRAP_CONTENT, Gravity.TOP or Gravity.END))
+            // Debajo de la barra, mida lo que mida.
+            arriba.addOnLayoutChangeListener { barra, _, _, _, final, _, _, _, _ ->
+                val medidas = brillo.layoutParams as FrameLayout.LayoutParams
+                if (medidas.topMargin != final + dp(8)) barra.post {
+                    medidas.setMargins(dp(8), final + dp(8), dp(8) + barra.paddingRight, 0)
+                    brillo.layoutParams = medidas
+                }
+            }
             addView(abajo, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
             setOnApplyWindowInsetsListener { _, margenes ->
                 val m = margenes.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -266,9 +301,63 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             addOnLayoutChangeListener { _, izquierda, _, derecha, _, _, _, _, _ ->
                 // En un móvil no cabe; ahí están los botones de volumen.
                 val cabe = derecha - izquierda >= dp(560)
-                if (cabe != (barraVolumen.visibility == View.VISIBLE)) post { barraVolumen.visibility = if (cabe) View.VISIBLE else View.GONE }
+                if (cabe != cabeVolumen) post {
+                    cabeVolumen = cabe
+                    refrescar()
+                }
             }
         }
+    }
+
+    private var cabeVolumen = false
+
+    private fun vista(boton: BotonVisor): View = when (boton) {
+        BotonVisor.BUCLE -> bucle
+        BotonVisor.SEGUIR -> seguir
+        BotonVisor.VELOCIDAD -> ritmo
+        BotonVisor.ANTERIOR -> anterior
+        BotonVisor.RETROCEDER -> retroceder
+        BotonVisor.MARCHA -> marcha
+        BotonVisor.AVANZAR -> avanzar
+        BotonVisor.SIGUIENTE -> siguiente
+        BotonVisor.SONIDO -> silencio
+        BotonVisor.VOLUMEN -> barraVolumen
+    }
+
+    /** Los elegidos en Opciones, en su orden y con sus medidas. */
+    private fun ponerBotones() {
+        val elegidos = Opciones.botonesVisor
+        val alto = maxOf(Opciones.barraVisor, Opciones.iconosVisor + 8)
+        val icono = Opciones.iconosVisor
+        val nuevos = Triple(elegidos, alto, icono)
+        if (puestos == nuevos) return
+        puestos = nuevos
+        botones.removeAllViews()
+        for (boton in elegidos) {
+            val vista = vista(boton)
+            if (vista is ImageButton) piezas.medir(vista, icono, alto, alto)
+            if (vista is Button) vista.textSize = icono * 0.62f
+            val ancho = when (vista) {
+                barraVolumen -> piezas.dp(130)
+                ritmo -> WRAP_CONTENT
+                else -> piezas.dp(alto)
+            }
+            botones.addView(vista, ancho, piezas.dp(alto))
+        }
+        refrescar()
+    }
+
+    private fun ponerVelocidad(nueva: Float) {
+        velocidad = nueva
+        motor?.velocidad = nueva
+        ritmo.text = Velocidades.nombre(nueva)
+        ritmo.contentDescription = "Velocidad: ${Velocidades.nombre(nueva)}"
+        mostrarControles()
+    }
+
+    private fun saltar(sentido: Int) {
+        alSaltar(sentido)
+        mostrarControles()
     }
 
     private fun alMover(accion: (Int) -> Unit, agarrada: (Boolean) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
@@ -290,14 +379,15 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     }
 
     /** Con un vídeo parado se quedan a la vista. */
-    private fun puedeOcultarse() = !moviendoTiempo && !(lienzo.actual.esVideo && motor?.enMarcha != true)
+    private fun puedeOcultarse() = !moviendoTiempo && !brillo.abierto && !(lienzo.actual.esVideo && motor?.enMarcha != true)
 
     private fun refrescar() {
         val video = lienzo.actual.esVideo
         filaTiempo.visibility = if (video) View.VISIBLE else View.GONE
-        marcha.visibility = filaTiempo.visibility
-        sonido.visibility = if (video) View.VISIBLE else View.INVISIBLE
-        modos.visibility = sonido.visibility
+        for (boton in BotonVisor.entries) {
+            val seVe = (video || !boton.soloVideo) && (boton != BotonVisor.VOLUMEN || cabeVolumen)
+            vista(boton).visibility = if (seVe) View.VISIBLE else View.GONE
+        }
         marcar(bucle, enBucle)
         marcar(seguir, Opciones.videoSiguiente)
         anterior.isEnabled = lienzo.puede(-1)
@@ -352,10 +442,11 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private fun buscarCarpeta() {
         val archivo = peticion.elementos.single()
         val unidad = peticion.unidad
-        val (orden, conOcultos) = Opciones.orden to Opciones.ocultos
+        val conOcultos = Opciones.ocultos
         lector.execute {
-            val carpeta = runCatching { unidad.padre(archivo)?.let(unidad::listar) }.getOrNull() ?: return@execute
-            val todos = orden.aplicar(carpeta.filter { Visor.puede(it) && (conOcultos || it == archivo || !estaOculto(it.nombre)) })
+            val suya = runCatching { unidad.padre(archivo) }.getOrNull() ?: return@execute
+            val carpeta = runCatching { unidad.listar(suya) }.getOrNull() ?: return@execute
+            val todos = Opciones.forma(suya.id).orden.aplicar(carpeta.filter { Visor.puede(it) && (conOcultos || it == archivo || !estaOculto(it.nombre)) })
             runOnUiThread {
                 val indice = todos.indexOf(archivo)
                 if (isDestroyed || indice < 0) return@runOnUiThread
@@ -370,6 +461,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         val actual = lienzo.actual
         peticion.indice = lienzo.indice
         nombre.text = actual.elemento?.nombre
+        imprimir.visibility = if (sePuedeImprimir) View.VISIBLE else View.GONE
         cuenta.text = if (lienzo.total > 1) "${lienzo.indice + 1} de ${lienzo.total}" else ""
         cuenta.visibility = if (lienzo.total > 1) View.VISIBLE else View.GONE
         soltarSobrantes()
@@ -413,7 +505,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         val turno = hoja.turno
         // Ya está de camino, y al llegar se hará lo mismo.
         if (bajando.put(hoja, turno) == turno) return
-        hoja.avisar("Descargando de ${nube.nombre}…")
+        hoja.avisar("$trayendo…")
         // Una carpeta por descarga: si se vuelve a él mientras se cancela la descarga anterior, no se mezclan.
         val carpeta = File(Visor.copias(applicationContext, cual), "${SystemClock.elapsedRealtimeNanos()}")
         val control = object : Control {
@@ -423,7 +515,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
                 val parte = if (elemento.tamano > 0) bytes * 100 / elemento.tamano else return
                 if (parte == ultimo) return
                 ultimo = parte
-                runOnUiThread { if (!cancelado && elemento.id !in bajados) hoja.avisar("Descargando de ${nube.nombre}: $parte %") }
+                runOnUiThread { if (!cancelado && elemento.id !in bajados) hoja.avisar("$trayendo: $parte %") }
             }
         }
         descargas.execute {
@@ -527,6 +619,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             val motor = motor ?: ReproductorMedia3(this, this).also { motor = it }
             motor.enSilencio = enSilencio
             motor.enBucle = enBucle
+            motor.velocidad = velocidad
             // Al volver a la ventana se queda donde estaba, en pausa.
             motor.abrir(archivo, hoja.ponerPantalla(), desde ?: 0, enMarcha = desde == null)
             refrescar()
@@ -583,6 +676,15 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         motor?.enSilencio = enSilencio
         refrescar()
         mostrarControles()
+    }
+
+    override fun alAlternar() = alternarMarcha()
+
+    /** Al levantar el dedo vuelve a la velocidad que tenía. */
+    override fun alMantener(puesto: Boolean) {
+        val motor = motor?.takeIf { hojaAbierta != null } ?: return
+        motor.velocidad = if (puesto) maxOf(2f, velocidad * 2).coerceAtMost(4f) else velocidad
+        if (puesto) indicar(Velocidades.nombre(motor.velocidad))
     }
 
     private var saltado = 0
@@ -662,40 +764,62 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     }
 
     override fun dispatchKeyEvent(evento: KeyEvent): Boolean {
-        if (!::lienzo.isInitialized || !esNuestra(evento.keyCode)) return super.dispatchKeyEvent(evento)
-        if (evento.action == KeyEvent.ACTION_DOWN) pulsar(evento)
+        if (!::lienzo.isInitialized) return super.dispatchKeyEvent(evento)
+        val accion = accionDe(evento)
+        val multimedia = TECLAS_MULTIMEDIA[evento.keyCode]
+        when {
+            accion != null -> if (evento.action == KeyEvent.ACTION_DOWN && (accion.seguida || evento.repeatCount == 0)) hacer(accion)
+            multimedia != null && (lienzo.actual.esVideo || !multimedia.soloVideo) -> if (evento.action == KeyEvent.ACTION_DOWN) when (evento.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY -> motor?.enMarcha = true
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> motor?.enMarcha = false
+                else -> if (multimedia.seguida || evento.repeatCount == 0) hacer(multimedia)
+            }
+            else -> return super.dispatchKeyEvent(evento)
+        }
         return true
     }
 
-    private fun esNuestra(tecla: Int) = tecla in TECLAS || tecla in TECLAS_VIDEO && lienzo.actual.esVideo
+    private fun accionDe(evento: KeyEvent): AccionVisor? {
+        val atajos = Opciones.atajosVisor
+        val exacta = atajos.accion(Atajo(evento.keyCode, evento.isCtrlPressed, evento.isAltPressed, evento.isShiftPressed))
+        // Con «Ctrl» o «Mayús» puestos sin querer, lo mismo que sin ellos.
+        return (exacta ?: atajos.accion(Atajo(evento.keyCode)))?.takeIf { !it.soloVideo || lienzo.actual.esVideo }
+    }
 
-    private fun pulsar(evento: KeyEvent) {
-        val repetida = evento.repeatCount > 0
-        when (evento.keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (evento.isShiftPressed) alSaltar(-1) else pasar(-1)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (evento.isShiftPressed) alSaltar(1) else pasar(1)
-            KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> pasar(-1)
-            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT -> pasar(1)
-            KeyEvent.KEYCODE_MOVE_HOME -> lienzo.irA(0)
-            KeyEvent.KEYCODE_MOVE_END -> lienzo.irA(lienzo.total - 1)
-            KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> lienzo.ampliar(LienzoVisor.PASO)
-            KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> lienzo.ampliar(1 / LienzoVisor.PASO)
-            KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0 -> lienzo.verEntero()
-            KeyEvent.KEYCODE_ESCAPE -> if (!repetida) finish()
-            KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_MEDIA_REWIND -> alSaltar(-1)
-            KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> alSaltar(1)
-            KeyEvent.KEYCODE_DPAD_UP -> volumen(AudioManager.ADJUST_RAISE)
-            KeyEvent.KEYCODE_DPAD_DOWN -> volumen(AudioManager.ADJUST_LOWER)
-            KeyEvent.KEYCODE_M -> if (!repetida) alternarSonido()
-            KeyEvent.KEYCODE_MEDIA_PLAY -> motor?.enMarcha = true
-            KeyEvent.KEYCODE_MEDIA_PAUSE -> motor?.enMarcha = false
-            else -> if (!repetida) alternarMarcha()
+    private fun hacer(accion: AccionVisor) {
+        when (accion) {
+            AccionVisor.ANTERIOR -> pasar(-1)
+            AccionVisor.SIGUIENTE -> pasar(1)
+            AccionVisor.PRIMERO -> lienzo.irA(0)
+            AccionVisor.ULTIMO -> lienzo.irA(lienzo.total - 1)
+            AccionVisor.ACERCAR -> lienzo.ampliar(LienzoVisor.PASO)
+            AccionVisor.ALEJAR -> lienzo.ampliar(1 / LienzoVisor.PASO)
+            AccionVisor.ENTERO -> lienzo.verEntero()
+            AccionVisor.ACLARAR, AccionVisor.OSCURECER -> {
+                if (!brillo.abierto) brillo.alternar()
+                brillo.cambiar(if (accion == AccionVisor.ACLARAR) 10 else -10)
+            }
+            AccionVisor.IMPRIMIR -> imprimir()
+            AccionVisor.SALIR -> if (brillo.abierto) brillo.alternar() else finish()
+            AccionVisor.MARCHA -> alternarMarcha()
+            AccionVisor.RETROCEDER -> alSaltar(-1)
+            AccionVisor.AVANZAR -> alSaltar(1)
+            AccionVisor.SUBIR_VOLUMEN -> volumen(AudioManager.ADJUST_RAISE)
+            AccionVisor.BAJAR_VOLUMEN -> volumen(AudioManager.ADJUST_LOWER)
+            AccionVisor.SONIDO -> alternarSonido()
         }
     }
 
     private fun volumen(cambio: Int) {
         audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, cambio, AudioManager.FLAG_SHOW_UI)
         barraVolumen.progress = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+    }
+
+    private val sePuedeImprimir get() = Impresion.de(listOfNotNull(lienzo.actual.elemento)) == Impresion.FOTOS && Impresion.disponible(this)
+
+    private fun imprimir() {
+        if (!sePuedeImprimir) return
+        conArchivo(lienzo.actual) { archivo -> Impresion.empezar(this, listOf(archivo), Impresion.FOTOS) { Aviso.mostrar(this, "No se puede imprimir: $it") } }
     }
 
     private fun abrirCon() {
@@ -724,16 +848,12 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
         const val PIXELES_MAYOR = 24_000_000.0
         const val LADO_MAYOR = 8192
 
-        val TECLAS = setOf(
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN,
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END,
-            KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD, KeyEvent.KEYCODE_MINUS,
-            KeyEvent.KEYCODE_NUMPAD_SUBTRACT, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0, KeyEvent.KEYCODE_ESCAPE,
-        )
-        val TECLAS_VIDEO = setOf(
-            KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_M,
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
-            KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+        /** Las de los auriculares y los mandos, que no se cambian. */
+        val TECLAS_MULTIMEDIA = mapOf(
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS to AccionVisor.ANTERIOR, KeyEvent.KEYCODE_MEDIA_NEXT to AccionVisor.SIGUIENTE,
+            KeyEvent.KEYCODE_MEDIA_REWIND to AccionVisor.RETROCEDER, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD to AccionVisor.AVANZAR,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE to AccionVisor.MARCHA, KeyEvent.KEYCODE_MEDIA_PLAY to AccionVisor.MARCHA,
+            KeyEvent.KEYCODE_MEDIA_PAUSE to AccionVisor.MARCHA,
         )
     }
 }

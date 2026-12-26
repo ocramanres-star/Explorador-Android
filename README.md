@@ -13,7 +13,8 @@ También la letra de cada elemento, el menú contextual, los favoritos, lo que s
 inicio propia), el panel de vista previa, el historial de archivos abiertos y los controles: atajos de teclado y gestos del ratón, de los dedos y del lápiz.
 
 Además permite añadir una cuenta de **MEGA** como almacenamiento externo y usarla como una unidad más: navegar, y copiar o mover
-archivos arrastrándolos en los dos sentidos.
+archivos arrastrándolos en los dos sentidos. También **Google Drive**, y los **servidores de la red local** que hablan SMB 2 o 3, como las
+carpetas compartidas de Windows, Samba y los discos de red.
 
 ## Compilar
 
@@ -40,6 +41,18 @@ para publicar la aplicación.
 - `MenuPropio.kt`: qué puede llevar el menú contextual. `Favoritos.kt`: las carpetas favoritas.
 - `Inicio.kt` y `PaginaInicio.kt`: la página de inicio. Las unidades abiertas en ella son otras `Zona` dentro de la suya. `Entradas.kt`: lo que comparte con el panel de navegación.
 - `Previa.kt` y `PanelPrevia.kt`: la vista previa. `Recientes.kt` y `PanelRecientes.kt`: el historial.
+- `Busqueda.kt`: qué se busca y los resultados, vistos como una carpeta más.
+- `Busquedas.kt` y `ListaBusquedas.kt`: el historial de búsquedas.
+- `AjusteVisor.kt`: los botones y los gestos del visor que se pueden elegir.
+- `MiniaturasZip.kt`: las miniaturas guardadas de lo que hay en los ZIP.
+- `Cache.kt`: lo que se guarda y se puede borrar desde «Caché».
+- `Formas.kt`: la vista y el orden que recuerda cada carpeta.
+- `Acceso.kt`: los accesos directos guardados como archivos.
+- `Zip.kt`: los ZIP como carpetas de solo lectura, extraer y comprimir.
+- `Aspecto.kt` e `IconoCarpeta.kt`: el color y el símbolo de cada carpeta.
+- `WidgetCarpeta.kt`: el widget de una carpeta y su acceso directo. `AbrirDeFuera.kt`: lo que se pulsa en ellos, y elegir su carpeta.
+- `Respaldo.kt`: las opciones escritas en un archivo.
+- `Descripcion.kt`: el texto que sale al dejar quieto el ratón o el lápiz encima de algo.
 - `Visor.kt` y `VentanaVisor.kt`: el visor de imágenes y vídeos. `LienzoVisor.kt`: sus gestos.
   `HojaVisor.kt`: cada foto o vídeo. `Encuadre.kt`: ampliar y mover, sin dependencias de Android. `Reproductor.kt`: lo que
   se le pide al motor de vídeo; `ReproductorMedia3.kt` es el que hay.
@@ -52,7 +65,7 @@ para publicar la aplicación.
 - `MainActivity.kt`: una ventana. `ListaArchivos.kt` y `Cuadricula.kt`: las vistas y sus gestos.
 - `Nombres.kt`: qué nombres sirven, y qué está oculto.
 - `Seleccion.kt`, `Orden.kt`, `Historial.kt`, `Tipos.kt`: reglas sin dependencias de Android.
-- `Tema.kt`: todos los colores. `Fuentes.kt`: los estilos de letra de Android y las fuentes instaladas en el sistema.
+- `Tema.kt`: todos los colores. `Temas.kt`: los que se pueden elegir y los propios. `Fuentes.kt`: los estilos de letra de Android y las fuentes instaladas en el sistema.
 - `Unidades.kt`: qué es una unidad, sea de la tablet o de la nube. Añadir otro servicio consiste en
   escribir otra `UnidadNube`.
 - `Traslado.kt`: copiar y mover entre dos unidades cualesquiera, con los nombres repetidos. `Copiador.kt`:
@@ -63,9 +76,20 @@ para publicar la aplicación.
 - `Operaciones.kt`: las tareas en marcha, comunes a todas las ventanas, con pausa y preguntas.
 - `BarraComandos.kt`, `BarraProgreso.kt`, `BarraDirecciones.kt`, `PanelNavegacion.kt`: cada barra es una pieza
   independiente, que se monta en horizontal o en vertical.
+- `Pendientes.kt`: las copias que han fallado o se han interrumpido, hasta que se reintentan o se descartan.
+- `Impresion.kt`: qué se puede imprimir, y las hojas de fotos, PDF y texto.
+- `Cola.kt`: el orden de la música. `Audio.kt`: lo que suena, uno para toda la aplicación, con `MotorAudio.kt` y
+  `Ecualizador.kt`. `ServicioAudio.kt`: sigue sin ventanas, con sus controles. `VentanaAudio.kt` y `BarraAudio.kt`: lo que se ve.
+- `Lote.kt`: los nombres nuevos al cambiar muchos. `Espacio.kt`: qué ocupa el espacio y qué está repetido. `DialogoLote.kt` y `PanelEspacio.kt`: lo que se ve.
+- `BrilloVisor.kt`: aclarar u oscurecer en el visor, sin cambiar el archivo.
 - `ServicioTransferencias.kt`: mantiene las copias en marcha sin ninguna ventana a la vista.
 - `mega/`: la cuenta de MEGA (`Mega.kt`), sus archivos (`UnidadMega.kt`) y la sesión cifrada
   (`CajaFuerte.kt`). La contraseña no se guarda.
+- `nube/`: los servicios web de archivos. `Servicio.kt` dice qué debe saber hacer cada uno, `Drive.kt` es Google Drive,
+  `UnidadServicio.kt` los convierte en unidades y `LlaveGoogle.kt` pide el permiso. Google reconoce la app por su nombre de
+  paquete y su firma, que hay que registrar en su consola; no hay ninguna clave en el código.
+- `red/`: los servidores de la red local (`Redes.kt`, `UnidadRed.kt`), cómo se encuentran (`Buscador.kt`) y el diálogo
+  para añadirlos. La contraseña se guarda cifrada.
 - `Pruebas.kt`: informe de resultados en la tablet.
 - `herramientas/generar_icono_app.py`: dibuja el icono de la aplicación, a juego con el de PiWord.
 
@@ -73,4 +97,6 @@ para publicar la aplicación.
 
 Todos con licencia permisiva y con su aviso dentro del APK: el SDK de MEGA (BSD de 2 cláusulas) y sus
 dependencias (OpenSSL, curl, Crypto++, libsodium, SQLite, ICU, libuv…), la biblioteca estándar de Kotlin,
-AndroidX ExifInterface, AndroidX Media3 (los vídeos del visor) y Guava (Apache 2.0), y los iconos de Lucide (ISC y MIT). El SDK se compila sin FreeImage, FFmpeg ni PDFium.
+AndroidX ExifInterface, AndroidX Media3 (los vídeos del visor y la música) y Guava (Apache 2.0), smbj, asn-one, Commons IO y Commons Lang (Apache 2.0),
+smbj-rpc (BSD de 3 cláusulas), Bouncy Castle, SLF4J y MBassador (MIT) para la red local,
+play-services-auth para elegir la cuenta de Google (de Google: gratuita, pero no de código abierto), y los iconos de Lucide (ISC y MIT). El SDK se compila sin FreeImage, FFmpeg ni PDFium.

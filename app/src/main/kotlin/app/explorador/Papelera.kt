@@ -61,6 +61,20 @@ class Papelera(private val raiz: File) {
         if (!fichaDe(guardado).deleteRecursively()) throw IOException("no se ha podido borrar del todo")
     }
 
+    fun ocupa(): Long = base.walk().filter { it.isFile }.sumOf { it.length() }
+
+    /** Para siempre, todo lo que hay ahora. */
+    fun vaciar() {
+        val quedan = base.listFiles().orEmpty().filter { !it.deleteRecursively() }
+        if (quedan.isNotEmpty()) throw IOException("no se ha podido borrar del todo")
+    }
+
+    /** La papelera y la carpeta en la que está. Solo se llama sin copias en marcha. */
+    fun quitarDelTodo() {
+        val suya = File(raiz, CARPETA)
+        if (suya.exists() && !suya.deleteRecursively()) throw IOException("no se ha podido borrar del todo")
+    }
+
     /** Un sitio de la misma unidad para copias a medias: lo que quede ahí nunca está completo. */
     fun parcial(): File = nueva(parciales)
 

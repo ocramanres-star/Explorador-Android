@@ -21,7 +21,7 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         val interfaz = PaginaInterfaz.TITULO
         val rutas = listOf(
             emptyList(), listOf(interfaz), listOf("Menú contextual"), listOf("Al abrir la aplicación"), listOf("Cuentas y servicios"), listOf(PaginaVentanas.TITULO),
-            listOf("Tema"), listOf("Pruebas"), listOf("Controles"), listOf("Controles", "Atajos de teclado"),
+            listOf(PaginaPrivacidad.TITULO), listOf(PaginaCache.TITULO), listOf(PaginaFormas.TITULO), listOf(PaginaVisor.TITULO), listOf(PaginaVisor.TITULO, PaginaTecladoVisor.TITULO), listOf(PaginaAudio.TITULO), listOf("Tema"), listOf("Pruebas"), listOf("Controles"), listOf("Controles", "Atajos de teclado"),
             listOf(interfaz, Barra.PANEL.titulo, Partes.FAVORITOS), listOf(interfaz, Barra.LISTA.titulo, "Fuente"),
         ) + Barra.entries.map { listOf(interfaz, it.titulo) } + TipoMenu.entries.map { listOf("Menú contextual", it.titulo) }
         for (ruta in rutas) {
@@ -158,11 +158,15 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         capturar("herramientas-recientes")
         irA(v, Elemento.de(origen))
         esperar("sin ellas otra vez") { seVen() == todas - Partes.DE_SU_SITIO }
+        assertEquals("De fábrica, la última", Partes.CERRAR_VENTANA, seVen().last())
+        enPrincipal { MainActivity.ajustar(Opciones.ajuste(Barra.COMANDOS).moverVisible(Partes.CERRAR_VENTANA, 0)) }
         enPrincipal {
-            fun derecha(vista: View) = IntArray(2).also(vista::getLocationInWindow)[0] + vista.width
-            val barra = v.window.decorView.buscar { it.contentDescription == "Barra de herramientas" }!!
-            assertEquals("En el extremo", derecha(barra), derecha(barra.buscar { it.contentDescription == Partes.CERRAR_VENTANA }!!))
+            fun izquierda(nombre: String) = v.window.decorView.buscar { it.contentDescription == nombre }!!.let { vista -> IntArray(2).also(vista::getLocationInWindow)[0] }
+            v.window.decorView.buscar { it.contentDescription == "Barra de herramientas" }!!.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(left, top, right, bottom) }
+            assertTrue("Cambia de sitio como las demás", izquierda(Partes.CERRAR_VENTANA) < izquierda("Cortar"))
         }
+        enPrincipal { MainActivity.ajustar(Opciones.ajuste(Barra.COMANDOS).quitar(Partes.CERRAR_VENTANA)) }
+        assertEquals("Y se puede quitar", todas - Partes.DE_SU_SITIO - Partes.CERRAR_VENTANA, seVen())
     }
 
     private fun irA(v: MainActivity, sitio: Elemento) = enPrincipal {
@@ -347,8 +351,13 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
 
     // ---- Ayudas ----
 
-    private fun pulsarHerramienta(v: MainActivity, nombre: String) =
-        clic(centro(enPrincipal { v.window.decorView.buscar { it.contentDescription == nombre }!! }), MotionEvent.BUTTON_PRIMARY)
+    private fun pulsarHerramienta(v: MainActivity, nombre: String) {
+        val boton = enPrincipal { v.window.decorView.buscar { it.contentDescription == nombre }!! }
+        // Si la barra no cabe, hay que desplazarla.
+        enPrincipal { boton.requestRectangleOnScreen(android.graphics.Rect(0, 0, boton.width, boton.height), true) }
+        SystemClock.sleep(300)
+        clic(centro(boton), MotionEvent.BUTTON_PRIMARY)
+    }
 
     private fun abrir(): MainActivity {
         File(origen, "b.txt").writeText("hola")

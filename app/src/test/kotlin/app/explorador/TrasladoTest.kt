@@ -31,12 +31,46 @@ class TrasladoTest {
         assertTrue(foto.exists())
     }
 
+    @Test fun diceLoQueSeHaAcabadoYLoQueSePuedeReintentar() {
+        val foto = File(tablet, "foto.jpg").apply { writeText("hola") }
+        val carpeta = carpetaConDosArchivos(tablet)
+        val hechos = mutableListOf<String>()
+        val falta = Elemento(File(tablet, "no-esta.txt").path, "no-esta.txt", esCarpeta = false)
+        val sitio = Elemento.de(File(tablet, "destino").apply { mkdirs() })
+        val resultado = Traslado { hechos += it.nombre }.transferir(listOf(Elemento.de(foto), falta), local, sitio, local, mover = false)
+        assertEquals(listOf("foto.jpg"), hechos)
+        assertEquals(sitio, resultado.fallos.single().destino)
+        // Una carpeta dentro de sí misma fallará siempre.
+        val dentro = Elemento.de(File(carpeta, "dentro"))
+        assertEquals(null, Traslado().transferir(listOf(Elemento.de(carpeta)), local, dentro, local, mover = true).fallos.single().destino)
+    }
+
     @Test fun moverALaNubeBorraElOriginalTrasComprobar() {
         val carpeta = carpetaConDosArchivos(tablet)
         val resultado = Traslado().transferir(listOf(Elemento.de(carpeta)), local, nube.raiz, nube, mover = true)
         assertEquals(emptyList<String>(), resultado.fallos.map { it.toString() })
         assertEquals("b", File(nube.carpeta, "Viaje/dentro/b.txt").readText())
         assertFalse(carpeta.exists())
+    }
+
+    @Test fun deUnaNubeAOtraPasaPorElDispositivoSinDejarNada() {
+        val otra = NubeDePrueba(temporal.newFolder("otra"), temporal.newFolder("papelera2"), "otra:")
+        carpetaConDosArchivos(nube.carpeta)
+        val temporales = { File(System.getProperty("java.io.tmpdir")!!).list()!!.count { it.startsWith("paso") } }
+        val antes = temporales()
+        val viaje = nube.de(File(nube.carpeta, "Viaje"))
+        val copia = Traslado().transferir(listOf(viaje), nube, otra.raiz, otra, mover = false)
+        assertEquals(emptyList<String>(), copia.fallos.map { it.toString() })
+        assertEquals("b", File(otra.carpeta, "Viaje/dentro/b.txt").readText())
+        assertTrue(File(nube.carpeta, "Viaje/dentro/b.txt").exists())
+        assertEquals(antes, temporales())
+        // Si algo se pierde por el camino, el original se queda.
+        nube.pierdeArchivos = true
+        assertEquals(1, Traslado().transferir(listOf(viaje), nube, otra.raiz, otra, mover = true).fallos.size)
+        assertTrue(File(nube.carpeta, "Viaje/dentro/b.txt").exists())
+        nube.pierdeArchivos = false
+        assertEquals(1, Traslado().transferir(listOf(viaje), nube, otra.raiz, otra, mover = true).hechos)
+        assertFalse(File(nube.carpeta, "Viaje").exists())
     }
 
     @Test fun siLaSubidaQuedaIncompletaConservaElOriginalYLimpia() {
@@ -184,22 +218,22 @@ class TrasladoTest {
     }
 
     /** Una nube que en realidad es una carpeta. */
-    private class NubeDePrueba(val carpeta: File, val papelera: File) : UnidadNube {
+    private class NubeDePrueba(val carpeta: File, val papelera: File, val prefijo: String = "nube:") : UnidadNube {
         var pierdeArchivos = false
         var espacio = Long.MAX_VALUE
 
         override val nombre = "Nube"
-        override val raiz = Elemento("nube:", nombre, esCarpeta = true)
+        override val raiz = Elemento(prefijo, nombre, esCarpeta = true)
         override val extraible = false
 
         fun de(archivo: File) = if (archivo == carpeta) raiz else
-            Elemento("nube:" + archivo.relativeTo(carpeta).path, archivo.name, archivo.isDirectory, archivo.length())
+            Elemento(prefijo + archivo.relativeTo(carpeta).path, archivo.name, archivo.isDirectory, archivo.length())
 
         private fun archivo(elemento: Elemento) =
-            elemento.id.removePrefix("nube:").let { if (it.isEmpty()) carpeta else File(carpeta, it) }
+            elemento.id.removePrefix(prefijo).let { if (it.isEmpty()) carpeta else File(carpeta, it) }
 
-        override fun contiene(id: String) = id.startsWith("nube:")
-        override fun elemento(id: String) = File(carpeta, id.removePrefix("nube:")).takeIf { it.exists() }?.let(::de)
+        override fun contiene(id: String) = id.startsWith(prefijo)
+        override fun elemento(id: String) = File(carpeta, id.removePrefix(prefijo)).takeIf { it.exists() }?.let(::de)
         override fun listar(carpeta: Elemento) = archivo(carpeta).listFiles()!!.map(::de)
         override fun padre(elemento: Elemento) = if (elemento == raiz) null else de(archivo(elemento).parentFile!!)
         override fun libre(carpeta: Elemento) = espacio

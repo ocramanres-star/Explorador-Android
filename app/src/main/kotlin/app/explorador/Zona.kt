@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
 import android.os.Environment
+import android.os.SystemClock
 import android.text.format.Formatter
 import android.view.DragEvent
 import android.view.Gravity
@@ -14,6 +15,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.GridView
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
@@ -68,10 +70,20 @@ class Zona(
     val enPapelera get() = carpeta == UnidadPapelera.RAIZ
     val enInicio get() = carpeta == UnidadInicio.raiz
     val enRecientes get() = carpeta == UnidadRecientes.raiz
-    val orden get() = if (enRecientes) pestana.ordenRecientes else pestana.orden
+    val enZip get() = carpeta.id.startsWith(UnidadZip.PREFIJO)
+    val enBusqueda get() = carpeta.id.startsWith(Consulta.PREFIJO)
+    val forma get() = Opciones.forma(carpeta.id)
+    val orden get() = forma.orden
+
+    /** La que tiene la lista; puede no ser todavía la de la carpeta. */
+    private var puesta: Forma? = null
 
     private var libres: Long? = null
-    private var lectura = 0
+    @Volatile private var lectura = 0
+
+    /** La búsqueda cuyos resultados están ya completos en la lista. */
+    private var buscada: String? = null
+    private var buscando = false
 
     /** Identificadores que hay que seleccionar cuando aparezcan en la lista. */
     private var porVer = emptySet<String>()
@@ -134,9 +146,17 @@ class Zona(
         addView(botonAviso, WRAP_CONTENT, WRAP_CONTENT)
     }
     private val cabecera = piezas.fila().apply { setPadding(dp(4), 0, dp(4), 0) }
+    private val filtros = piezas.fila().apply { setPadding(dp(8), 0, dp(8), 0) }
+    private val filaFiltros = HorizontalScrollView(ventana).apply {
+        isHorizontalScrollBarEnabled = false
+        contentDescription = "Filtros de la búsqueda"
+        addView(filtros, WRAP_CONTENT, MATCH_PARENT)
+        visibility = View.GONE
+    }
     private val contenido = piezas.columna().apply {
         setBackgroundColor(tema.fondoLista)
         addView(aviso, MATCH_PARENT, WRAP_CONTENT)
+        addView(filaFiltros, MATCH_PARENT, WRAP_CONTENT)
         addView(cabecera, MATCH_PARENT, dp(maxOf(36, (tema.tamanoSecundario * 1.6f).toInt() + 12)))
         addView(marcoLista, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
@@ -149,9 +169,9 @@ class Zona(
             Arrastre.actual != null && evento.action != DragEvent.ACTION_DROP
         }
     }
-    private val botonAtras = piezasNavegacion.botonIcono(R.drawable.ic_atras, "Atrás") { atras() }
-    private val botonAdelante = piezasNavegacion.botonIcono(R.drawable.ic_adelante, "Adelante") { adelante() }
-    private val botonActualizar = piezasNavegacion.botonIcono(R.drawable.ic_actualizar, "Actualizar") { refrescar() }
+    private val botonAtras = piezasNavegacion.botonIcono(R.drawable.ic_atras, "Atrás") { atras() }.also { Descripcion.ponerAtajo(it, "Atrás", AccionTecla.ATRAS) }
+    private val botonAdelante = piezasNavegacion.botonIcono(R.drawable.ic_adelante, "Adelante") { adelante() }.also { Descripcion.ponerAtajo(it, "Adelante", AccionTecla.ADELANTE) }
+    private val botonActualizar = piezasNavegacion.botonIcono(R.drawable.ic_actualizar, "Actualizar") { refrescar() }.also { Descripcion.ponerAtajo(it, "Actualizar", AccionTecla.ACTUALIZAR) }
     val direccion = BarraDirecciones(ventana, piezasNavegacion, ::ir, ::irA) { tramo, destino ->
         tramo.setOnDragListener { vista, evento ->
             ventana.recibir(evento, this, vista, { destino }) {
@@ -159,8 +179,9 @@ class Zona(
             }
         }
     }
+    private val botonBuscar = piezasNavegacion.botonIcono(R.drawable.ic_buscar, Partes.BUSCAR) { buscar() }.also { Descripcion.ponerAtajo(it, "Buscar", AccionTecla.BUSCAR) }
     private val lineaFoco = View(ventana)
-    private val botonSubir = piezasNavegacion.botonIcono(R.drawable.ic_subir, "Subir") { subir() }
+    private val botonSubir = piezasNavegacion.botonIcono(R.drawable.ic_subir, "Subir") { subir() }.also { Descripcion.ponerAtajo(it, "Subir", AccionTecla.SUBIR) }
     private val navegacion = Horizontal(ventana).apply {
         setBackgroundColor(tema.fondoPanel)
         addOnLayoutChangeListener { _, izquierda, _, derecha, _, antesI, _, antesD, _ ->
@@ -260,7 +281,7 @@ class Zona(
         navegacion.removeAllViews()
         val botones = mapOf(
             Partes.PANEL to botonPanel, Partes.ATRAS to botonAtras, Partes.ADELANTE to botonAdelante,
-            Partes.SUBIR to botonSubir, Partes.ACTUALIZAR to botonActualizar,
+            Partes.SUBIR to botonSubir, Partes.ACTUALIZAR to botonActualizar, Partes.BUSCAR to botonBuscar,
         )
         val margen = if (grosor < 48) 2 else 4
         val icono = ajuste.icono(grosor)
@@ -345,6 +366,109 @@ class Zona(
         direccion.editar()
     }
 
+    // ---- Búsqueda ----
+
+    /** Pide qué buscar, en la barra de direcciones. Desde una búsqueda, la cambia. */
+    fun buscar() {
+        if (madre != null) return madre.buscar()
+        val antes = Consulta.leer(carpeta.id).takeIf { enBusqueda }
+        val enCarpeta = Unidades.de(ventana.unidades, carpeta.id).let { it is UnidadLocal || it is UnidadDescargable }
+        val consulta = antes ?: Consulta("", if (enCarpeta) carpeta.id else "")
+        val donde = if (antes == null && enCarpeta) "en «${carpeta.nombre}»" else if (consulta.carpeta.isEmpty()) "en todo" else "otra cosa"
+        cajones[Barra.DIRECCIONES]?.asomar()
+        direccion.buscar(consulta.texto, "Buscar $donde") { escrito ->
+            if (escrito.isBlank()) return@buscar
+            if (Opciones.guardarBusquedas) Opciones.busquedas = Busquedas.con(Opciones.busquedas, escrito)
+            buscar(consulta.copy(texto = escrito.trim()))
+        }
+    }
+
+    /** Cambiar una búsqueda no añade pasos al historial. */
+    private fun buscar(consulta: Consulta) {
+        val nueva = consulta.elemento()
+        if (enBusqueda && nueva != carpeta) cambiarA(nueva) else ir(nueva)
+    }
+
+    private fun mostrarFiltros() {
+        filaFiltros.visibility = if (enBusqueda) View.VISIBLE else View.GONE
+        filtros.removeAllViews()
+        val consulta = Consulta.leer(carpeta.id).takeIf { enBusqueda } ?: return
+        fun <T> filtro(nombre: String, valores: List<T>, actual: T, titulo: (T) -> String, cambiar: (T) -> Consulta) {
+            val boton = piezas.boton("$nombre: ${titulo(actual)} ▾") { ancla ->
+                ventana.menu(ancla) { opciones(this, 1, valores, actual, titulo) { buscar(cambiar(it)) } }
+            }
+            boton.textSize = tema.tamanoSecundario
+            filtros.addView(boton)
+        }
+        // La carpeta en la que se empezó, aunque ahora se busque en todas.
+        val origen = consulta.carpeta.ifEmpty { ultimaCarpeta }
+        val sitios = listOfNotNull(origen, "").distinct()
+        filtro("En", sitios, consulta.carpeta, { if (it.isEmpty()) "todo" else nombreDe(it) }) { consulta.copy(carpeta = it) }
+        filtro("Tipo", TipoBuscado.entries, consulta.tipo, { it.titulo }) { consulta.copy(tipo = it) }
+        filtro("Fecha", FechaBuscada.entries, consulta.fecha, { it.titulo }) { consulta.copy(fecha = it) }
+        filtro("Tamaño", TamanoBuscado.entries, consulta.tamano, { it.titulo }) { consulta.copy(tamano = it) }
+        if (consulta.carpeta.isNotEmpty()) ultimaCarpeta = consulta.carpeta
+    }
+
+    private var ultimaCarpeta: String? = null
+
+    private fun nombreDe(id: String) = ventana.unidades.firstOrNull { it.raiz.id == id }?.nombre ?: id.substringAfterLast('/')
+
+    /** Los resultados van apareciendo. Si ya estaban completos, solo cambian al acabar de buscar otra vez. */
+    private fun leerBusqueda(unidad: UnidadBusqueda, leida: Pestana, turno: Int) {
+        val pedida = leida.carpeta
+        val consulta = Consulta.leer(pedida.id) ?: return
+        val deNuevo = buscada != pedida.id
+        puesta = puesta?.copy(orden = orden)
+        if (puesta?.vista != forma.vista) aplicarVista()
+        val (comoOrdenar, conOcultos) = orden to Opciones.ocultos
+        buscando = true
+        libres = null
+        if (deNuevo) {
+            lista.sitios = emptyMap()
+            lista.mostrar(emptyList())
+            vacia.text = "Buscando…"
+            vacia.visibility = View.VISIBLE
+        }
+        MainActivity.lector.execute {
+            val vigente = { turno == lectura && !ventana.isDestroyed }
+            val ruta = runCatching { Unidades.cadena(unidad, pedida) }.getOrDefault(listOf(pedida))
+            ventana.runOnUiThread { if (vigente()) mostrarRuta(ruta) }
+            val hallados = ArrayList<Elemento>()
+            val sitios = HashMap<String, String>()
+            fun publicar(completa: Boolean) {
+                val ordenados = comoOrdenar.aplicar(hallados)
+                val suyos = HashMap(sitios)
+                ventana.runOnUiThread {
+                    if (!vigente()) return@runOnUiThread
+                    buscando = !completa
+                    if (completa) buscada = pedida.id
+                    lista.sitios = suyos
+                    lista.mostrar(ordenados)
+                    vacia.text = if (completa) "No se ha encontrado nada" else "Buscando…"
+                    vacia.visibility = if (ordenados.isEmpty()) View.VISIBLE else View.GONE
+                    if (!completa) return@runOnUiThread
+                    contenidoListo()
+                    if (porRecuperar) recuperar(leida)
+                    seleccionarPorVer()
+                    if (hallados.size >= UnidadBusqueda.MAXIMO) ventana.avisar("Hay más: se muestran los primeros ${UnidadBusqueda.MAXIMO}")
+                }
+            }
+            var ultima = SystemClock.uptimeMillis()
+            runCatching {
+                unidad.buscar(consulta, conOcultos, { !vigente() }) { hallado, sitio ->
+                    hallados += hallado
+                    sitios[hallado.id] = sitio
+                    if (deNuevo && SystemClock.uptimeMillis() - ultima > CADA_PUBLICACION) {
+                        publicar(completa = false)
+                        ultima = SystemClock.uptimeMillis()
+                    }
+                }
+            }
+            publicar(completa = true)
+        }
+    }
+
     // ---- Contenido ----
 
     /** Pone en pantalla la pestaña activa, si no lo estaba ya. */
@@ -358,6 +482,7 @@ class Zona(
             mostrada = grupo.activa
             porVer = emptySet()
             porRecuperar = true
+            buscada = null
             // Hasta que se lea, que no se pueda tocar nada de la carpeta anterior.
             lista.seleccion.vaciar()
             lista.mostrar(emptyList())
@@ -379,12 +504,24 @@ class Zona(
     }
 
     fun ponerVista(nueva: Vista) {
-        pestana.vista = nueva
-        aplicarVista()
+        Opciones.ponerForma(carpeta.id, forma.copy(vista = nueva))
+        MainActivity.formasHanCambiado()
+    }
+
+    /** Se ha elegido otra vista u otro orden, aquí o en otro sitio en el que se ve la misma carpeta. */
+    fun formaHaCambiado() {
+        val antes = puesta ?: return
+        if (enInicio || forma == antes) return
+        if (forma.vista != antes.vista) aplicarVista()
+        if (forma.orden == antes.orden) return
+        puesta = forma
+        rellenarCabecera()
+        refrescar()
     }
 
     private fun aplicarVista() {
-        val nueva = pestana.vista
+        val nueva = forma.vista
+        puesta = Forma(nueva, puesta?.orden ?: orden)
         lista.vista = nueva
         vistaLista.stretchMode = GridView.STRETCH_COLUMN_WIDTH
         when (nueva) {
@@ -403,9 +540,11 @@ class Zona(
     /** Los archivos o la página de inicio. */
     private fun ponerContenido() {
         lista.alQuitar = if (enRecientes) { archivo -> ventana.quitarRecientes(listOf(archivo)) } else null
+        if (!enBusqueda) lista.sitios = null
+        mostrarFiltros()
         inicio.visibility = if (enInicio) View.VISIBLE else View.GONE
         vistaLista.visibility = if (enInicio) View.GONE else View.VISIBLE
-        cabecera.visibility = if (pestana.vista == Vista.DETALLES && !enInicio) View.VISIBLE else View.GONE
+        cabecera.visibility = if (lista.vista == Vista.DETALLES && !enInicio) View.VISIBLE else View.GONE
     }
 
     private fun ajustarColumnas() {
@@ -454,14 +593,8 @@ class Zona(
     }
 
     fun ordenarPor(nuevo: Orden) {
-        if (enRecientes) {
-            pestana.ordenRecientes = nuevo
-        } else {
-            pestana.orden = nuevo
-            Opciones.orden = nuevo
-        }
-        rellenarCabecera()
-        refrescar()
+        Opciones.ponerForma(carpeta.id, forma.copy(orden = nuevo))
+        MainActivity.formasHanCambiado()
     }
 
     /** Lo que se ve de una carpeta, leído fuera del hilo principal. */
@@ -481,6 +614,7 @@ class Zona(
         ponerContenido()
         interiores.values.forEach { if (enInicio) it.refrescar() else it.dejarDeVigilar() }
         if (!sePuede || enInicio) {
+            buscada = null
             if (enInicio) inicio.mostrar(unidades)
             mostrarRuta(listOf(unidad.raiz))
             libres = null
@@ -490,7 +624,10 @@ class Zona(
             contenidoListo()
             return
         }
+        if (unidad is UnidadBusqueda) return leerBusqueda(unidad, leida, turno)
+        buscada = null
         val comoOrdenar = orden
+        puesta = puesta?.copy(orden = comoOrdenar)
         val conOcultos = Opciones.ocultos
         MainActivity.lector.execute {
             val resultado = runCatching { leer(unidad, pedida, comoOrdenar, conOcultos) }
@@ -499,6 +636,8 @@ class Zona(
                 if (ventana.isDestroyed || turno != lectura || leida !== pestana || pedida != leida.carpeta) return@runOnUiThread
                 resultado.onSuccess {
                     leida.carpeta = it.carpeta
+                    // Cada carpeta tiene su vista: se cambia al llegar sus archivos, no antes.
+                    if (puesta?.vista != forma.vista) aplicarVista()
                     mostrarRuta(it.ruta)
                     libres = it.libres
                     vacia.text = if (enPapelera) "La papelera está vacía" else if (enRecientes) PanelRecientes.SIN_NADA else "Esta carpeta está vacía"
@@ -508,6 +647,8 @@ class Zona(
                     if (porRecuperar) recuperar(leida)
                     seleccionarPorVer()
                     if (it.carpeta != pedida) ventana.alCambiarCarpeta(this)
+                    // La pedida ya no existía, y esta otra tiene su propio orden.
+                    if (orden != comoOrdenar) refrescar()
                 }.onFailure { ventana.avisar("No se puede abrir la carpeta: ${it.message}") }
             }
         }
@@ -525,9 +666,9 @@ class Zona(
             unidad.listar(actual)
         } catch (e: IOException) {
             // Las carpetas protegidas de Android se muestran vacías.
-            if (unidad is UnidadNube) throw e else emptyList()
+            if (unidad is UnidadDescargable) throw e else emptyList()
         }
-        val visibles = orden.aplicar(hijos.filter { (conOcultos || !estaOculto(it.nombre)) && (pedido?.admite(it) != false) })
+        val visibles = orden.aplicar(hijos.filter { (conOcultos || !estaOculto(it.nombre)) && (pedido?.admite(it) != false || Acceso.es(it)) })
         return Lectura(actual, Unidades.cadena(unidad, actual), visibles, unidad.libre(actual))
     }
 
@@ -583,7 +724,7 @@ class Zona(
                 is Mega.Estado.Fallo ->
                     return poner("No se ha podido conectar con MEGA: ${estado.motivo}.", "Reintentar") { Mega.reanudar() }
             }
-        } else if (!Environment.isExternalStorageManager()) {
+        } else if (unidad !is UnidadNube && !Environment.isExternalStorageManager()) {
             poner("Para ver tus archivos, la app necesita el permiso «Acceso a todos los archivos».", "Dar permiso") {
                 ventana.pedirPermiso()
             }
@@ -609,7 +750,7 @@ class Zona(
         val elegidos = lista.seleccion.elementos
         val tamano = elegidos.sumOf { it.tamano }
         estado.text = if (activa.enInicio) "" else if (elegidos.isEmpty()) {
-            Operaciones.contar(lista.count)
+            if (activa.buscando && activa.enBusqueda) "Buscando… ${Operaciones.contar(lista.count)}" else Operaciones.contar(lista.count)
         } else {
             "${elegidos.size} de ${lista.count}" +
                 if (elegidos.none { it.esCarpeta }) " (${Formatter.formatShortFileSize(ventana, tamano)})" else ""
@@ -644,6 +785,8 @@ class Zona(
     }
 
     fun dejarDeVigilar() {
+        // Nadie va a ver los resultados: al volver se busca otra vez.
+        if (enBusqueda && buscando) lectura++
         vigilante.vigilar(null)
         interiores.values.forEach(Zona::dejarDeVigilar)
     }
@@ -656,7 +799,7 @@ class Zona(
     /** La de esa unidad, tal como quedó la última vez que se vio en esta pestaña. */
     private fun interior(unidad: Unidad): Zona = interiores.getOrPut(unidad.raiz.id) {
         val suyo = pestana.interiores.getOrPut(unidad.raiz.id) {
-            Grupo(listOf(Pestana(unidad.raiz, vista = Opciones.vista, orden = Opciones.orden)))
+            Grupo(listOf(Pestana(unidad.raiz)))
         }
         Zona(ventana, suyo, piezasNormales, this, unidad.raiz).apply {
             vistaLista.isNestedScrollingEnabled = true
@@ -758,6 +901,16 @@ class Zona(
         return anclaMenu
     }
 
+    /** Como en Windows, un menú largo sube lo que haga falta para verse entero, aunque se abra cerca del final. */
+    fun subirAncla(entradas: Int) {
+        val raiz = marcoLista.rootView
+        val alto = (entradas * ENTRADA_MENU * ventana.resources.configuration.fontScale.coerceAtLeast(1f) + ENTRADA_MENU / 2) * ventana.resources.displayMetrics.density
+        val arriba = IntArray(2).also(marcoLista::getLocationInWindow)[1]
+        val abajo = raiz.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemBars())?.bottom ?: 0
+        // Si no cabe de ninguna manera, desde lo más alto de la ventana.
+        anclaMenu.y = minOf(anclaMenu.y, raiz.height - abajo - alto - arriba).coerceAtLeast(-arriba.toFloat())
+    }
+
     /** El archivo que hay en un punto de la lista. */
     fun en(punto: Pair<Float, Float>) =
         lista.archivos.getOrNull(vistaLista.pointToPosition(punto.first.toInt(), punto.second.toInt()))
@@ -770,6 +923,14 @@ class Zona(
         val bajoPuntero = lista.archivos.getOrNull(posicion)
         val arrastrados = Arrastre.actual?.archivos.orEmpty()
         return bajoPuntero?.takeIf { it.esCarpeta && it !in arrastrados } ?: carpeta
+    }
+
+    private companion object {
+        /** Cada cuánto se enseña lo que se va encontrando. */
+        const val CADA_PUBLICACION = 300L
+
+        /** Lo que ocupa cada entrada de un menú de Android, en dp. */
+        const val ENTRADA_MENU = 48
     }
 
     private fun ViewGroup.children() = (0 until childCount).map(::getChildAt)

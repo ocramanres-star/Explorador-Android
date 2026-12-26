@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Typeface
 
-/** Todos los colores y fuentes salen de aquí, para poder ofrecer temas propios más adelante. */
+/** Todos los colores y fuentes salen de aquí. Los que se pueden elegir están en [Temas]. */
 data class Tema(
     val oscuro: Boolean,
     /** Franja superior, detrás de la pestaña. */
@@ -75,7 +75,7 @@ data class Tema(
 
         fun actual(contexto: Context): Tema {
             val noche = contexto.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            return if (noche == Configuration.UI_MODE_NIGHT_YES) OSCURO else CLARO
+            return (noche == Configuration.UI_MODE_NIGHT_YES).let { Temas.buscar(Opciones.temaElegido(it), it, Opciones.temasPropios) }
         }
 
         /** Cambia todas las ventanas a la vez, con sus menús y diálogos. */

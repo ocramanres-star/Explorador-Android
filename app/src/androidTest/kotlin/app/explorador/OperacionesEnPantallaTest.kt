@@ -110,7 +110,8 @@ class OperacionesEnPantallaTest : PruebaConVentanas() {
         capturar("nombre-repetido")
         assertEquals("antiguo", File(destino, "a.txt").readText())
         botonDeDialogo("Reemplazar")
-        esperar("reemplazado") { File(destino, "a.txt").readText() == "hola" }
+        // Entre que el antiguo se va a la papelera y llega el nuevo, no hay ninguno.
+        esperar("reemplazado") { runCatching { File(destino, "a.txt").readText() }.getOrNull() == "hola" }
         esperar("se puede deshacer") { enPrincipal { Registro.ultimo } != null }
         deshacer(v)
         esperar("vuelve el antiguo") { File(destino, "a.txt").let { it.exists() && it.readText() == "antiguo" } }

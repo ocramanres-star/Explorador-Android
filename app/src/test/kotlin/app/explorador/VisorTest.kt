@@ -70,4 +70,14 @@ class VisorTest {
         // Un vídeo corto no se acaba en un instante.
         assertEquals(5f, velocidadAlDeslizar(900f, 1000, 10_000), 0.1f)
     }
+
+    @Test fun losBotonesSeGuardanEnSuOrden() {
+        assertEquals(BotonVisor.normales, BotonVisor.leer(null))
+        val puestos = listOf(BotonVisor.VELOCIDAD, BotonVisor.MARCHA)
+        assertEquals(puestos, BotonVisor.leer(BotonVisor.escribir(puestos)))
+        assertEquals("Se pueden quitar todos", emptyList<BotonVisor>(), BotonVisor.leer(BotonVisor.escribir(emptyList())))
+        assertEquals(puestos, BotonVisor.leer("VELOCIDAD,DE_OTRA_VERSION,MARCHA,MARCHA"))
+    }
+
+    @Test fun lasVelocidadesSeLeenBien() = assertEquals(listOf("0,25×", "1×", "1,5×"), listOf(0.25f, 1f, 1.5f).map(Velocidades::nombre))
 }
