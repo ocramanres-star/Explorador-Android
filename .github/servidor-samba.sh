@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Arranca un servidor Samba de usar y tirar, para probar la red local contra uno de verdad. Los datos de acceso no protegen nada.
 set -euo pipefail
+sudo apt-get update -q > /dev/null
 sudo apt-get install -y -q samba > /dev/null
 sudo systemctl stop smbd nmbd 2> /dev/null || true
 sitio=$(mktemp -d)
