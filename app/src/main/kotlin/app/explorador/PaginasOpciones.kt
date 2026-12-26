@@ -8,6 +8,7 @@ import app.explorador.mega.Mega
 /** La primera página de las opciones. */
 class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
     override fun rellenar() {
+        explicacion("Versión ${Pruebas.version(ventana)}")
         enlace(PaginaInterfaz.TITULO, "Barras, paneles, letra y página de inicio") { PaginaInterfaz(panel) }
         enlace(PaginaOcultos.TITULO, PaginaOcultos.comoEstan(Opciones.ocultos)) { PaginaOcultos(panel) }
         enlace(PaginaVisor.TITULO, "Con qué se abren y cómo se manejan") { PaginaVisor(panel) }

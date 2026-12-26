@@ -262,6 +262,16 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
         SystemClock.sleep(1500)
         val v = ventana(destino)!!
         pulsarHerramienta(v, "Cerrar todas las ventanas")
+        pulsarTexto("No cerrar")
+        SystemClock.sleep(1000)
+        assertEquals("Siguen las dos", 2, enPrincipal { MainActivity.abiertas.size })
+        pulsarHerramienta(v, "Cerrar todas las ventanas")
+        esperar("la pregunta") { seLee("¿Cerrar las ") }
+        capturar("cerrar-todas")
+        val boton = automatizacion.windows.firstNotNullOf { ventana ->
+            ventana.root?.findAccessibilityNodeInfosByText("Cerrar todas").orEmpty().firstOrNull { it.className == "android.widget.Button" && it.text.toString().equals("Cerrar todas", ignoreCase = true) }
+        }
+        boton.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
         esperar("ninguna") { enPrincipal { MainActivity.abiertas.isEmpty() } }
         SystemClock.sleep(1500)
         abrirDesdeIcono()
@@ -363,6 +373,14 @@ class OpcionesEnPantallaTest : PruebaConVentanas() {
     private fun pagina(v: MainActivity) = v.window.decorView.buscar { it is PaginaInicio }!!
     private fun entrada(v: MainActivity, nombre: String) = enPrincipal { panel(v).buscar { it.contentDescription == nombre }!! }
     private fun casilla(v: MainActivity, nombre: String) = enPrincipal { lista(v).buscar { it.contentDescription == nombre && it.width > 0 }!! }
+
+    @Test fun laVersionEstaALaVistaEnOpciones() {
+        val v = abrir()
+        enPrincipal { v.abrirOpciones() }
+        esperar("la versión") { seLee("Versión ${Pruebas.version(contexto)}") }
+        SystemClock.sleep(500)
+        capturar("opciones-version")
+    }
 
     private fun seLee(texto: String) =
         automatizacion.windows.any { it.root?.findAccessibilityNodeInfosByText(texto).orEmpty().isNotEmpty() }

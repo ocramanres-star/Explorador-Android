@@ -1371,14 +1371,25 @@ open class MainActivity : Activity() {
     private fun ventanaNueva(destino: Elemento = nueva(Opciones.ventanaNueva)) = abrirVentana { putExtra(CARPETA, destino.id) }
 
     /** Si hay otra ventana, las copias se siguen viendo en ella. */
-    private fun cerrarVentana() = if (encargo != null || abiertas.any { it !== this && it.encargo == null }) finishAndRemoveTask() else conPermisoParaCerrar(::finishAndRemoveTask)
+    private fun cerrarVentana() = if (encargo != null || abiertas.any { it !== this && it.encargo == null }) finishAndRemoveTask() else conPermisoParaCerrar(1, ::finishAndRemoveTask)
 
-    private fun conPermisoParaCerrar(cerrar: () -> Unit) {
+    /** Pregunta una sola vez, haya varias ventanas, copias en marcha o las dos cosas. */
+    private fun conPermisoParaCerrar(ventanas: Int, cerrar: () -> Unit) {
         val copias = Operaciones.tareas.filter { it.conDatos }
-        if (copias.isEmpty()) return cerrar()
+        val lasVentanas = "¿Cerrar las $ventanas ventanas?"
+        if (copias.isEmpty()) {
+            if (ventanas == 1) return cerrar()
+            AlertDialog.Builder(this)
+                .setTitle(lasVentanas)
+                .setPositiveButton("Cerrar todas") { _, _ -> cerrar() }
+                .setNegativeButton("No cerrar", null)
+                .show()
+            return
+        }
+        val lasCopias = if (copias.size == 1) "Hay una copia en marcha" else "Hay ${copias.size} copias en marcha"
         AlertDialog.Builder(this)
-            .setTitle(if (copias.size == 1) "Hay una copia en marcha" else "Hay ${copias.size} copias en marcha")
-            .setMessage("Puede continuar en segundo plano aunque cierres PiExplorer.")
+            .setTitle(if (ventanas == 1) lasCopias else lasVentanas)
+            .setMessage("$lasCopias. Puede continuar en segundo plano aunque cierres PiExplorer.")
             .setPositiveButton("Cerrar y seguir copiando") { _, _ -> cerrar() }
             .setNeutralButton("Cerrar y cancelar la copia") { _, _ ->
                 copias.forEach(Tarea::cancelar)
@@ -1388,7 +1399,7 @@ open class MainActivity : Activity() {
             .show()
     }
 
-    private fun cerrarTodas() = conPermisoParaCerrar(::cerrarTodasYa)
+    private fun cerrarTodas() = conPermisoParaCerrar(getSystemService(ActivityManager::class.java).appTasks.size.coerceAtLeast(1), ::cerrarTodasYa)
 
     /** También las que solo quedan en la lista de aplicaciones recientes. */
     private fun cerrarTodasYa() {
