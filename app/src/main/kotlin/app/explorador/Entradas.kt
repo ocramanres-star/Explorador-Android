@@ -72,6 +72,7 @@ class Entrada(
             }
             addView(textos, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = piezas.dp(12) })
             background = fondo()
+            Descripcion.poner(this, piezas) { Descripcion.ruta(MainActivity.unidadesALaVista(), entrada.destino) }
             setOnClickListener { oyente.abrir(entrada) }
             alPedirMenu = { oyente.menu(entrada, this) }
             alCentral = { oyente.abrirEnPestana(entrada) }

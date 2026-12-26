@@ -25,6 +25,8 @@ class Comando(
     val visible: () -> Boolean = { true },
     val disponible: () -> Boolean = { true },
     val marcado: () -> Boolean = { false },
+    /** Lo mismo con el teclado. */
+    val tecla: AccionTecla? = null,
     val accion: (View) -> Unit,
 )
 
@@ -79,7 +81,7 @@ class BarraComandos(contexto: Context, private val piezas: Piezas, comandos: Lis
         )
 
         puestos = ajuste.visibles.map(porTitulo::getValue).map { comando ->
-            val boton = boton(comando)
+            val boton = boton(comando).also { Descripcion.ponerAtajo(it, comando.titulo, comando.tecla) }
             val linea = piezas.linea()
             val medidasLinea = if (lateral) LayoutParams(MATCH_PARENT, piezas.dp(1)) else LayoutParams(piezas.dp(1), piezas.dp(24))
             val (x, y) = if (lateral) 8 to 4 else 6 to 0

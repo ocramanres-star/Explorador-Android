@@ -36,7 +36,7 @@ enum class Barra(
     DIRECCIONES(
         "Barra de direcciones", Lado.ARRIBA, 36..88, 52, 96..320, 180, 136, 24,
         Grupito(
-            "Elementos", Partes.PANEL, Partes.ATRAS, Partes.ADELANTE, Partes.SUBIR, Partes.ACTUALIZAR, Partes.DIRECCION,
+            "Elementos", Partes.PANEL, Partes.ATRAS, Partes.ADELANTE, Partes.SUBIR, Partes.ACTUALIZAR, Partes.DIRECCION, Partes.BUSCAR,
         ),
     ),
     COMANDOS(
@@ -89,6 +89,7 @@ object Partes {
     const val SUBIR = "Subir"
     const val ACTUALIZAR = "Actualizar"
     const val DIRECCION = "Dirección"
+    const val BUSCAR = "Buscar"
     const val CUENTA = "Número de elementos"
     const val QUITAR = "Quitar selección"
     const val LIBRE = "Espacio libre"

@@ -139,6 +139,7 @@ enum class AccionTecla(val titulo: String, vararg val normales: Atajo) {
     ATRAS("Atrás", Atajo(KeyEvent.KEYCODE_DPAD_LEFT, alt = true)),
     ADELANTE("Adelante", Atajo(KeyEvent.KEYCODE_DPAD_RIGHT, alt = true), Atajo(KeyEvent.KEYCODE_FORWARD)),
     DIRECCION("Escribir la dirección", Atajo(KeyEvent.KEYCODE_L, ctrl = true), Atajo(KeyEvent.KEYCODE_D, alt = true)),
+    BUSCAR("Buscar", Atajo(KeyEvent.KEYCODE_F, ctrl = true), Atajo(KeyEvent.KEYCODE_F3), Atajo(KeyEvent.KEYCODE_SEARCH)),
     ACTUALIZAR("Actualizar", Atajo(KeyEvent.KEYCODE_F5)),
     COPIAR("Copiar", Atajo(KeyEvent.KEYCODE_C, ctrl = true)),
     CORTAR("Cortar", Atajo(KeyEvent.KEYCODE_X, ctrl = true)),

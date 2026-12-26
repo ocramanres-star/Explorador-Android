@@ -38,12 +38,13 @@ class BarraDirecciones(
         textSize = piezas.tema.tamanoTexto
         typeface = piezas.tema.tipografia
         setTextColor(piezas.tema.texto)
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        setHintTextColor(piezas.tema.textoSecundario)
         gravity = Gravity.CENTER_VERTICAL
         visibility = View.GONE
-        contentDescription = "Escribir la dirección"
     }
+
+    /** Si no es nulo, lo que se escribe es lo que se busca. */
+    private var alBuscar: ((String) -> Unit)? = null
 
     val editando get() = campo.visibility == View.VISIBLE
 
@@ -137,7 +138,24 @@ class BarraDirecciones(
 
     fun editar() {
         if (ruta.isEmpty()) return
-        campo.setText(ruta.joinToString("/") { it.nombre })
+        alBuscar = null
+        escribir(ruta.filter { !it.id.startsWith(Consulta.PREFIJO) }.joinToString("/") { it.nombre }, "Escribir la dirección", InputType.TYPE_TEXT_VARIATION_URI, EditorInfo.IME_ACTION_GO)
+    }
+
+    /** Usa el mismo sitio para escribir qué se busca. */
+    fun buscar(antes: String, pista: String, accion: (String) -> Unit) {
+        cerrar()
+        alBuscar = accion
+        escribir(antes, pista, InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_SEARCH)
+    }
+
+    private fun escribir(antes: String, pista: String, clase: Int, accion: Int) {
+        campo.inputType = InputType.TYPE_CLASS_TEXT or clase
+        campo.imeOptions = accion or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        campo.hint = pista
+        campo.contentDescription = pista
+        campo.typeface = piezas.tema.tipografia
+        campo.setText(antes)
         desplazable.visibility = View.INVISIBLE
         campo.visibility = View.VISIBLE
         campo.requestFocus()
@@ -150,8 +168,9 @@ class BarraDirecciones(
         if (!editando) return
         val escrito = campo.text.toString()
         Pruebas.anotar("dirección: Intro")
+        val accion = alBuscar ?: alEscribir
         cerrar()
-        alEscribir(escrito)
+        accion(escrito)
     }
 
     fun cerrar() {

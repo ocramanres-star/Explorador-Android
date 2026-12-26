@@ -51,6 +51,10 @@ class ListaArchivos(
     var alQuitar: ((Elemento) -> Unit)? = null
         set(valor) = cambiar((field == null) != (valor == null)) { field = valor }
 
+    /** Dónde está cada elemento, si no están todos en la misma carpeta. */
+    var sitios: Map<String, String>? = null
+        set(valor) = cambiar(field !== valor) { field = valor }
+
     private val toques = DosToques()
 
     /** Un toque que abrirá su archivo si no llega el segundo. */
@@ -89,7 +93,9 @@ class ListaArchivos(
     override fun getItemId(posicion: Int) = posicion.toLong()
 
     /** Las casillas con otra forma no se pueden reaprovechar. */
-    private val formato get() = Triple(vista, columnas, alQuitar != null)
+    private data class Formato(val vista: Vista, val columnas: Columnas, val conAspa: Boolean, val conSitio: Boolean)
+
+    private val formato get() = Formato(vista, columnas, alQuitar != null, sitios != null)
 
     override fun getView(posicion: Int, reciclada: View?, padre: ViewGroup): View {
         val casilla = (reciclada as? Casilla)?.takeIf { it.formato == formato } ?: Casilla(formato)
@@ -168,7 +174,7 @@ class ListaArchivos(
     }
 
     @SuppressLint("ViewConstructor")
-    private inner class Casilla(val formato: Triple<Vista, Columnas, Boolean>) : Horizontal(contexto) {
+    private inner class Casilla(val formato: Formato) : Horizontal(contexto) {
         lateinit var archivo: Elemento
         private val icono = ImageView(contexto)
         private val nombre = piezas.texto()
@@ -176,7 +182,7 @@ class ListaArchivos(
         private val fecha = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
         private val tipo = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
         private val tamano = piezas.texto(tamano = tema.tamanoSecundario, color = tema.textoSecundario)
-        private val ladoIcono = piezas.dp(if (formato.first == Vista.ICONOS) ladoGrande() else Opciones.ajuste(Barra.LISTA).iconos)
+        private val ladoIcono = piezas.dp(if (formato.vista == Vista.ICONOS) ladoGrande() else Opciones.ajuste(Barra.LISTA).iconos)
         private var x0 = 0f
         private var y0 = 0f
         private var pulsado = false
@@ -194,7 +200,8 @@ class ListaArchivos(
 
         init {
             nombre.ellipsize = TextUtils.TruncateAt.MIDDLE
-            if (formato.first == Vista.ICONOS) ponerIcono() else ponerFila()
+            if (formato.vista == Vista.ICONOS) ponerIcono() else ponerFila()
+            Descripcion.poner(this, piezas) { archivo.let { Descripcion.de(contexto, it, sitios?.get(it.id)) } }
             setOnClickListener {
                 // Sin toque previo, el clic viene de una herramienta de accesibilidad.
                 val (bajada, subida) = horasDelToque ?: SystemClock.uptimeMillis().let { it to it }
@@ -232,7 +239,7 @@ class ListaArchivos(
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(piezas.dp(4), piezas.dp(8), piezas.dp(4), piezas.dp(4))
-            if (formato.third) addView(aspa(), LayoutParams(piezas.dp(36), piezas.dp(36)).apply { gravity = Gravity.END })
+            if (formato.conAspa) addView(aspa(), LayoutParams(piezas.dp(36), piezas.dp(36)).apply { gravity = Gravity.END })
             addView(icono, ladoIcono, ladoIcono)
             nombre.maxLines = 2
             nombre.setLines(2)
@@ -244,30 +251,32 @@ class ListaArchivos(
         }
 
         private fun ponerFila() {
-            val compacta = formato.first == Vista.DETALLES && formato.second == Columnas.SOLO_NOMBRE
+            val compacta = formato.vista == Vista.DETALLES && formato.columnas == Columnas.SOLO_NOMBRE
+            val conSegunda = compacta || formato.conSitio
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = maxOf(piezas.dp(if (compacta) 60 else 44), ladoIcono + piezas.dp(16))
+            minimumHeight = maxOf(piezas.dp(if (conSegunda) 60 else 44), ladoIcono + piezas.dp(16))
             setPadding(piezas.dp(12), 0, piezas.dp(12), 0)
             addView(icono, ladoIcono, ladoIcono)
             val textos = piezas.columna().apply {
                 addView(nombre)
-                if (compacta) addView(segunda)
+                if (conSegunda) addView(segunda)
             }
             addView(textos, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = piezas.dp(12) })
-            if (formato.first == Vista.LISTA || compacta) {
-                if (formato.third) addView(aspa(), piezas.dp(ANCHO_ASPA), piezas.dp(ANCHO_ASPA))
+            if (formato.vista == Vista.LISTA || compacta) {
+                if (formato.conAspa) addView(aspa(), piezas.dp(ANCHO_ASPA), piezas.dp(ANCHO_ASPA))
                 return
             }
             addView(fecha, ancho(ANCHO_FECHA), LayoutParams.WRAP_CONTENT)
-            if (formato.second == Columnas.TODAS) addView(tipo, ancho(ANCHO_TIPO), LayoutParams.WRAP_CONTENT)
+            if (formato.columnas == Columnas.TODAS) addView(tipo, ancho(ANCHO_TIPO), LayoutParams.WRAP_CONTENT)
             tamano.gravity = Gravity.END
             addView(tamano, ancho(ANCHO_TAMANO), LayoutParams.WRAP_CONTENT)
-            if (formato.third) addView(aspa(), piezas.dp(ANCHO_ASPA), piezas.dp(ANCHO_ASPA))
+            if (formato.conAspa) addView(aspa(), piezas.dp(ANCHO_ASPA), piezas.dp(ANCHO_ASPA))
         }
 
         private fun aspa() = piezas.botonIcono(R.drawable.ic_cerrar, "Quitar del historial") { alQuitar?.invoke(archivo) }
 
         fun enlazar(nuevo: Elemento) {
+            if (!::archivo.isInitialized || archivo != nuevo) Descripcion.haCambiado(this)
             archivo = nuevo
             contentDescription = nuevo.nombre
             nombre.text = Tipos.nombreVisible(nuevo, extensiones)
@@ -279,7 +288,8 @@ class ListaArchivos(
             fecha.text = cuando
             tamano.text = cuanto
             tipo.text = Tipos.descripcion(nuevo)
-            segunda.text = listOf(cuando, cuanto).filter { it.isNotEmpty() }.joinToString("  ·  ")
+            segunda.ellipsize = if (formato.conSitio) TextUtils.TruncateAt.MIDDLE else TextUtils.TruncateAt.END
+            segunda.text = sitios?.let { it[nuevo.id].orEmpty() } ?: listOf(cuando, cuanto).filter { it.isNotEmpty() }.joinToString("  ·  ")
             ponerDibujo(nuevo)
             // Como en Windows, lo oculto se distingue cuando se ve.
             icono.alpha = if (estaOculto(nuevo.nombre)) 0.5f else 1f

@@ -39,6 +39,16 @@ object Opciones {
 
     private val gestos = HashMap<Puntero, Gestos>()
 
+    /** Las opciones siguen abiertas mientras se usa el explorador. */
+    var opcionesFijas: Boolean
+        get() = datos.getBoolean("opcionesFijas", false)
+        set(valor) = datos.edit().putBoolean("opcionesFijas", valor).apply()
+
+    /** Dónde se ha dejado el panel de opciones: de 0, arriba o a la izquierda, a 1. Sin moverlo, nulo. */
+    var sitioOpciones: Pair<Float, Float>?
+        get() = datos.getString("sitioOpciones", null)?.split(";")?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
+        set(valor) = datos.edit().putString("sitioOpciones", valor?.let { "${it.first};${it.second}" }).apply()
+
     fun gestos(puntero: Puntero) = gestos.getOrPut(puntero) { Gestos.leer(puntero, datos.getString("gestos${puntero.name}", null)) }
 
     fun ponerGestos(puntero: Puntero, nuevos: Gestos) {
