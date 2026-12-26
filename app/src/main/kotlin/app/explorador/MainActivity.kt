@@ -82,6 +82,8 @@ open class MainActivity : Activity() {
     private lateinit var recientes: PanelRecientes
     private lateinit var acoplados: List<Cajon>
     private lateinit var barraProgreso: BarraProgreso
+    private lateinit var barraAudio: BarraAudio
+    private val musicaHaCambiado: () -> Unit = { if (::barraAudio.isInitialized) barraAudio.mostrar() }
     private lateinit var mensaje: Mensaje
     private lateinit var dialogos: Dialogos
     private lateinit var panel: PanelNavegacion
@@ -155,6 +157,7 @@ open class MainActivity : Activity() {
         if (!hayAlgoQueHacer()) return
         Recientes.iniciar(this)
         Pendientes.iniciar(this)
+        Audio.iniciar(this)
         numero = guardado?.getInt(NUMERO) ?: (ultimoNumero + 1)
         ultimoNumero = maxOf(ultimoNumero, numero)
         reparto = guardado?.getFloat(REPARTO, 0.5f) ?: 0.5f
@@ -175,6 +178,7 @@ open class MainActivity : Activity() {
             }
         }
         abiertas += this
+        Audio.oyentes += musicaHaCambiado
         Operaciones.alCambiar = {
             abiertas.forEach { it.mostrarTareas() }
             repartirPreguntas()
@@ -365,6 +369,7 @@ open class MainActivity : Activity() {
     override fun onDestroy() {
         opciones?.dismiss()
         abiertas -= this
+        Audio.oyentes -= musicaHaCambiado
         super.onDestroy()
     }
 
@@ -410,6 +415,8 @@ open class MainActivity : Activity() {
         raiz.addView(franja, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         raiz.addView(piezas.linea(), MATCH_PARENT, dp(1))
         raiz.addView(barraProgreso, MATCH_PARENT, WRAP_CONTENT)
+        barraAudio = BarraAudio(this, piezas)
+        raiz.addView(barraAudio, MATCH_PARENT, WRAP_CONTENT)
         raiz.addView(pies, MATCH_PARENT, WRAP_CONTENT)
         barraEncargo = encargo?.let(::hacerBarraEncargo)?.also {
             raiz.addView(piezas.linea(), MATCH_PARENT, dp(1))
@@ -1021,6 +1028,8 @@ open class MainActivity : Activity() {
         val hecho: () -> Unit = when (accion) {
             AccionMenu.ABRIR -> ({ abrirAqui(unico!!) })
             AccionMenu.ABRIR_CON -> ({ Unidades.de(unidades, unico!!.id)?.let { apertura.abrir(unico, it, elegir = true) } })
+            AccionMenu.REPRODUCIR_DESPUES -> ({ aLaCola(elegidos, aContinuacion = true) })
+            AccionMenu.A_LA_COLA -> ({ aLaCola(elegidos, aContinuacion = false) })
             AccionMenu.ABRIR_PESTANA -> ({ nuevaPestana(carpetaElegida!!) })
             AccionMenu.ABRIR_OTRA_VISTA -> ({ nuevaPestana(carpetaElegida!!, enLaOtra = true) })
             AccionMenu.ABRIR_VENTANA -> ({ ventanaNueva(carpetaElegida!!) })
@@ -1063,6 +1072,8 @@ open class MainActivity : Activity() {
         val sePuede = when (accion) {
             AccionMenu.ABRIR -> unico != null
             AccionMenu.ABRIR_CON -> unico != null && !unico.esCarpeta && encargo == null
+            AccionMenu.REPRODUCIR_DESPUES -> Audio.activo && vaALaCola(elegidos)
+            AccionMenu.A_LA_COLA -> vaALaCola(elegidos)
             AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA -> carpetaElegida != null
             AccionMenu.COMPARTIR -> Compartir.sePuede(elegidos)
             AccionMenu.IMPRIMIR -> sePuedeImprimir(elegidos)
@@ -1145,12 +1156,63 @@ open class MainActivity : Activity() {
         when {
             Respaldo.es(archivo) && encargo == null -> restaurarOpciones(archivo, unidad)
             Visor.esElElegido(archivo) -> Visor.abrir(this, unidad, archivo, carpeta)
+            Audio.puede(archivo) && Opciones.abreAudio == AbreCon.VISOR -> oir(archivo, unidad, carpeta)
             UnidadZip.es(archivo) && Opciones.abreZip == AbreZip.CARPETA && encargo == null -> {
                 anotarReciente(archivo)
                 principal.ir(UnidadZip.carpetaDe(archivo))
             }
             else -> apertura.abrir(archivo, unidad)
         }
+
+    /** Suena enseguida; las demás de la carpeta, si no se saben, se añaden al encontrarlas. */
+    private fun oir(archivo: Elemento, unidad: Unidad, carpeta: List<Elemento>) {
+        if (Opciones.visorEnRecientes) anotarReciente(archivo)
+        val alrededor = if (Opciones.audioCarpeta) Audio.canciones(carpeta, unidad) else emptyList()
+        val conocida = alrededor.indexOfFirst { it.elemento == archivo }
+        if (conocida >= 0 || !Opciones.audioCarpeta) {
+            Audio.poner(if (conocida >= 0) alrededor else Audio.canciones(listOf(archivo), unidad), maxOf(conocida, 0))
+            return Audio.ver(this)
+        }
+        val (orden, conOcultos) = Opciones.orden to Opciones.ocultos
+        lector.execute {
+            val otras = runCatching { unidad.padre(archivo)?.let(unidad::listar) }.getOrNull().orEmpty()
+            val todas = Audio.canciones(orden.aplicar(otras.filter { it == archivo || conOcultos || !estaOculto(it.nombre) }), unidad)
+                .takeIf { suyas -> suyas.any { it.elemento == archivo } } ?: Audio.canciones(listOf(archivo), unidad)
+            runOnUiThread {
+                Audio.poner(todas, todas.indexOfFirst { it.elemento == archivo })
+                if (!isDestroyed) Audio.ver(this)
+            }
+        }
+    }
+
+    /** Las canciones elegidas y las de las carpetas elegidas, con las de dentro. */
+    private fun aLaCola(elegidos: List<Elemento>, aContinuacion: Boolean) {
+        val unidad = Unidades.de(unidades, elegidos.first().id) ?: return
+        val (orden, conOcultos) = zona.orden to Opciones.ocultos
+        lector.execute {
+            val encontradas = mutableListOf<Elemento>()
+            fun buscar(elementos: List<Elemento>) {
+                for (elemento in elementos) when {
+                    encontradas.size >= MAXIMO_COLA -> return
+                    elemento.esCarpeta -> buscar(
+                        orden.aplicar(runCatching { unidad.listar(elemento) }.getOrDefault(emptyList()).filter { conOcultos || !estaOculto(it.nombre) }),
+                    )
+                    Audio.puede(elemento) -> encontradas += elemento
+                }
+            }
+            buscar(elegidos)
+            runOnUiThread {
+                val canciones = Audio.canciones(encontradas, unidad)
+                if (canciones.isEmpty()) return@runOnUiThread avisar("No hay música en lo que has elegido")
+                Audio.anadir(canciones, aContinuacion)
+                avisar(if (canciones.size == 1) "Añadida a la cola" else "${canciones.size} canciones añadidas a la cola")
+            }
+        }
+    }
+
+    /** Sobre una carpeta, solo si ya suena algo: no se sabe si tiene música hasta que se mira. */
+    private fun vaALaCola(elegidos: List<Elemento>) = encargo == null && elegidos.none(::esPapelera) &&
+        (elegidos.any(Audio::puede) || Audio.activo && elegidos.any { it.esCarpeta })
 
     /** Puede haberse movido o borrado desde otra aplicación. */
     private fun buscarReciente(archivo: Elemento, hacer: (Elemento, Unidad) -> Unit) {
@@ -2201,6 +2263,7 @@ open class MainActivity : Activity() {
 
         /** Ancho mínimo de la ventana, en dp, para poner dos vistas en columnas. */
         private const val ANCHO_DOBLE = 700
+        private const val MAXIMO_COLA = 2000
         private var ultimoNumero = 0
 
         /** El número de la última ventana en la que se ha estado. */

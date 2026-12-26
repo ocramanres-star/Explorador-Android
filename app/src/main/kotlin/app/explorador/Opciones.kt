@@ -230,6 +230,7 @@ object Opciones {
             if (!datos.getBoolean("menu${tipo.name}ConZip", false)) addAll(setOf(AccionMenu.EXTRAER, AccionMenu.COMPRIMIR, AccionMenu.ASPECTO))
             if (!datos.getBoolean("menu${tipo.name}ConPantallaInicio", false)) add(AccionMenu.PANTALLA_INICIO)
             if (!datos.getBoolean("menu${tipo.name}ConImprimir", false)) add(AccionMenu.IMPRIMIR)
+            if (!datos.getBoolean("menu${tipo.name}ConCola", false)) addAll(setOf(AccionMenu.REPRODUCIR_DESPUES, AccionMenu.A_LA_COLA))
         }
         return tipo.conNuevas(guardado, nuevas)
     }
@@ -238,7 +239,7 @@ object Opciones {
         datos.edit().putString("menu${tipo.name}", tipo.escribir(acciones))
             .putBoolean("menu${tipo.name}ConOcultos", true).putBoolean("menu${tipo.name}ConAbrirCon", true)
             .putBoolean("menu${tipo.name}ConZip", true).putBoolean("menu${tipo.name}ConPantallaInicio", true)
-            .putBoolean("menu${tipo.name}ConImprimir", true).apply()
+            .putBoolean("menu${tipo.name}ConImprimir", true).putBoolean("menu${tipo.name}ConCola", true).apply()
 
     var abreImagenes: AbreCon
         get() = leer("abreImagenes", AbreCon.VISOR)
@@ -249,6 +250,40 @@ object Opciones {
     var abreVideos: AbreCon
         get() = leer("abreVideos", AbreCon.VISOR)
         set(valor) = guardar("abreVideos", valor)
+
+    var abreAudio: AbreCon
+        get() = leer("abreAudio", AbreCon.VISOR)
+        set(valor) = guardar("abreAudio", valor)
+
+    /** Al abrir una canción, detrás van las demás de su carpeta. */
+    var audioCarpeta: Boolean
+        get() = datos.getBoolean("audioCarpeta", true)
+        set(valor) = datos.edit().putBoolean("audioCarpeta", valor).apply()
+
+    /** Al cerrar el reproductor, la música no se para. */
+    var audioSigue: Boolean
+        get() = datos.getBoolean("audioSigue", true)
+        set(valor) = datos.edit().putBoolean("audioSigue", valor).apply()
+    var audioAleatorio: Boolean
+        get() = datos.getBoolean("audioAleatorio", false)
+        set(valor) = datos.edit().putBoolean("audioAleatorio", valor).apply()
+    var ecualizador: Boolean
+        get() = datos.getBoolean("ecualizador", false)
+        set(valor) = datos.edit().putBoolean("ecualizador", valor).apply()
+    var ecualizacion: Ecualizacion
+        get() = leer("ecualizacion", Ecualizacion.PLANA)
+        set(valor) = guardar("ecualizacion", valor)
+    var curvaPropia: Curva
+        get() = Curva.leer(datos.getString("curvaPropia", null))
+        set(valor) = datos.edit().putString("curvaPropia", valor.escribir()).apply()
+
+    /** De 0 a 1000. */
+    var refuerzoGraves: Int
+        get() = datos.getInt("refuerzoGraves", 0).coerceIn(0, 1000)
+        set(valor) = datos.edit().putInt("refuerzoGraves", valor).apply()
+    var audioRepetir: Repetir
+        get() = leer("audioRepetir", Repetir.NO)
+        set(valor) = guardar("audioRepetir", valor)
 
     /** El visor se abre en otra ventana, para seguir con los archivos mientras tanto. */
     var visorAparte: Boolean
@@ -360,6 +395,7 @@ object Opciones {
             pestanaNueva, ventanaNueva, aparte, arranque, todasLasPestanas, almacen, maximoRecientes, recientesOcultos, guardarBusquedas, guardarMiniaturasZip, recientesEnInicio,
             unidadesInicio, altoUnidades, favoritos, aspectos, abreImagenes, abreVideos, abreZip, visorAparte, saltoVideo, videoSiguiente, visorEnRecientes,
             temasPropios, botonesVisor, iconosVisor, barraVisor, dobleVideo, dobleFoto, mantenerVisor, deslizarAvanza, bordesPasan,
+            abreAudio, audioCarpeta, audioSigue, audioAleatorio, audioRepetir, ecualizador, ecualizacion, curvaPropia, refuerzoGraves,
         )
         Barra.entries.forEach(::ajuste)
         Puntero.entries.forEach(::gestos)

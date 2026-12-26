@@ -73,6 +73,15 @@ abstract class PruebaConVentanas {
             Opciones.abreImagenes = AbreCon.VISOR
             Opciones.abreVideos = AbreCon.VISOR
             Opciones.visorAparte = false
+            Opciones.abreAudio = AbreCon.VISOR
+            Opciones.audioCarpeta = true
+            Opciones.audioSigue = true
+            Opciones.audioAleatorio = false
+            Opciones.audioRepetir = Repetir.NO
+            Opciones.ecualizador = false
+            Opciones.ecualizacion = Ecualizacion.PLANA
+            Opciones.curvaPropia = Curva(emptyMap())
+            Opciones.refuerzoGraves = 0
             Opciones.saltoVideo = Opciones.SALTO_VIDEO
             Opciones.videoSiguiente = false
             Opciones.botonesVisor = BotonVisor.normales

@@ -29,6 +29,29 @@ import kotlin.math.abs
 /** El visor de imágenes y vídeos, con fotos y un vídeo de verdad. */
 @RunWith(AndroidJUnit4::class)
 class VisorEnPantallaTest : PruebaConVentanas() {
+    @Test fun elBrilloAclaraLaFotoYVuelveAComoEstaba() {
+        foto("foto1.png", 0)
+        val v = unaVentana(2)
+        enPrincipal { v.abrir(elemento("foto1.png")) }
+        val visor = esperarVisor("foto1.png")
+        esperar("la foto") { enPrincipal { lienzo(visor).actual.conImagen } }
+        SystemClock.sleep(800)
+        // Un punto del fondo de la foto, lejos de las barras y de las letras.
+        val (x, y) = punto(visor, 0.5f, 0.75f)
+        fun claridad(): Int = automatizacion.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false).getPixel(x.toInt(), y.toInt())
+            .let { (it shr 16 and 255) + (it shr 8 and 255) + (it and 255) }
+        val antes = claridad()
+        repeat(4) { tecla(KeyEvent.KEYCODE_B) }
+        esperar("más clara que $antes") { claridad() > antes + 60 }
+        capturar("visor-brillo")
+        assertTrue(enPrincipal { visor.window.decorView.buscar { it is TextView && it.text == "Imagen: +40 %" }?.isShown == true })
+        enPrincipal { visor.window.decorView.buscar { it is TextView && it.text == "Restablecer" }!!.performClick() }
+        esperar("como estaba") { abs(claridad() - antes) < 8 }
+        tecla(KeyEvent.KEYCODE_ESCAPE)
+        esperar("sin mandos") { enPrincipal { visor.window.decorView.buscar { it is BrilloVisor }?.isShown == false } }
+        assertFalse("Escape cierra primero los mandos", enPrincipal { visor.isFinishing })
+    }
+
     @Test fun pasaDeUnaFotoAOtraYSeAmplia() {
         listOf("foto1.png", "foto2.png", "foto10.jpg").forEachIndexed { i, nombre -> foto(nombre, i) }
         File(origen, "foto3").mkdirs()

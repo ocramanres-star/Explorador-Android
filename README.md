@@ -74,6 +74,9 @@ para publicar la aplicación.
   independiente, que se monta en horizontal o en vertical.
 - `Pendientes.kt`: las copias que han fallado o se han interrumpido, hasta que se reintentan o se descartan.
 - `Impresion.kt`: qué se puede imprimir, y las hojas de fotos, PDF y texto.
+- `Cola.kt`: el orden de la música. `Audio.kt`: lo que suena, uno para toda la aplicación, con `MotorAudio.kt` y
+  `Ecualizador.kt`. `ServicioAudio.kt`: sigue sin ventanas, con sus controles. `VentanaAudio.kt` y `BarraAudio.kt`: lo que se ve.
+- `BrilloVisor.kt`: aclarar u oscurecer en el visor, sin cambiar el archivo.
 - `ServicioTransferencias.kt`: mantiene las copias en marcha sin ninguna ventana a la vista.
 - `mega/`: la cuenta de MEGA (`Mega.kt`), sus archivos (`UnidadMega.kt`) y la sesión cifrada
   (`CajaFuerte.kt`). La contraseña no se guarda.
@@ -84,4 +87,4 @@ para publicar la aplicación.
 
 Todos con licencia permisiva y con su aviso dentro del APK: el SDK de MEGA (BSD de 2 cláusulas) y sus
 dependencias (OpenSSL, curl, Crypto++, libsodium, SQLite, ICU, libuv…), la biblioteca estándar de Kotlin,
-AndroidX ExifInterface, AndroidX Media3 (los vídeos del visor) y Guava (Apache 2.0), y los iconos de Lucide (ISC y MIT). El SDK se compila sin FreeImage, FFmpeg ni PDFium.
+AndroidX ExifInterface, AndroidX Media3 (los vídeos del visor y la música) y Guava (Apache 2.0), y los iconos de Lucide (ISC y MIT). El SDK se compila sin FreeImage, FFmpeg ni PDFium.

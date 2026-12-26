@@ -59,6 +59,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     private val barraVolumen by lazy { SeekBar(this) }
     private val filaTiempo by lazy { piezas.fila() }
     private lateinit var imprimir: ImageButton
+    private lateinit var brillo: BrilloVisor
     private lateinit var anterior: ImageButton
     private lateinit var marcha: ImageButton
     private lateinit var siguiente: ImageButton
@@ -198,6 +199,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
                 addView(cuenta)
             }
             addView(textos, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(dp(8), 0, dp(8), 0) })
+            addView(piezas.botonIcono(R.drawable.ic_brillo, "Brillo") { brillo.alternar() }, dp(48), dp(48))
             imprimir = piezas.botonIcono(R.drawable.ic_imprimir, AccionMenu.IMPRIMIR.titulo) { imprimir() }
             addView(imprimir, dp(48), dp(48))
             addView(piezas.boton(AccionMenu.ABRIR_CON.titulo) { abrirCon() }, WRAP_CONTENT, dp(48))
@@ -279,6 +281,16 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             addView(lienzo, MATCH_PARENT, MATCH_PARENT)
             addView(indicador, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = dp(96) })
             addView(arriba, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
+            brillo = BrilloVisor(this@VentanaVisor, piezas, lienzo) { mostrarControles() }
+            addView(brillo, FrameLayout.LayoutParams(dp(300), WRAP_CONTENT, Gravity.TOP or Gravity.END))
+            // Debajo de la barra, mida lo que mida.
+            arriba.addOnLayoutChangeListener { barra, _, _, _, final, _, _, _, _ ->
+                val medidas = brillo.layoutParams as FrameLayout.LayoutParams
+                if (medidas.topMargin != final + dp(8)) barra.post {
+                    medidas.setMargins(dp(8), final + dp(8), dp(8) + barra.paddingRight, 0)
+                    brillo.layoutParams = medidas
+                }
+            }
             addView(abajo, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
             setOnApplyWindowInsetsListener { _, margenes ->
                 val m = margenes.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -367,7 +379,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
     }
 
     /** Con un vídeo parado se quedan a la vista. */
-    private fun puedeOcultarse() = !moviendoTiempo && !(lienzo.actual.esVideo && motor?.enMarcha != true)
+    private fun puedeOcultarse() = !moviendoTiempo && !brillo.abierto && !(lienzo.actual.esVideo && motor?.enMarcha != true)
 
     private fun refrescar() {
         val video = lienzo.actual.esVideo
@@ -775,7 +787,11 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> lienzo.ampliar(LienzoVisor.PASO)
             KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> lienzo.ampliar(1 / LienzoVisor.PASO)
             KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0 -> lienzo.verEntero()
-            KeyEvent.KEYCODE_ESCAPE -> if (!repetida) finish()
+            KeyEvent.KEYCODE_ESCAPE -> if (repetida) Unit else if (brillo.abierto) brillo.alternar() else finish()
+            KeyEvent.KEYCODE_B -> {
+                if (!brillo.abierto) brillo.alternar()
+                brillo.cambiar(if (evento.isShiftPressed) -10 else 10)
+            }
             KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_MEDIA_REWIND -> alSaltar(-1)
             KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> alSaltar(1)
             KeyEvent.KEYCODE_DPAD_UP -> volumen(AudioManager.ADJUST_RAISE)
@@ -829,7 +845,7 @@ class VentanaVisor : Activity(), LienzoVisor.Oyente, Reproductor.Oyente {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN,
             KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END,
             KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD, KeyEvent.KEYCODE_MINUS,
-            KeyEvent.KEYCODE_NUMPAD_SUBTRACT, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0, KeyEvent.KEYCODE_ESCAPE,
+            KeyEvent.KEYCODE_NUMPAD_SUBTRACT, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_B,
         )
         val TECLAS_VIDEO = setOf(
             KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_M,

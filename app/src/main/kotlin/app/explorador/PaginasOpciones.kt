@@ -14,6 +14,7 @@ class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
         // Primero, lo que más se cambia.
         enlace(PaginaInterfaz.TITULO, "Barras, paneles, letra y página de inicio") { PaginaInterfaz(panel) }
         enlace(PaginaVisor.TITULO, "Con qué se abren y cómo se manejan") { PaginaVisor(panel) }
+        enlace(PaginaAudio.TITULO, "Con qué se abre la música, y su cola") { PaginaAudio(panel) }
         enlace(PaginaPrivacidad.TITULO, "Archivos ocultos, historiales y miniaturas guardadas") { PaginaPrivacidad(panel) }
         enlace(PaginaTema.TITULO, "Claro, oscuro y tus propios colores") { PaginaTema(panel) }
         enlace("Controles", "Teclado, ratón, dedos y lápiz") { PaginaControles(panel) }
@@ -355,7 +356,7 @@ class PaginaPrivacidad(panel: PanelOpciones) : Pagina(panel, TITULO) {
             Opciones.recientesOcultos = it
         }
         explicacion("Son los que empiezan por un punto y todo lo que hay dentro de una carpeta así, por lejos que esté. Se aplica a lo que abras a partir de ahora.")
-        titulo("Lo que se ve en el visor")
+        titulo("Lo que se abre en el visor o en el reproductor de audio")
         elegir(listOf(true, false), Opciones.visorEnRecientes, 1, { if (it) "Pasa a Recientes" else "No pasa a Recientes" }) { Opciones.visorEnRecientes = it }
         explicacion(
             "Los archivos ocultos y los de carpetas ocultas siguen lo que hayas elegido arriba. No se recuerda por dónde iba un vídeo. " +
@@ -392,6 +393,30 @@ class PaginaPrivacidad(panel: PanelOpciones) : Pagina(panel, TITULO) {
 }
 
 /** Con qué se abren las fotos y los vídeos, y cómo se comporta el visor. */
+class PaginaAudio(panel: PanelOpciones) : Pagina(panel, TITULO) {
+    override val restablecer = {
+        Opciones.abreAudio = AbreCon.VISOR
+        Opciones.audioCarpeta = true
+        Opciones.audioSigue = true
+    }
+
+    override fun rellenar() {
+        titulo("Abrir la música y los demás sonidos con")
+        elegir(AbreCon.entries, Opciones.abreAudio, 1, { if (it == AbreCon.VISOR) "El reproductor de PiExplorer" else it.titulo }) { Opciones.abreAudio = it }
+        titulo("Al abrir una canción")
+        elegir(listOf(true, false), Opciones.audioCarpeta, 1, { if (it) "Detrás van las demás de su carpeta" else "Suena solo esa" }) { Opciones.audioCarpeta = it }
+        explicacion("Sustituye a la cola que hubiera. Para no perderla, usa «${AccionMenu.REPRODUCIR_DESPUES.titulo}» o «${AccionMenu.A_LA_COLA.titulo}» en el menú contextual; cuando ya suena algo, también sobre una carpeta.")
+        titulo("Al cerrar el reproductor")
+        elegir(listOf(true, false), Opciones.audioSigue, 1, { if (it) "La música sigue" else "La música se para" }) { Opciones.audioSigue = it }
+        explicacion("Mientras suena, se maneja desde la barra de abajo de cada ventana, la notificación, la pantalla de bloqueo y las teclas de los auriculares.")
+        enlace(PaginaPrivacidad.TITULO, "Si lo que se oye pasa a Recientes") { PaginaPrivacidad(panel) }
+    }
+
+    companion object {
+        const val TITULO = VentanaAudio.TITULO
+    }
+}
+
 class PaginaVisor(panel: PanelOpciones) : Pagina(panel, TITULO) {
     override val restablecer = {
         Opciones.abreImagenes = AbreCon.VISOR
