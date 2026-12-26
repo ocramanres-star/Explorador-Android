@@ -1,6 +1,7 @@
 package app.explorador
 
 import app.explorador.mega.Mega
+import app.explorador.mega.UnidadMega
 import java.io.File
 import java.io.IOException
 import java.net.URLDecoder
@@ -119,7 +120,7 @@ class UnidadBusqueda(private val otras: List<Unidad>) : UnidadVirtual(Elemento(C
         val sitios = if (suya != null) {
             listOf(suya to (suya.elemento(consulta.carpeta) ?: return))
         } else {
-            otras.filter { it is UnidadLocal || it is UnidadNube && Mega.estado is Mega.Estado.Conectada }.map { it to it.raiz }
+            otras.filter { it is UnidadLocal || it is UnidadMega && Mega.estado is Mega.Estado.Conectada }.map { it to it.raiz }
         }
         var hallados = 0
         val parar = { cancelada() || hallados >= MAXIMO }

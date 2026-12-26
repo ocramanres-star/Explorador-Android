@@ -13,6 +13,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import app.explorador.red.Servidor
 
 /** Pestaña que se está arrastrando. No sale de la app. */
 class ArrastrePestana(val pestana: Pestana, val ventana: MainActivity, val puntero: Puntero) {
@@ -208,6 +209,7 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
                 pestana.carpeta.id.startsWith(Consulta.PREFIJO) -> R.drawable.ic_buscar
                 pestana.carpeta.id.startsWith(UnidadZip.PREFIJO) -> R.drawable.ic_zip
                 pestana.carpeta.id.startsWith("/") -> R.drawable.ic_carpeta
+                pestana.carpeta.id.startsWith(Servidor.PREFIJO) -> R.drawable.ic_servidor
                 else -> R.drawable.ic_nube
             }
             if (dibujo == R.drawable.ic_carpeta || pestana.carpeta.id in Opciones.aspectos) {

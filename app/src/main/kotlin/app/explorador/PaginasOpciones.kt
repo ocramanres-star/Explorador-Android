@@ -6,6 +6,9 @@ import android.text.format.DateUtils
 import android.text.format.Formatter
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
+import app.explorador.red.DialogoServidor
+import app.explorador.red.Redes
+import app.explorador.red.UnidadRed
 
 /** La primera página de las opciones. */
 class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
@@ -21,7 +24,7 @@ class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
         enlace("Menú contextual", "Qué lleva y en qué orden") { PaginaMenus(panel) }
         enlace(PaginaVentanas.TITULO, "Qué hace el icono de la aplicación y qué abre cada una") { PaginaVentanas(panel) }
         enlace("Al abrir la aplicación", Opciones.arranque.titulo) { PaginaArranque(panel) }
-        enlace("Cuentas y servicios", "MEGA") { PaginaCuentas(panel) }
+        enlace("Cuentas y servicios", "MEGA y servidores de la red local") { PaginaCuentas(panel) }
         enlace(PaginaRespaldo.TITULO, "En un archivo, para volver a ellas o llevarlas a otro dispositivo") { PaginaRespaldo(panel) }
         enlace("Pruebas") { PaginaPruebas(panel) }
         fila("Licencias") { DialogoMega.licencias(ventana) }
@@ -316,7 +319,30 @@ class PaginaCuentas(panel: PanelOpciones) : Pagina(panel, "Cuentas y servicios")
             boton("Cambiar de cuenta") { salir("Cambiar de cuenta") { DialogoMega.entrar(ventana) {} } }
             boton("Cerrar sesión") { salir("Cerrar sesión") {} }
         }
-        explicacion("Los archivos de MEGA se abren desde el panel de navegación, en «Almacenamiento externo».")
+        titulo("Servidores de la red local")
+        if (Redes.unidades.isEmpty()) explicacion("Ordenadores y discos de tu red con carpetas compartidas, como los que Windows muestra en «Red».")
+        Redes.unidades.forEach { unidad ->
+            fila("${unidad.nombre}: ${unidad.servidor.direccion}") {
+                AlertDialog.Builder(ventana)
+                    .setTitle(unidad.nombre)
+                    .setItems(arrayOf("Cambiar sus datos", "Quitarlo de la lista")) { _, cual ->
+                        if (cual == 0) DialogoServidor.abrir(ventana, unidad) else quitar(unidad)
+                    }
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            }
+        }
+        boton("Añadir un servidor", R.drawable.ic_mas) { DialogoServidor.abrir(ventana) }
+        explicacion("Todo se abre desde el panel de navegación, en «Almacenamiento externo».")
+    }
+
+    private fun quitar(unidad: UnidadRed) {
+        AlertDialog.Builder(ventana)
+            .setTitle("Quitar «${unidad.nombre}»")
+            .setMessage("Se olvidan su dirección y su contraseña. Los archivos del servidor no se tocan; las copias en marcha con él se interrumpirán.")
+            .setPositiveButton("Quitar") { _, _ -> Redes.quitar(unidad) }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun salir(que: String, despues: () -> Unit) {

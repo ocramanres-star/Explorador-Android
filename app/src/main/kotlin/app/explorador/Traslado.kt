@@ -2,6 +2,7 @@ package app.explorador
 
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 
 /**
  * Copia y mueve entre unidades de cualquier tipo, sin arriesgar los originales. La copia se hace en un
@@ -135,10 +136,13 @@ class Traslado(private val guia: Guia = GuiaAutomatica(), private val alAcabar: 
                 val nuevo = enLugarDe(reemplazado, hacia) { hacia.mover(origen, destino, nombre) }
                 cambios += Cambio.Movido(nuevo, carpeta, origen.nombre)
             }
-            desde is UnidadZip && hacia !is UnidadLocal -> throw SinRemedio("extráelo antes en el dispositivo")
-            desde is UnidadNube && hacia is UnidadNube -> {
-                if (desde.raiz != hacia.raiz) throw SinRemedio("todavía no se puede pasar directamente de una nube a otra")
+            desde is UnidadNube && desde.raiz == hacia.raiz -> {
+                hacia as UnidadNube
                 cambios += Cambio.Creado(enLugarDe(reemplazado, hacia) { hacia.copiar(origen, destino, nombre) })
+            }
+            desde is UnidadDescargable && hacia is UnidadNube -> {
+                cambios += Cambio.Creado(pasar(origen, desde, destino, hacia, nombre, reemplazado))
+                if (mover) cambios += Cambio.Eliminado(desde.aPapelera(origen))
             }
             desde is UnidadDescargable -> {
                 cambios += Cambio.Creado(bajar(origen, desde, destino, hacia as UnidadLocal, nombre, reemplazado))
@@ -209,14 +213,31 @@ class Traslado(private val guia: Guia = GuiaAutomatica(), private val alAcabar: 
         }
     }
 
-    private fun subir(origen: File, nube: UnidadNube, destino: Elemento, nombre: String, reemplazado: Elemento?): Elemento {
+    /** De una nube, un servidor o un ZIP a otro sitio que tampoco es el dispositivo: los datos pasan por aquí. */
+    private fun pasar(
+        origen: Elemento, desde: UnidadDescargable, destino: Elemento, hacia: UnidadNube, nombre: String, reemplazado: Elemento?,
+    ): Elemento {
+        val esperado = desde.contenido(origen)
+        val paso = Files.createTempDirectory("paso").toFile()
+        try {
+            if (paso.usableSpace < esperado.bytes) throw IOException("no hay espacio en el dispositivo para pasar por él los datos")
+            desde.descargar(origen, paso, NOMBRE_PASO, control(esperado.bytes, Tramo.IDA))
+            val traido = File(paso, NOMBRE_PASO)
+            if (!traido.exists() || contenido(traido) != esperado) throw IOException("la descarga no está completa; el original sigue en ${desde.nombre}")
+            return subir(traido, hacia, destino, nombre, reemplazado, aMedias = true)
+        } finally {
+            paso.deleteRecursively()
+        }
+    }
+
+    private fun subir(origen: File, nube: UnidadNube, destino: Elemento, nombre: String, reemplazado: Elemento?, aMedias: Boolean = false): Elemento {
         val esperado = contenido(origen)
         // Si reemplaza a otro, sube con un nombre libre y recibe el suyo cuando ya está comprobado.
         val provisional =
             if (reemplazado == null) nombre else nombreLibre(nombre, origen.isDirectory) { nube.hijo(destino, it) != null }
         var subido: Elemento? = null
         try {
-            subido = nube.subir(origen, destino, provisional, control(esperado.bytes))
+            subido = nube.subir(origen, destino, provisional, control(esperado.bytes, if (aMedias) Tramo.VUELTA else Tramo.TODO))
             // Se vuelve a medir el original: si ha cambiado durante la subida, no se puede borrar.
             if (nube.contenido(subido) != esperado || contenido(origen) != esperado) {
                 throw IOException("la copia en ${nube.nombre} no coincide; se conserva el original")
@@ -235,9 +256,26 @@ class Traslado(private val guia: Guia = GuiaAutomatica(), private val alAcabar: 
         }
     }
 
-    private fun control(maximo: Long) = object : Control {
+    private fun control(maximo: Long, tramo: Tramo = Tramo.TODO) = object : Control {
         override val cancelado get() = guia.cancelado
-        override fun avance(bytes: Long) = guia.progreso(terminado + bytes.coerceIn(0, maximo), total)
+        override fun avance(bytes: Long) {
+            val hecho = bytes.coerceIn(0, maximo)
+            guia.progreso(
+                terminado + when (tramo) {
+                    Tramo.TODO -> hecho
+                    Tramo.IDA -> hecho / 2
+                    Tramo.VUELTA -> (maximo + hecho) / 2
+                },
+                total,
+            )
+        }
+    }
+
+    /** Al pasar por el dispositivo, traer los datos es la primera mitad y llevarlos, la segunda. */
+    private enum class Tramo { TODO, IDA, VUELTA }
+
+    private companion object {
+        const val NOMBRE_PASO = "datos"
     }
 
     private fun contenido(unidad: Unidad, elemento: Elemento) =

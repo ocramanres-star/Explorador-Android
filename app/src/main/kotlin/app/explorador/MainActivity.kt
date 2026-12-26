@@ -44,6 +44,10 @@ import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
+import app.explorador.mega.UnidadMega
+import app.explorador.red.DialogoServidor
+import app.explorador.red.Redes
+import app.explorador.red.UnidadRed
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
@@ -164,6 +168,7 @@ open class MainActivity : Activity() {
         cerrandoTodas = false
         Cronometro.marcar("ajustes")
         Mega.iniciar(this)
+        Redes.iniciar(this)
         leerUnidades()
         Cronometro.marcar("unidades")
         distribucion = inicial(guardado)
@@ -187,6 +192,7 @@ open class MainActivity : Activity() {
             abiertas.forEach { it.mostrarTareas() }
             abiertas.firstOrNull()?.let { ServicioTransferencias.avisarPendientes(it.applicationContext) }
         }
+        Redes.alCambiar = { abiertas.forEach { it.redesHanCambiado() } }
         Mega.alCambiar = { archivos -> abiertas.forEach { it.megaHaCambiado(archivos) } }
 
         tema = Tema.actual(this)
@@ -762,11 +768,12 @@ open class MainActivity : Activity() {
     }
 
     private fun anadirAlmacenamiento() {
-        // Aquí se añadirán otros servicios y los servidores de la red local.
+        // Aquí se añadirán otros servicios.
         val tipos = listOf<Pair<String, () -> Unit>>(
             "MEGA" to {
                 if (Mega.estado is Mega.Estado.Desconectada) DialogoMega.entrar(this) { ir(Mega.unidad.raiz) } else avisar("MEGA ya está añadido")
             },
+            "Servidor de la red local" to { DialogoServidor.abrir(this) { ir(it.raiz) } },
         )
         AlertDialog.Builder(this)
             .setTitle("Añadir almacenamiento externo")
@@ -907,11 +914,11 @@ open class MainActivity : Activity() {
     // ---- Avisos de las vistas ----
 
     /** Los que se pueden explorar ahora. MEGA, solo si está añadido. */
-    fun almacenamientos() = unidades.filter { it is UnidadLocal || it is UnidadNube && Mega.estado !is Mega.Estado.Desconectada }
+    fun almacenamientos() = unidades.filter { it is UnidadLocal || it is UnidadRed || it is UnidadMega && Mega.estado !is Mega.Estado.Desconectada }
 
     private fun leerUnidades() {
         val locales = Unidades.locales(this)
-        val reales = locales + UnidadInicio + UnidadRecientes + UnidadPapelera(locales) + Mega.unidad
+        val reales = locales + UnidadInicio + UnidadRecientes + UnidadPapelera(locales) + Mega.unidad + Redes.unidades
         unidades = (reales + UnidadZip(reales)).let { it + UnidadBusqueda(it) }
     }
 
@@ -919,6 +926,11 @@ open class MainActivity : Activity() {
         leerUnidades()
         panel.rellenar(unidades, principal.carpeta)
         zonas.values.forEach(Zona::refrescar)
+    }
+
+    private fun redesHanCambiado() {
+        refrescar()
+        opciones?.alCambiarFuera()
     }
 
     private fun megaHaCambiado(archivos: Boolean) {
@@ -2135,7 +2147,8 @@ open class MainActivity : Activity() {
         if (elegidos.isEmpty()) return
         // Depende de dónde están los elementos, no de lo que muestra esta ventana: pueden venir arrastrados de otra.
         val unidad = Unidades.de(unidades, elegidos.first().id)
-        if (unidad is UnidadPapelera) return borrarParaSiempre(elegidos)
+        // En un servidor, como en Windows, no hay papelera.
+        if (unidad is UnidadPapelera || unidad?.conPapelera == false) return borrarParaSiempre(elegidos, alAcabar)
         val enNube = unidad as? UnidadNube
         enseguida("Eliminar", { it.aPapelera(elegidos) }) { resultado ->
             anotar("Eliminar ${Operaciones.contar(resultado.hechos)}", resultado)
@@ -2158,13 +2171,14 @@ open class MainActivity : Activity() {
         }
     }
 
-    private fun borrarParaSiempre(elegidos: List<Elemento>) {
+    private fun borrarParaSiempre(elegidos: List<Elemento>, alAcabar: (Set<String>) -> Unit = {}) {
         if (elegidos.isEmpty()) return
         val que = elegidos.singleOrNull()?.let { "«${it.nombre}»" } ?: Operaciones.contar(elegidos.size)
         dialogos.confirmarBorrado(que) {
             enseguida("Borrar", { it.borrar(elegidos) }) { resultado ->
                 if (resultado.hechos > 0) Mega.actualizarEspacio()
                 contarResultado("Borrado", resultado, "Algunos elementos no se han podido borrar")
+                if (!resultado.cancelado) alAcabar(elegidos.map { it.id }.toSet() - resultado.fallos.map { it.elemento.id }.toSet())
             }
         }
     }

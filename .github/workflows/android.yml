@@ -97,6 +97,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Arrancar un servidor de red local para las pruebas
+        run: bash .github/servidor-samba.sh
       - uses: ReactiveCircus/android-emulator-runner@v2
         with:
           api-level: 35

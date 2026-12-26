@@ -47,6 +47,9 @@ interface Unidad {
     /** La carpeta que lo contiene, o null si ya es la raíz. */
     fun padre(elemento: Elemento): Elemento?
 
+    /** Si lo que se elimina se puede recuperar. Si no, se pregunta antes de borrarlo. */
+    val conPapelera: Boolean get() = true
+
     /** Bytes libres, o null si no se sabe. */
     fun libre(carpeta: Elemento): Long?
 

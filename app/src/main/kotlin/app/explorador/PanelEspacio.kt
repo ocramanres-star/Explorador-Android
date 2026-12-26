@@ -258,7 +258,7 @@ class PanelEspacio(
             Modo.CARPETAS -> "${tamano(vista.bytes)} en ${vista.archivos} archivos. La papelera no se cuenta."
             Modo.GRANDES -> "Los $MAXIMO que más ocupan, estén donde estén."
             Modo.REPETIDOS -> when {
-                unidad !is UnidadLocal -> "En la nube no se pueden comparar: habría que descargarlo todo."
+                unidad !is UnidadLocal -> "Fuera del dispositivo no se pueden comparar: habría que descargarlo todo."
                 iguales.isNullOrEmpty() -> "No hay archivos repetidos."
                 else -> "Tienen el mismo contenido, aunque se llamen distinto. Eliminando las copias se liberan ${tamano(iguales!!.sumOf(Iguales::sobra))}."
             }
@@ -314,6 +314,8 @@ class PanelEspacio(
 
     private fun confirmar(pesos: List<Peso>) {
         if (pesos.isEmpty()) return
+        // Entonces pregunta quien lo elimina.
+        if (!unidad.conPapelera) return eliminar(pesos.map(Peso::elemento), ::alEliminar)
         val que = pesos.singleOrNull()?.let { "«${it.elemento.nombre}»" } ?: Operaciones.contar(pesos.size)
         AlertDialog.Builder(ventana)
             .setTitle("Eliminar $que")
