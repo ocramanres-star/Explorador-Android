@@ -210,9 +210,12 @@ class BarraPestanas(contexto: Context, private val piezas: Piezas, private val o
                 pestana.carpeta.id.startsWith("/") -> R.drawable.ic_carpeta
                 else -> R.drawable.ic_nube
             }
-            icono.setImageResource(dibujo)
-            icono.imageTintList =
-                if (dibujo == R.drawable.ic_carpeta) null else android.content.res.ColorStateList.valueOf(tema.acento)
+            if (dibujo == R.drawable.ic_carpeta || pestana.carpeta.id in Opciones.aspectos) {
+                IconoCarpeta.poner(icono, pestana.carpeta.id)
+            } else {
+                icono.setImageResource(dibujo)
+                icono.imageTintList = android.content.res.ColorStateList.valueOf(tema.acento)
+            }
             titulo.setTextColor(if (esActiva && foco) tema.acento else tema.texto)
             resaltar(false)
         }

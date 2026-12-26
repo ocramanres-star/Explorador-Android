@@ -63,7 +63,7 @@ class Entrada(
             val dibujo = piezas.icono(entrada.icono, piezas.tema.acento).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 // Las carpetas normales ya tienen sus colores.
-                if (entrada.icono == R.drawable.ic_carpeta) imageTintList = null
+                if (entrada.icono == R.drawable.ic_carpeta || entrada.destino.id in Opciones.aspectos) IconoCarpeta.poner(this, entrada.destino.id)
             }
             addView(dibujo, piezas.dp(icono), piezas.dp(icono))
             val textos = piezas.columna().apply {

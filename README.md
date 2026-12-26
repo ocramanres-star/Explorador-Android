@@ -40,6 +40,11 @@ para publicar la aplicación.
 - `MenuPropio.kt`: qué puede llevar el menú contextual. `Favoritos.kt`: las carpetas favoritas.
 - `Inicio.kt` y `PaginaInicio.kt`: la página de inicio. Las unidades abiertas en ella son otras `Zona` dentro de la suya. `Entradas.kt`: lo que comparte con el panel de navegación.
 - `Previa.kt` y `PanelPrevia.kt`: la vista previa. `Recientes.kt` y `PanelRecientes.kt`: el historial.
+- `Busqueda.kt`: qué se busca y los resultados, vistos como una carpeta más.
+- `Zip.kt`: los ZIP como carpetas de solo lectura, extraer y comprimir.
+- `Aspecto.kt` e `IconoCarpeta.kt`: el color y el símbolo de cada carpeta.
+- `Respaldo.kt`: las opciones escritas en un archivo.
+- `Descripcion.kt`: el texto que sale al dejar quieto el ratón o el lápiz encima de algo.
 - `Visor.kt` y `VentanaVisor.kt`: el visor de imágenes y vídeos. `LienzoVisor.kt`: sus gestos.
   `HojaVisor.kt`: cada foto o vídeo. `Encuadre.kt`: ampliar y mover, sin dependencias de Android. `Reproductor.kt`: lo que
   se le pide al motor de vídeo; `ReproductorMedia3.kt` es el que hay.

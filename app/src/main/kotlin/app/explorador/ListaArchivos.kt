@@ -299,7 +299,7 @@ class ListaArchivos(
         private fun ponerDibujo(nuevo: Elemento) {
             icono.scaleType = ImageView.ScaleType.FIT_CENTER
             if (nuevo.esCarpeta) {
-                icono.setImageResource(R.drawable.ic_carpeta)
+                IconoCarpeta.poner(icono, nuevo.id)
                 return
             }
             val miniatura = Miniaturas.pedir(nuevo, ladoIcono, { archivo == nuevo }) { icono.setImageBitmap(it) }

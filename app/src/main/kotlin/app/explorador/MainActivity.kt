@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.ClipData
+import android.content.Context
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -44,6 +45,8 @@ import android.window.OnBackInvokedDispatcher
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
 import java.io.File
+import java.io.IOException
+import java.time.LocalDate
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
@@ -1013,6 +1016,7 @@ open class MainActivity : Activity() {
             AccionMenu.PEGAR -> ({ pegar(carpetaElegida ?: aqui!!) })
             AccionMenu.COPIAR_RUTA -> ({ copiarRuta(unico ?: aqui!!) })
             AccionMenu.FAVORITO -> ({ alternarFavoritos(elegidos.ifEmpty { listOf(aqui!!) }) })
+            AccionMenu.ASPECTO -> ({ DialogoAspecto.abrir(this, piezas, elegidos.ifEmpty { listOf(aqui!!) }) })
             AccionMenu.CARPETA_NUEVA -> ::nuevaCarpeta
             AccionMenu.RENOMBRAR -> ::renombrar
             AccionMenu.OCULTAR -> ({ ocultar(elegidos) })
@@ -1049,6 +1053,7 @@ open class MainActivity : Activity() {
             AccionMenu.PEGAR -> (carpetaElegida ?: aqui) != null && Portapapeles.archivos.isNotEmpty()
             AccionMenu.COPIAR_RUTA -> (unico ?: aqui) != null
             AccionMenu.FAVORITO -> elegidos.ifEmpty { listOfNotNull(aqui) }.let { todos -> todos.isNotEmpty() && todos.all { it.esCarpeta } }
+            AccionMenu.ASPECTO -> !zona.enZip && elegidos.ifEmpty { listOfNotNull(aqui) }.let { todos -> todos.isNotEmpty() && todos.all { it.esCarpeta } }
             AccionMenu.CARPETA_NUEVA -> !sinCarpeta
             AccionMenu.OCULTAR -> elegidos.isNotEmpty() && !sinCambios
             AccionMenu.DESHACER -> Registro.ultimo != null
@@ -1118,6 +1123,7 @@ open class MainActivity : Activity() {
     /** Las fotos y los vídeos, en el visor; los ZIP, como carpetas. */
     private fun abrirArchivo(archivo: Elemento, unidad: Unidad, carpeta: List<Elemento> = emptyList()) =
         when {
+            Respaldo.es(archivo) && encargo == null -> restaurarOpciones(archivo, unidad)
             Visor.esElElegido(archivo) -> Visor.abrir(this, unidad, archivo, carpeta)
             UnidadZip.es(archivo) && Opciones.abreZip == AbreZip.CARPETA && encargo == null -> {
                 anotarReciente(archivo)
@@ -1727,6 +1733,51 @@ open class MainActivity : Activity() {
         }
     }
 
+    // ---- Guardar y restaurar las opciones ----
+
+    /** En Descargas, con la fecha en el nombre. */
+    fun guardarOpciones(alTerminar: () -> Unit) {
+        val texto = Opciones.respaldo()
+        lector.execute {
+            val hecho = runCatching {
+                val carpeta = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
+                val nombre = nombreLibre("Opciones ${LocalDate.now()}.${Respaldo.EXTENSION}", esCarpeta = false) { File(carpeta, it).exists() }
+                File(carpeta, nombre).apply { writeText(texto) }
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                hecho.onSuccess { avisar("Guardadas en Descargas: ${it.name}") }.onFailure { avisar("No se han podido guardar: ${it.message}") }
+                alTerminar()
+            }
+        }
+    }
+
+    fun restaurarOpciones(archivo: Elemento, unidad: Unidad) = apertura.conArchivo(archivo, unidad) { copia ->
+        lector.execute {
+            val leidas = runCatching {
+                if (copia.length() > 5_000_000) throw IOException("no es un archivo de opciones de PiExplorer")
+                Respaldo.leer(copia.readText())
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                leidas.onFailure { avisar("No se pueden restaurar: ${it.message}") }.onSuccess { preguntarRestaurar(archivo.nombre, it) }
+            }
+        }
+    }
+
+    private fun preguntarRestaurar(nombre: String, nuevas: Map<String, Any>) {
+        AlertDialog.Builder(this)
+            .setTitle("¿Restaurar las opciones?")
+            .setMessage("Las de «$nombre» sustituirán a todas las de ahora. Tus archivos, tus pestañas y tu cuenta de MEGA no cambian.")
+            .setPositiveButton("Restaurar") { _, _ ->
+                runCatching { Opciones.restaurar(nuevas) }
+                    .onSuccess { rehacerTodas(this) }
+                    .onFailure { avisar("No se pueden restaurar: ${it.message}") }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
     // ---- ZIP ----
 
     private fun extraer(zip: Elemento) {
@@ -1824,6 +1875,8 @@ open class MainActivity : Activity() {
         Operaciones.lanzar(applicationContext, tarea, trabajo) { resultado ->
             val movidos = resultado.cambios.filterIsInstance<Cambio.Movido>().fold(Opciones.favoritos, Favoritos::seguir)
             if (movidos != Opciones.favoritos) ponerFavoritos(movidos)
+            val vestidas = resultado.cambios.filterIsInstance<Cambio.Movido>().fold(Opciones.aspectos, Aspecto::seguir)
+            if (vestidas != Opciones.aspectos) ponerAspectos(vestidas)
             val seguidos = resultado.cambios.filterIsInstance<Cambio.Movido>().fold(Recientes.lista, Recientes::seguir)
             if (seguidos != Recientes.lista) ponerRecientes(seguidos)
             abiertas.forEach { it.refrescar() }
@@ -2093,6 +2146,26 @@ open class MainActivity : Activity() {
         fun ponerRecientes(nuevos: List<Reciente>) {
             Recientes.poner(nuevos)
             abiertas.forEach { it.recientesHanCambiado() }
+        }
+
+        /** Cambia el color y el símbolo de las carpetas en todas las ventanas. */
+        fun ponerAspectos(nuevos: Map<String, Aspecto>) {
+            Opciones.aspectos = nuevos.filterValues { !it.esNormal }
+            abiertas.forEach { ventana ->
+                ventana.panel.rellenar(ventana.unidades, ventana.principal.carpeta)
+                ventana.zonas.values.forEach { zona ->
+                    zona.todas.forEach { it.lista.notifyDataSetChanged() }
+                    zona.mostrarPestanas()
+                    zona.refrescarInicio()
+                }
+            }
+        }
+
+        /** Las opciones han cambiado enteras: todas las ventanas se vuelven a hacer, con sus pestañas. */
+        fun rehacerTodas(contexto: Context) {
+            Tema.elegir(contexto, Opciones.tema)
+            ProveedorDocumentos.haCambiado(contexto)
+            abiertas.forEach(MainActivity::recreate)
         }
 
         fun ponerFavoritos(nuevos: List<Favorito>) {

@@ -1,6 +1,8 @@
 package app.explorador
 
 import android.app.AlertDialog
+import android.os.Environment
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
@@ -18,8 +20,34 @@ class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
         enlace(PaginaVentanas.TITULO, "Qué hace el icono de la aplicación y qué abre cada una") { PaginaVentanas(panel) }
         enlace("Cuentas y servicios", "MEGA") { PaginaCuentas(panel) }
         enlace("Tema", Opciones.tema.titulo) { PaginaTema(panel) }
+        enlace(PaginaRespaldo.TITULO, "En un archivo, para volver a ellas o llevarlas a otro dispositivo") { PaginaRespaldo(panel) }
         enlace("Pruebas") { PaginaPruebas(panel) }
         fila("Licencias") { DialogoMega.licencias(ventana) }
+    }
+}
+
+/** Guardar todas las opciones en un archivo y volver a ponerlas. */
+class PaginaRespaldo(panel: PanelOpciones) : Pagina(panel, TITULO) {
+    override fun rellenar() {
+        titulo("Guardar")
+        explicacion("Guarda la interfaz, los controles, los menús, los favoritos y el aspecto de las carpetas. No incluye tus archivos, el historial ni la cuenta de MEGA.")
+        boton("Guardar las opciones de ahora") { ventana.guardarOpciones(::volverARellenar) }
+        titulo("Restaurar")
+        val carpeta = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val guardadas = carpeta.listFiles().orEmpty().map(Elemento::de).filter(Respaldo::es).sortedByDescending { it.modificado }.take(20)
+        guardadas.forEach { archivo ->
+            fila(archivo.nombre, DateUtils.getRelativeTimeSpanString(archivo.modificado).toString()) {
+                Unidades.de(ventana.unidades, archivo.id)?.let { ventana.restaurarOpciones(archivo, it) }
+            }
+        }
+        explicacion(
+            if (guardadas.isEmpty()) "Aquí verás las que guardes, mientras sigan en Descargas. Si las llevas a otra carpeta, ábrelas desde allí."
+            else "Son las que hay en Descargas. Si las llevas a otra carpeta, ábrelas desde allí.",
+        )
+    }
+
+    companion object {
+        const val TITULO = "Guardar y restaurar las opciones"
     }
 }
 

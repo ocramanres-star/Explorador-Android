@@ -140,7 +140,7 @@ class PanelPrevia(contexto: Context, private val piezas: Piezas, private val alA
         imagen.visibility = View.VISIBLE
         val margen = piezas.dp(24)
         imagen.setPadding(margen, margen, margen, margen)
-        if (elemento == null || elemento.esCarpeta) imagen.setImageResource(R.drawable.ic_carpeta)
+        if (elemento == null || elemento.esCarpeta) IconoCarpeta.poner(imagen, elemento?.id.orEmpty())
         else imagen.setImageDrawable(IconoArchivo(elemento.nombre, tema))
     }
 

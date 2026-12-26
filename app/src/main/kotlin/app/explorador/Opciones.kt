@@ -3,6 +3,7 @@ package app.explorador
 import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
+import java.io.IOException
 
 enum class Vista(val titulo: String) { ICONOS("Iconos"), LISTA("Lista"), DETALLES("Detalles") }
 
@@ -164,6 +165,16 @@ object Opciones {
         get() = datos.getInt("altoUnidades", 420)
         set(valor) = datos.edit().putInt("altoUnidades", valor).apply()
 
+    private var aspectosLeidos: Map<String, Aspecto>? = null
+
+    /** El color y el símbolo de las carpetas a las que se les ha cambiado. */
+    var aspectos: Map<String, Aspecto>
+        get() = aspectosLeidos ?: Aspecto.leerTodos(datos.getString("aspectos", null)).also { aspectosLeidos = it }
+        set(valor) {
+            aspectosLeidos = valor
+            datos.edit().putString("aspectos", Aspecto.escribir(valor)).apply()
+        }
+
     private var favoritosLeidos: List<Favorito>? = null
 
     var favoritos: List<Favorito>
@@ -188,7 +199,7 @@ object Opciones {
         val nuevas = buildSet {
             if (!datos.getBoolean("menu${tipo.name}ConOcultos", false)) addAll(setOf(AccionMenu.OCULTAR, AccionMenu.VER_OCULTOS))
             if (!datos.getBoolean("menu${tipo.name}ConAbrirCon", false)) add(AccionMenu.ABRIR_CON)
-            if (!datos.getBoolean("menu${tipo.name}ConZip", false)) addAll(setOf(AccionMenu.EXTRAER, AccionMenu.COMPRIMIR))
+            if (!datos.getBoolean("menu${tipo.name}ConZip", false)) addAll(setOf(AccionMenu.EXTRAER, AccionMenu.COMPRIMIR, AccionMenu.ASPECTO))
         }
         return tipo.conNuevas(guardado, nuevas)
     }
@@ -240,6 +251,57 @@ object Opciones {
     var sesion: String?
         get() = datos.getString("sesion", null)
         set(valor) = datos.edit().putString("sesion", valor).apply()
+
+    // ---- Guardar y restaurar ----
+
+    fun respaldo() = Respaldo.escribir(datos.all)
+
+    /** Cambia todas las opciones por [nuevas]. Si alguna no se entiende, se queda todo como estaba. */
+    @Throws(IOException::class)
+    fun restaurar(nuevas: Map<String, Any>) {
+        val anteriores = datos.all.filterKeys { it !in Respaldo.DEL_MOMENTO }
+        sustituir(nuevas)
+        try {
+            comprobar()
+        } catch (e: RuntimeException) {
+            sustituir(anteriores)
+            throw IOException("tiene opciones que esta versión no entiende", e)
+        }
+    }
+
+    private fun sustituir(nuevas: Map<String, Any?>) {
+        val cambio = datos.edit()
+        datos.all.keys.filter { it !in Respaldo.DEL_MOMENTO }.forEach(cambio::remove)
+        nuevas.forEach { (clave, valor) ->
+            when (valor) {
+                is String -> cambio.putString(clave, valor)
+                is Boolean -> cambio.putBoolean(clave, valor)
+                is Int -> cambio.putInt(clave, valor)
+            }
+        }
+        cambio.apply()
+        gestos.clear()
+        ajustes.clear()
+        leidos = null
+        favoritosLeidos = null
+        aspectosLeidos = null
+    }
+
+    /** Una opción guardada con otro tipo cerraría la aplicación al leerla: se leen todas. */
+    private fun comprobar() {
+        listOf(
+            tema, vista, orden, ocultos, extensiones, opcionesFijas, sitioOpciones, atajos, preguntar, encerrar, esperaPestana, alPulsarIcono,
+            pestanaNueva, ventanaNueva, aparte, arranque, todasLasPestanas, almacen, maximoRecientes, recientesOcultos, recientesEnInicio,
+            unidadesInicio, altoUnidades, favoritos, aspectos, abreImagenes, abreVideos, abreZip, visorAparte, saltoVideo, videoSiguiente, visorEnRecientes,
+        )
+        Barra.entries.forEach(::ajuste)
+        Puntero.entries.forEach(::gestos)
+        TipoMenu.entries.forEach(::menu)
+        for (estrecha in listOf(false, true)) {
+            panelAbierto(estrecha)
+            enPila(estrecha)
+        }
+    }
 
     private inline fun <reified T : Enum<T>> leer(clave: String, defecto: T): T =
         enumValues<T>().firstOrNull { it.name == datos.getString(clave, null) } ?: defecto
