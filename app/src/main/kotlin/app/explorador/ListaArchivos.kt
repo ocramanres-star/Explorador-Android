@@ -302,6 +302,11 @@ class ListaArchivos(
                 IconoCarpeta.poner(icono, nuevo.id)
                 return
             }
+            if (Acceso.es(nuevo)) {
+                val destino = Acceso.pedir(nuevo, { archivo == nuevo }) { icono.setImageDrawable(IconoAcceso(contexto, tema, it)) }
+                icono.setImageDrawable(IconoAcceso(contexto, tema, destino))
+                return
+            }
             val miniatura = Miniaturas.pedir(nuevo, ladoIcono, { archivo == nuevo }) { icono.setImageBitmap(it) }
             if (miniatura != null) icono.setImageBitmap(miniatura) else icono.setImageDrawable(IconoArchivo(nuevo.nombre, tema))
         }

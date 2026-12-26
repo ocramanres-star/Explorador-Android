@@ -115,10 +115,14 @@ object Descripcion {
     fun de(contexto: Context, archivo: Elemento, sitio: String? = null) = listOfNotNull(
         archivo.nombre,
         "Tipo: ${Tipos.descripcion(archivo)}",
+        lleva(archivo),
         "Tamaño: ${Formatter.formatFileSize(contexto, archivo.tamano)}".takeIf { !archivo.esCarpeta },
         "Modificado: ${fecha(contexto, archivo.modificado)}".takeIf { archivo.modificado > 0 },
         sitio?.takeIf { it.isNotEmpty() }?.let { "En: $it" },
     ).joinToString("\n")
+
+    /** A dónde lleva un acceso directo, si ya se ha leído. Las rutas de la nube no dicen nada: solo el nombre. */
+    fun lleva(archivo: Elemento) = Acceso.conocido(archivo)?.let { "Destino: ${if (it.id.startsWith("/")) it.id else it.nombre}" }
 
     private fun fecha(contexto: Context, cuando: Long) = DateUtils.formatDateTime(
         contexto, cuando,

@@ -19,6 +19,7 @@ class Previa(val imagen: Bitmap? = null, val texto: String? = null, val detalle:
         fun de(elemento: Elemento, lado: Int): Previa {
             if (elemento.id.startsWith(UnidadZip.PREFIJO)) return Previa(aviso = "Los archivos de un ZIP se ven al abrirlos.")
             if (!elemento.id.startsWith("/")) return Previa(aviso = "Los archivos de la nube se ven al abrirlos.")
+            if (Acceso.es(elemento)) return Previa(aviso = Acceso.mirar(elemento)?.let { "Lleva a «${it.nombre}»." } ?: "No se puede leer este acceso directo.")
             val archivo = File(elemento.id)
             val familia = Tipos.familia(elemento.nombre)
             // Un archivo dañado, o demasiado grande para la memoria, se queda sin vista previa y nada más.

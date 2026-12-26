@@ -1046,9 +1046,11 @@ open class MainActivity : Activity() {
         val tipo = if (elegidos.isEmpty()) TipoMenu.HUECO else TipoMenu.ARCHIVOS
         val puestas = Opciones.menu(tipo).mapNotNull { accion -> hacer(accion, elegidos, ancla)?.let { accion to it } }
         if (puestas.isEmpty()) return avisar("El menú está vacío: elige qué lleva en Opciones > Menú contextual")
-        zona.subirAncla(puestas.size + if (zona.enBusqueda) 1 else 0)
+        val acceso = elegidos.singleOrNull()?.takeIf(Acceso::es)
+        zona.subirAncla(puestas.size + (if (zona.enBusqueda) 1 else 0) + if (acceso != null) 1 else 0)
         menu(ancla) {
             if (zona.enBusqueda) elegidos.singleOrNull()?.let { unico -> orden(this, "Abrir la ubicación") { abrirUbicacion(unico) } }
+            acceso?.let { orden(this, "Ir a donde está el destino") { seguirAcceso(it, ::abrirUbicacion) } }
             puestas.forEach { (accion, hacer) ->
                 val titulo = when (accion) {
                     AccionMenu.DESHACER -> "Deshacer: ${Registro.ultimo?.titulo}"
@@ -1084,9 +1086,9 @@ open class MainActivity : Activity() {
             AccionMenu.ABRIR_CON -> ({ Unidades.de(unidades, unico!!.id)?.let { apertura.abrir(unico, it, elegir = true) } })
             AccionMenu.REPRODUCIR_DESPUES -> ({ aLaCola(elegidos, aContinuacion = true) })
             AccionMenu.A_LA_COLA -> ({ aLaCola(elegidos, aContinuacion = false) })
-            AccionMenu.ABRIR_PESTANA -> ({ nuevaPestana(carpetaElegida!!) })
-            AccionMenu.ABRIR_OTRA_VISTA -> ({ nuevaPestana(carpetaElegida!!, enLaOtra = true) })
-            AccionMenu.ABRIR_VENTANA -> ({ ventanaNueva(carpetaElegida!!) })
+            AccionMenu.ABRIR_PESTANA -> ({ conDestino(unico!!) { nuevaPestana(it) } })
+            AccionMenu.ABRIR_OTRA_VISTA -> ({ conDestino(unico!!) { nuevaPestana(it, enLaOtra = true) } })
+            AccionMenu.ABRIR_VENTANA -> ({ conDestino(unico!!) { ventanaNueva(it) } })
             AccionMenu.CORTAR -> ({ alPortapapeles(cortar = true) })
             AccionMenu.COPIAR -> ({ alPortapapeles(cortar = false) })
             AccionMenu.COMPARTIR -> ({ Compartir.enviar(this, elegidos) })
@@ -1096,6 +1098,8 @@ open class MainActivity : Activity() {
             AccionMenu.PEGAR -> ({ pegar(carpetaElegida ?: aqui!!) })
             AccionMenu.COPIAR_RUTA -> ({ copiarRuta(unico ?: aqui!!) })
             AccionMenu.FAVORITO -> ({ alternarFavoritos(elegidos.ifEmpty { listOf(aqui!!) }) })
+            AccionMenu.ACCESO -> ({ crearAccesos(elegidos, carpetaVisible!!) })
+            AccionMenu.PEGAR_ACCESO -> ({ crearAccesos(Portapapeles.archivos, carpetaElegida ?: aqui!!) })
             AccionMenu.ASPECTO -> ({ DialogoAspecto.abrir(this, piezas, elegidos.ifEmpty { listOf(aqui!!) }) })
             AccionMenu.PANTALLA_INICIO -> ({ aPantallaInicio(elegidos.ifEmpty { listOf(aqui!!) }.single()) })
             AccionMenu.CARPETA_NUEVA -> ::nuevaCarpeta
@@ -1126,10 +1130,10 @@ open class MainActivity : Activity() {
         }
         val sePuede = when (accion) {
             AccionMenu.ABRIR -> unico != null
-            AccionMenu.ABRIR_CON -> unico != null && !unico.esCarpeta && encargo == null
+            AccionMenu.ABRIR_CON -> unico != null && !unico.esCarpeta && !Acceso.es(unico) && encargo == null
             AccionMenu.REPRODUCIR_DESPUES -> Audio.activo && vaALaCola(elegidos)
             AccionMenu.A_LA_COLA -> vaALaCola(elegidos)
-            AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA -> carpetaElegida != null
+            AccionMenu.ABRIR_PESTANA, AccionMenu.ABRIR_OTRA_VISTA, AccionMenu.ABRIR_VENTANA -> carpetaElegida != null || unico?.let(Acceso::conocido)?.esCarpeta == true
             AccionMenu.COMPARTIR -> Compartir.sePuede(elegidos)
             AccionMenu.IMPRIMIR -> sePuedeImprimir(elegidos)
             AccionMenu.EXTRAER -> unico != null && UnidadZip.es(unico)
@@ -1138,6 +1142,8 @@ open class MainActivity : Activity() {
             AccionMenu.PEGAR -> (carpetaElegida ?: aqui) != null && Portapapeles.archivos.isNotEmpty()
             AccionMenu.COPIAR_RUTA -> (unico ?: aqui) != null
             AccionMenu.FAVORITO -> elegidos.ifEmpty { listOfNotNull(aqui) }.let { todos -> todos.isNotEmpty() && todos.all { it.esCarpeta } }
+            AccionMenu.ACCESO -> carpetaVisible?.let { sePuedenAccesos(elegidos, it) } == true
+            AccionMenu.PEGAR_ACCESO -> (carpetaElegida ?: aqui)?.let { sePuedenAccesos(Portapapeles.archivos, it) } == true
             AccionMenu.ASPECTO -> !zona.enZip && elegidos.ifEmpty { listOfNotNull(aqui) }.let { todos -> todos.isNotEmpty() && todos.all { it.esCarpeta } }
             AccionMenu.PANTALLA_INICIO -> elegidos.ifEmpty { listOfNotNull(aqui) }.singleOrNull()?.let { it.esCarpeta && it.id.startsWith("/") } == true
             AccionMenu.CARPETA_NUEVA -> !sinCarpeta
@@ -1210,6 +1216,7 @@ open class MainActivity : Activity() {
     /** Las fotos y los vídeos, en el visor; los ZIP, como carpetas. */
     private fun abrirArchivo(archivo: Elemento, unidad: Unidad, carpeta: List<Elemento> = emptyList()) =
         when {
+            Acceso.es(archivo) -> seguirAcceso(archivo, ::abrirAqui)
             Respaldo.es(archivo) && encargo == null -> restaurarOpciones(archivo, unidad)
             Visor.esElElegido(archivo) -> Visor.abrir(this, unidad, archivo, carpeta)
             Audio.puede(archivo) && Opciones.abreAudio == AbreCon.VISOR -> oir(archivo, unidad, carpeta)
@@ -1464,6 +1471,7 @@ open class MainActivity : Activity() {
             val elemento = elegidos.first()
             listOfNotNull(
                 "Tipo: ${Tipos.descripcion(elemento)}",
+                Descripcion.lleva(elemento),
                 "Tamaño: ${Formatter.formatFileSize(this, elemento.tamano)}".takeIf { !elemento.esCarpeta },
                 "Modificado: ${fechaLarga(elemento.modificado)}".takeIf { elemento.modificado > 0 },
                 "Ubicación: ${if (zona.enRecientes) File(elemento.id).parent ?: carpeta.nombre else lista.sitios?.get(elemento.id) ?: carpeta.nombre}",
@@ -1518,7 +1526,10 @@ open class MainActivity : Activity() {
 
     /** Doble clic, doble toque o Intro. Con Ctrl, una carpeta se abre aparte, donde digan las opciones. */
     fun abrir(archivo: Elemento) {
-        if (Teclas.ctrl && archivo.esCarpeta) abrirAparte(archivo) else abrirAqui(archivo)
+        when {
+            !Teclas.ctrl || !archivo.esCarpeta && !Acceso.es(archivo) || esPapelera(archivo) -> abrirAqui(archivo)
+            else -> conDestino(archivo) { if (it.esCarpeta) abrirAparte(it) else abrirAqui(it) }
+        }
     }
 
     private fun abrirAparte(archivo: Elemento) {
@@ -1534,9 +1545,61 @@ open class MainActivity : Activity() {
         when {
             zona.enRecientes && !archivo.esCarpeta -> abrirReciente(archivo)
             esPapelera(archivo) && archivo != UnidadPapelera.RAIZ -> avisar("Restáuralo para poder abrirlo")
+            Acceso.es(archivo) -> seguirAcceso(archivo, ::abrirAqui)
             !archivo.esCarpeta && encargo is Encargo.Elegir -> entregar(listOf(archivo))
-            !archivo.esCarpeta -> Unidades.de(unidades, archivo.id)?.let { abrirArchivo(archivo, it, lista.archivos) }
+            // Lo que se abre desde un acceso directo no está en esta carpeta.
+            !archivo.esCarpeta -> Unidades.de(unidades, archivo.id)?.let { abrirArchivo(archivo, it, lista.archivos.takeIf { suyos -> archivo in suyos }.orEmpty()) }
             else -> zona.ir(archivo)
+        }
+    }
+
+    // ---- Accesos directos ----
+
+    /** Con [elemento] o, si es un acceso directo, con aquello a lo que lleva. */
+    private fun conDestino(elemento: Elemento, hacer: (Elemento) -> Unit) = if (Acceso.es(elemento)) seguirAcceso(elemento, hacer) else hacer(elemento)
+
+    private fun seguirAcceso(acceso: Elemento, hacer: (Elemento) -> Unit) {
+        val donde = unidades
+        val unidad = Unidades.de(donde, acceso.id) ?: return
+        apertura.conArchivo(acceso, unidad) { copia ->
+            lector.execute {
+                val leido = runCatching { Acceso.leer(copia).also { Acceso.recordar(acceso, it) } }
+                val destino = leido.mapCatching { Acceso.buscar(it, acceso, donde) }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    val nombre = leido.getOrNull()?.nombre
+                    destino.onSuccess { encontrado ->
+                        when {
+                            encontrado == null -> sinDestino(acceso, "«$nombre» se ha movido, ha cambiado de nombre o se ha eliminado.", conEliminar = true)
+                            // Uno que llevase a otro podría no acabar nunca.
+                            Acceso.es(encontrado) -> sinDestino(acceso, "Lleva a otro acceso directo.", conEliminar = false)
+                            else -> hacer(encontrado)
+                        }
+                    }.onFailure { sinDestino(acceso, "No se puede abrir${nombre?.let { suyo -> " «$suyo»" }.orEmpty()}: ${motivo(it)}.", conEliminar = false) }
+                }
+            }
+        }
+    }
+
+    private fun sinDestino(acceso: Elemento, porQue: String, conEliminar: Boolean) {
+        AlertDialog.Builder(this)
+            .setTitle("El acceso directo no funciona")
+            .setMessage(porQue)
+            .setPositiveButton("Cerrar", null)
+            .apply { if (conEliminar) setNeutralButton("Eliminar el acceso directo") { _, _ -> eliminar(listOf(acceso)) } }
+            .show()
+    }
+
+    /** Un acceso directo a otro acceso directo no sirve de nada. */
+    private fun sePuedenAccesos(destinos: List<Elemento>, carpeta: Elemento) = destinos.isNotEmpty() && destinos.none { Acceso.es(it) || esPapelera(it) } &&
+        !esPapelera(carpeta) && Unidades.de(unidades, carpeta.id).let { it is UnidadLocal || it is UnidadNube }
+
+    private fun crearAccesos(destinos: List<Elemento>, carpeta: Elemento) {
+        val titulo = if (destinos.size == 1) "Crear acceso directo" else "Crear accesos directos"
+        enseguida(titulo, { it.crearAccesos(destinos, carpeta, cacheDir) }) { resultado ->
+            anotar(titulo, resultado)
+            verDespues(resultado)
+            contarResultado(if (resultado.hechos == 1) "Acceso directo creado" else "Accesos directos creados", resultado, "No se han podido crear algunos accesos directos")
         }
     }
 
@@ -1618,7 +1681,9 @@ open class MainActivity : Activity() {
         val elegidos = lista.seleccion.elementos
         when (accion) {
             AccionTecla.ABRIR -> abrirAqui(elegidos.singleOrNull() ?: return false)
-            AccionTecla.ABRIR_APARTE -> elegidos.singleOrNull()?.let { if (it.esCarpeta) abrirAparte(it) else abrirAqui(it) } ?: return false
+            AccionTecla.ABRIR_APARTE -> elegidos.singleOrNull()?.let { unico ->
+                if (esPapelera(unico)) abrirAqui(unico) else conDestino(unico) { if (it.esCarpeta) abrirAparte(it) else abrirAqui(it) }
+            } ?: return false
             AccionTecla.PROPIEDADES -> propiedades(realesDe(zona, elegidos).ifEmpty { return false })
             AccionTecla.SUBIR -> zona.subir()
             AccionTecla.ATRAS -> zona.atras()
@@ -1677,7 +1742,7 @@ open class MainActivity : Activity() {
             lista.avisarSeleccion()
         }
         when (accion) {
-            AccionGesto.PESTANA -> if (tocado.esCarpeta && !esPapelera(tocado)) nuevaPestana(tocado) else abrirAqui(tocado)
+            AccionGesto.PESTANA -> if (esPapelera(tocado)) abrirAqui(tocado) else conDestino(tocado) { if (it.esCarpeta) nuevaPestana(it) else abrirAqui(it) }
             AccionGesto.PROPIEDADES -> propiedades(realesDe(zona, seleccion.elementos))
             AccionGesto.RENOMBRAR -> renombrar()
             AccionGesto.ELIMINAR -> eliminarElegidos(paraSiempre = zona.enPapelera)
@@ -1823,6 +1888,10 @@ open class MainActivity : Activity() {
             }
             menu.add("Mover aquí").setOnMenuItemClickListener {
                 transferir(arrastre.archivos, destino, llevar = true)
+                true
+            }
+            if (sePuedenAccesos(arrastre.archivos, destino)) menu.add("Crear acceso directo aquí").setOnMenuItemClickListener {
+                crearAccesos(arrastre.archivos, destino)
                 true
             }
             menu.add("Cancelar")
@@ -2035,6 +2104,7 @@ open class MainActivity : Activity() {
     /** Da los archivos a la otra aplicación, y esta ventana termina. Los de la nube hay que traerlos antes. */
     private fun entregar(elegidos: List<Elemento>) {
         val pedido = encargo as? Encargo.Elegir ?: return
+        elegidos.singleOrNull()?.takeIf(Acceso::es)?.let { return seguirAcceso(it, ::abrirAqui) }
         if (elegidos.isEmpty() || elegidos.any { it.esCarpeta || esPapelera(it) }) return avisar("Elige archivos, no carpetas")
         if (!elegidos.all(pedido::admite)) return avisar("La otra aplicación no pide este tipo de archivo. Puedes verlos con «Ver todos los archivos»")
         fun traer(faltan: List<Elemento>, listos: List<File>) {
@@ -2139,7 +2209,9 @@ open class MainActivity : Activity() {
         // Con uno solo, la extensión ya se puede escribir en el nombre.
         val extension = elegidos.firstOrNull { !it.esCarpeta }?.takeIf { elegidos.size > 1 }
             ?.let { dialogos.CampoExtension(partir(it.nombre, esCarpeta = false).second.removePrefix(".")) }
-        fun nombres(escrito: String) = if (elegidos.size == 1) listOf(escrito) else nombresEnSerie(elegidos, escrito, extension?.valor)
+        // La extensión de un acceso directo no se ve: tampoco se puede quitar sin querer.
+        val acceso = elegidos.size == 1 && Acceso.es(primero)
+        fun nombres(escrito: String) = if (elegidos.size == 1) listOf(if (acceso) "$escrito.${Acceso.EXTENSION}" else escrito) else nombresEnSerie(elegidos, escrito, extension?.valor)
         val titulo = if (elegidos.size == 1) "Cambiar nombre" else "Cambiar el nombre de ${elegidos.size} elementos"
         fun cambiar(nuevos: List<String>) = enseguida(titulo, { it.renombrar(elegidos, nuevos) }) { resultado ->
             anotar(titulo, resultado)
@@ -2147,10 +2219,10 @@ open class MainActivity : Activity() {
             contarResultado("Nombre cambiado", resultado, "No se ha podido cambiar el nombre")
         }
         dialogos.nombre(
-            titulo, Dialogos.RENOMBRAR, primero.nombre, primero.esCarpeta && elegidos.size == 1,
+            titulo, Dialogos.RENOMBRAR, if (acceso) Tipos.nombreVisible(primero, conExtension = false) else primero.nombre, primero.esCarpeta && elegidos.size == 1 || acceso,
             { escrito -> nombres(escrito).any { ocupado(it, menos = elegidos) } }, extension,
             { DialogoLote(this, piezas, dialogos, elegidos).abrir({ ocupado(it, menos = elegidos) }, ::cambiar) }.takeIf { elegidos.size > 1 },
-        ) { escrito -> if (elegidos.size > 1 || escrito != primero.nombre) cambiar(nombres(escrito)) }
+        ) { escrito -> if (elegidos.size > 1 || nombres(escrito).single() != primero.nombre) cambiar(nombres(escrito)) }
     }
 
     // ---- Archivos ocultos ----

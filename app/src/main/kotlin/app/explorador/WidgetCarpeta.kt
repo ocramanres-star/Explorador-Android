@@ -165,6 +165,7 @@ class WidgetCarpeta : AppWidgetProvider() {
                 fila.setColorInt(R.id.widget_titulo, "setTextColor", claro.texto, oscuro.texto)
                 val dibujo = when {
                     archivo.esCarpeta -> iconos.getOrPut(if (archivo.id in Opciones.aspectos) archivo.id else "/") { dibujar(contexto, archivo.id) }
+                    Acceso.es(archivo) -> aBitmap(IconoAcceso(contexto, claro, Acceso.mirar(archivo)))
                     else -> miniatura(archivo) ?: iconos.getOrPut(".${Tipos.extension(archivo.nombre)}") { aBitmap(IconoArchivo(archivo.nombre, claro)) }
                 }
                 fila.setImageViewBitmap(R.id.widget_dibujo, dibujo)

@@ -45,6 +45,7 @@ para publicar la aplicación.
 - `Busquedas.kt` y `ListaBusquedas.kt`: el historial de búsquedas.
 - `AjusteVisor.kt`: los botones y los gestos del visor que se pueden elegir.
 - `MiniaturasZip.kt`: las miniaturas guardadas de lo que hay en los ZIP.
+- `Acceso.kt`: los accesos directos guardados como archivos.
 - `Zip.kt`: los ZIP como carpetas de solo lectura, extraer y comprimir.
 - `Aspecto.kt` e `IconoCarpeta.kt`: el color y el símbolo de cada carpeta.
 - `WidgetCarpeta.kt`: el widget de una carpeta y su acceso directo. `AbrirDeFuera.kt`: lo que se pulsa en ellos, y elegir su carpeta.

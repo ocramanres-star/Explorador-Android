@@ -145,7 +145,7 @@ class PanelPrevia(
         val margen = piezas.dp(24)
         imagen.setPadding(margen, margen, margen, margen)
         if (elemento == null || elemento.esCarpeta) IconoCarpeta.poner(imagen, elemento?.id.orEmpty())
-        else imagen.setImageDrawable(IconoArchivo(elemento.nombre, tema))
+        else imagen.setImageDrawable(if (Acceso.es(elemento)) IconoAcceso(context, tema, Acceso.conocido(elemento)) else IconoArchivo(elemento.nombre, tema))
     }
 
     private fun resumen(elemento: Elemento) = listOfNotNull(

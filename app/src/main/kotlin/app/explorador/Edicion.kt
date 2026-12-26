@@ -1,12 +1,45 @@
 package app.explorador
 
+import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
 
 /** Crear, renombrar, eliminar, restaurar y deshacer. Cada función devuelve cómo deshacer lo que ha hecho. */
 class Edicion(private val unidades: List<Unidad>, private val guia: Guia = GuiaAutomatica()) {
     fun crearCarpeta(padre: Elemento, nombre: String) = porCada(listOf(padre)) {
         val nueva = unidad(padre).crearCarpeta(padre, nombre)
         listOf(Cambio.Creado(nueva))
+    }
+
+    /** Un acceso directo en [carpeta] por cada uno de los [destinos]. */
+    fun crearAccesos(destinos: List<Elemento>, carpeta: Elemento, temporal: File) = porCada(destinos) { destino ->
+        val unidad = unidad(carpeta)
+        val datos = Acceso.hacia(destino, carpeta, mismaUnidad = unidad.contiene(destino.id))
+        val nombre = nombreLibre(Acceso.nombreDe(destino), esCarpeta = false) { unidad.hijo(carpeta, it) != null }
+        val nuevo = when (unidad) {
+            is UnidadLocal -> {
+                val archivo = File(carpeta.id, nombre)
+                Files.write(archivo.toPath(), Acceso.escribir(datos).toByteArray(), StandardOpenOption.CREATE_NEW)
+                Elemento.de(archivo)
+            }
+            is UnidadNube -> {
+                temporal.mkdirs()
+                val copia = File.createTempFile("acceso", null, temporal)
+                try {
+                    copia.writeText(Acceso.escribir(datos))
+                    unidad.subir(copia, carpeta, nombre, object : Control {
+                        override val cancelado get() = guia.cancelado
+                        override fun avance(bytes: Long) = Unit
+                    })
+                } finally {
+                    copia.delete()
+                }
+            }
+            else -> throw IOException("aquí no se pueden guardar archivos")
+        }
+        Acceso.recordar(nuevo, datos)
+        listOf(Cambio.Creado(nuevo))
     }
 
     /** [nombres] va en el mismo orden que [elementos]. */
