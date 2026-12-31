@@ -7,6 +7,9 @@ import android.text.format.Formatter
 import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
 import app.explorador.nube.Cuentas
+import app.explorador.nube.DialogoNube
+import app.explorador.nube.Nube
+import app.explorador.nube.Nubes
 import app.explorador.nube.SinConexion
 import app.explorador.nube.UnidadConCopias
 import app.explorador.red.DialogoServidor
@@ -29,7 +32,7 @@ class PaginaOpciones(panel: PanelOpciones) : Pagina(panel, "Opciones") {
         enlace("Menú contextual", "Qué lleva y en qué orden") { PaginaMenus(panel) }
         enlace(PaginaVentanas.TITULO, "Qué hace el icono de la aplicación y qué abre cada una") { PaginaVentanas(panel) }
         enlace("Al abrir la aplicación", Opciones.arranque.titulo) { PaginaArranque(panel) }
-        enlace("Cuentas y servicios", "MEGA, Google Drive y servidores de la red local") { PaginaCuentas(panel) }
+        enlace("Cuentas y servicios", "MEGA, Google Drive, OneDrive y otras nubes, y servidores de la red local") { PaginaCuentas(panel) }
         enlace(PaginaRespaldo.TITULO, "En un archivo, para volver a ellas o llevarlas a otro dispositivo") { PaginaRespaldo(panel) }
         enlace("Pruebas") { PaginaPruebas(panel) }
         fila("Licencias") { DialogoMega.licencias(ventana) }
@@ -373,12 +376,27 @@ class PaginaCuentas(panel: PanelOpciones) : Pagina(panel, "Cuentas y servicios")
             boton("Quitar la cuenta") {
                 AlertDialog.Builder(ventana)
                     .setTitle("Quitar Google Drive")
-                    .setMessage("Esta app deja de tener permiso para usar tu cuenta. Tus archivos seguirán en Google Drive; las copias en marcha con él se interrumpirán." + alSalir(Cuentas.unidades.firstOrNull()))
+                    .setMessage("Esta app deja de tener permiso para usar tu cuenta. Tus archivos seguirán en Google Drive; las copias en marcha con él se interrumpirán." + alSalir(Cuentas.suDrive))
                     .setPositiveButton("Quitar") { _, _ -> Cuentas.quitarDrive() }
                     .setNegativeButton("Cancelar", null)
                     .show()
             }
         }
+        titulo("Otras nubes")
+        if (Nubes.todas.isEmpty()) explicacion("OneDrive, Dropbox, Box, pCloud, Koofr, Nextcloud y las que admiten WebDAV.")
+        Nubes.todas.forEach { nube ->
+            fila(nube.nombre, nube.tipo.titulo, R.drawable.ic_nube) {
+                val acciones = listOfNotNull(
+                    if (nube.tipo.vuelta == null) null else "Volver a entrar" to { DialogoNube.volverAEntrar(ventana, nube) }, "Quitar la cuenta" to { quitar(nube) },
+                )
+                AlertDialog.Builder(ventana)
+                    .setTitle(nube.nombre)
+                    .setItems(acciones.map { it.first }.toTypedArray()) { _, cual -> acciones[cual].second() }
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            }
+        }
+        boton("Añadir una nube", R.drawable.ic_mas) { DialogoNube.elegir(ventana) { Aviso.mostrar(ventana, "${it.nombre} añadido") } }
         titulo(SIN_CONEXION)
         elegir(listOf(true, false), Opciones.soloWifi, 1, { if (it) "Descargar y subir solo con wifi" else "También con datos móviles" }) {
             Opciones.soloWifi = it
@@ -421,6 +439,18 @@ class PaginaCuentas(panel: PanelOpciones) : Pagina(panel, "Cuentas y servicios")
             return "\n\nLo que tienes disponible sin conexión se borrará de este dispositivo." +
                 if (sinSubir == 0) "" else " Hay ${Operaciones.contar(sinSubir)} con cambios sin subir: solo se subirán si vuelves a entrar en la misma cuenta."
         }
+    }
+
+    private fun quitar(nube: Nube) {
+        AlertDialog.Builder(ventana)
+            .setTitle("Quitar «${nube.nombre}»")
+            .setMessage(
+                "Esta app olvida cómo entrar en tu cuenta. Tus archivos seguirán en ${nube.nombre}; las copias en marcha con él se interrumpirán." +
+                    (if (nube.tipo.vuelta == null) "" else " El permiso que le diste se retira en la web del servicio.") + alSalir(nube.unidad),
+            )
+            .setPositiveButton("Quitar") { _, _ -> Nubes.quitar(nube) }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun quitar(unidad: UnidadRed) {
@@ -564,7 +594,7 @@ class PaginaCache(panel: PanelOpciones) : Pagina(panel, TITULO) {
             "¿Restaurar de fábrica?",
             "PiExplorer queda como recién instalado. Se borran para siempre los archivos de la papelera de este dispositivo y de las tarjetas que estén puestas, " +
                 "y se pierden las opciones, los favoritos, las pestañas, los historiales, las cuentas y los servidores.\n\n" +
-                "El resto de tus archivos no se toca, tampoco los de MEGA y Google Drive.\n\n" +
+                "El resto de tus archivos no se toca, tampoco los de las nubes.\n\n" +
                 "Al terminar, la aplicación se cierra. Cuando la abras te volverá a pedir permiso para ver los archivos.",
             DE_FABRICA,
         ) {

@@ -7,3 +7,5 @@ local.properties
 captures/
 # Resultado de mega/compilar-sdk.sh
 /mega/sdk/
+# Resultado de motor/compilar.sh
+/motor/compilado/

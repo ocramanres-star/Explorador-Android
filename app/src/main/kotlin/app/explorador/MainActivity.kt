@@ -47,6 +47,7 @@ import app.explorador.mega.DialogoMega
 import app.explorador.mega.Mega
 import app.explorador.nube.Copias
 import app.explorador.nube.Cuentas
+import app.explorador.nube.DialogoNube
 import app.explorador.nube.EstadoNube
 import app.explorador.nube.SinConexion
 import app.explorador.nube.UnidadConCopias
@@ -864,6 +865,7 @@ open class MainActivity : Activity() {
             "Google Drive" to {
                 if (Cuentas.correoDrive != null) avisar("Google Drive ya está añadido") else entrarEnDrive(abrirla = true)
             },
+            "OneDrive, Dropbox, Nextcloud y otras nubes" to { DialogoNube.elegir(this) { ir(it.unidad.raiz) } },
             "Servidor de la red local" to { DialogoServidor.abrir(this) { ir(it.raiz) } },
         )
         AlertDialog.Builder(this)
@@ -2383,7 +2385,8 @@ open class MainActivity : Activity() {
     private fun borrarParaSiempre(elegidos: List<Elemento>, alAcabar: (Set<String>) -> Unit = {}) {
         if (elegidos.isEmpty()) return
         val que = elegidos.singleOrNull()?.let { "«${it.nombre}»" } ?: Operaciones.contar(elegidos.size)
-        dialogos.confirmarBorrado(que) {
+        val nube = (Unidades.de(unidades, elegidos.first().id) as? UnidadConCopias)?.takeIf { !it.conPapelera }?.nombre
+        dialogos.confirmarBorrado(que, nube) {
             enseguida("Borrar", { it.borrar(elegidos) }) { resultado ->
                 if (resultado.hechos > 0) Mega.actualizarEspacio()
                 contarResultado("Borrado", resultado, "Algunos elementos no se han podido borrar")

@@ -32,8 +32,11 @@ object Cuentas {
     /** El correo de la cuenta de Google que se ha añadido, o null. */
     val correoDrive: String? get() = datos.getString(DRIVE, null)
 
+    /** Google Drive, si se ha añadido. */
+    val suDrive: UnidadConCopias? get() = if (correoDrive == null) null else drive
+
     /** Solo las que se han añadido. */
-    val unidades: List<UnidadConCopias> get() = if (!::datos.isInitialized) emptyList() else listOfNotNull(if (correoDrive == null) null else drive, dePrueba)
+    val unidades: List<UnidadConCopias> get() = if (!::datos.isInitialized) emptyList() else listOfNotNull(suDrive) + Nubes.todas.map { it.unidad } + listOfNotNull(dePrueba)
 
     /** Las pruebas ponen aquí un servicio de mentira. */
     internal var dePrueba: UnidadConCopias? = null
@@ -41,6 +44,7 @@ object Cuentas {
     fun iniciar(contexto: Context) {
         if (::datos.isInitialized) return
         app = contexto.applicationContext
+        Nubes.iniciar(app)
         datos = app.getSharedPreferences("cuentas", Context.MODE_PRIVATE)
         SinConexion.iniciar(app)
         correoDrive?.let { SinConexion.ponerCuenta(DRIVE, it) }

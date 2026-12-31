@@ -48,9 +48,36 @@ jobs:
           path: ~/.cache/vcpkg/archives
           key: vcpkg-${{ matrix.abi }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+  motor:
+    name: Motor de las nubes (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        # linux, para las pruebas que no se hacen en Android.
+        abi: [arm64-v8a, x86_64, linux]
+    steps:
+      - uses: actions/checkout@v7
+      - id: hecho
+        uses: actions/cache@v6
+        with:
+          path: motor/compilado/${{ matrix.abi }}
+          key: motor-${{ matrix.abi }}-${{ hashFiles('motor/compilar.sh', 'motor/go/**') }}
+      - if: steps.hecho.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v6
+        with:
+          go-version: 1.27.5
+          cache: false
+      - if: steps.hecho.outputs.cache-hit != 'true'
+        run: |
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/27.* 2>/dev/null | tail -1)
+          export ANDROID_NDK_HOME=${ndk:-$ANDROID_NDK_LATEST_HOME}
+          export JAVA_HOME=$JAVA_HOME_21_X64
+          bash motor/compilar.sh ${{ matrix.abi }}
+
   compilar:
     name: Compilar APK
-    needs: mega
+    needs: [mega, motor]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -65,7 +92,19 @@ jobs:
           path: mega/sdk/arm64-v8a
           key: mega-sdk-arm64-v8a-${{ hashFiles('mega/compilar-sdk.sh') }}
           fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6
+        with:
+          path: motor/compilado/arm64-v8a
+          key: motor-arm64-v8a-${{ hashFiles('motor/compilar.sh', 'motor/go/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6
+        with:
+          path: motor/compilado/linux
+          key: motor-linux-${{ hashFiles('motor/compilar.sh', 'motor/go/**') }}
+          fail-on-cache-miss: true
       - run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --stacktrace
+        env:
+          MOTOR_DE_PRUEBA: ${{ github.workspace }}/motor/compilado/linux/jni/linux/libmotor.so
       - run: cp app/build/outputs/apk/release/app-release.apk explorador-prototipo.apk
       - uses: actions/upload-artifact@v7
         with:
@@ -75,7 +114,7 @@ jobs:
 
   tablet:
     name: Probar en una tablet simulada
-    needs: mega
+    needs: [mega, motor]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Las pruebas esperan a las del cambio anterior; el APK, no.
@@ -93,6 +132,11 @@ jobs:
         with:
           path: mega/sdk/x86_64
           key: mega-sdk-x86_64-${{ hashFiles('mega/compilar-sdk.sh') }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6
+        with:
+          path: motor/compilado/x86_64
+          key: motor-x86_64-${{ hashFiles('motor/compilar.sh', 'motor/go/**') }}
           fail-on-cache-miss: true
       - name: Activar la aceleración del emulador
         run: |

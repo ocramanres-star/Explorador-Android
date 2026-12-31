@@ -59,7 +59,7 @@ class UnidadConCopias(
         dentro.map(copias::comoSeVe)
     }
 
-    override fun hijo(carpeta: Elemento, nombre: String) = listar(carpeta).firstOrNull { it.nombre == nombre }
+    override fun hijo(carpeta: Elemento, nombre: String) = elQueSeLlama(listar(carpeta), nombre)
 
     override fun padre(elemento: Elemento): Elemento? = oAqui(elemento.id, { copias.padre(elemento.id) }) { base.padre(elemento) }
 
@@ -123,8 +123,8 @@ class UnidadConCopias(
     }
 
     override fun crearCarpeta(padre: Elemento, nombre: String) = tocar { base.crearCarpeta(padre, nombre) }
-    override fun renombrar(elemento: Elemento, nombre: String) = tocar { base.renombrar(elemento, nombre) }
-    override fun mover(origen: Elemento, destino: Elemento, nombre: String) = tocar { base.mover(origen, destino, nombre) }
+    override fun renombrar(elemento: Elemento, nombre: String) = tocar { base.renombrar(elemento, nombre).also { copias.seHaMovido(elemento.id, it.id) } }
+    override fun mover(origen: Elemento, destino: Elemento, nombre: String) = tocar { base.mover(origen, destino, nombre).also { copias.seHaMovido(origen.id, it.id) } }
     override fun copiar(origen: Elemento, destino: Elemento, nombre: String) = tocar { base.copiar(origen, destino, nombre) }
     override fun subir(origen: File, destino: Elemento, nombre: String, control: Control) = tocar { base.subir(origen, destino, nombre, control) }
     override fun restaurar(borrado: Borrado) = tocar { base.restaurar(borrado) }

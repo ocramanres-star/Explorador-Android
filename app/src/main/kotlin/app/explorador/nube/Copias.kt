@@ -267,6 +267,31 @@ class Copias(private val carpeta: File) {
         poner(nuevo)
     }
 
+    /** Se ha cambiado de sitio o de nombre desde aquí. En las nubes en las que el identificador es la ruta, cambia también el de lo que tiene dentro. */
+    @Synchronized fun seHaMovido(antes: String, ahora: String) {
+        if (antes == ahora || antes !in apuntes) return
+        val suyos = (listOf(antes) + dentroDe(antes)).map(apuntes::getValue)
+        fun nuevo(id: String) = if (id == antes) ahora else if (id.startsWith("$antes/")) ahora + id.removePrefix(antes) else id
+        val vistos = suyos.map { it.id }.filter { it in vistas }
+        val marcados = listOf(fijos, exceptuados, cambiados).map { cuales -> cuales to suyos.map { it.id }.filter { it in cuales } }
+        suyos.asReversed().forEach { quitar(it.id) }
+        suyos.forEach { viejo ->
+            val apunte = viejo.copy(id = nuevo(viejo.id), padre = if (viejo.id == antes) viejo.padre else viejo.padre?.let(::nuevo))
+            val (de, a) = archivoDe(viejo).parentFile!! to archivoDe(apunte).parentFile!!
+            if (de != a && de.exists()) {
+                a.deleteRecursively()
+                de.renameTo(a)
+            }
+            poner(apunte)
+        }
+        marcados.forEach { (cuales, ids) ->
+            cuales -= ids.toSet()
+            cuales += ids.map(::nuevo)
+        }
+        vistas += vistos.map(::nuevo)
+        haCambiado()
+    }
+
     /** Ya no está en la nube. Lo que se haya modificado aquí se queda, para subirlo. */
     @Synchronized internal fun perder(id: String) {
         val suyos = (dentroDe(id) + id).toSet()

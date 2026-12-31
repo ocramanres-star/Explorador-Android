@@ -5,10 +5,12 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.concurrent.thread
 
 /** Una pregunta que espera a que alguien elija. La ventana que la enseña es [ventana]. */
 class Pregunta(val conflicto: Conflicto) {
@@ -26,7 +28,11 @@ class Pregunta(val conflicto: Conflicto) {
 }
 
 /** Una operación en marcha o en cola. [conDatos] indica si lee y escribe archivos enteros. */
-class Tarea(val titulo: String, val conDatos: Boolean, private val nube: UnidadNube? = null) : Guia {
+class Tarea(
+    val titulo: String, val conDatos: Boolean, private val nube: UnidadNube? = null,
+    /** No espera a las demás ni las hace esperar. */
+    val aparte: Boolean = false,
+) : Guia {
     private val cerrojo = ReentrantLock()
     private val reanudada = cerrojo.newCondition()
 
@@ -148,7 +154,7 @@ object Operaciones {
         tareas += tarea
         if (tarea.conDatos) ServicioTransferencias.iniciar(contexto)
         avisar()
-        (if (tarea.conDatos) copias else inmediatas).execute {
+        (if (tarea.aparte) Executor { thread(name = tarea.titulo, block = it::run) } else if (tarea.conDatos) copias else inmediatas).execute {
             enPrincipal { tarea.empezada = true }
             val resultado = runCatching { trabajo(tarea) }.getOrElse {
                 Resultado(fallos = listOf(Fallo(Elemento("", tarea.titulo, esCarpeta = false), motivo(it))))

@@ -63,6 +63,21 @@ class CopiasTest {
         copias.revisar()
     }
 
+    @Test fun siElIdentificadorEsLaRutaLoGuardadoSigueALaCarpeta() {
+        nube.poner("Fotos", null)
+        nube.poner("Fotos/a", "hola", "Fotos", "a")
+        nube.poner("Fotos 2", null)
+        copias.mantener(elemento("Fotos"))
+        copias.mantener(elemento("Fotos 2"))
+        repasar()
+        copias.seHaMovido("n:Fotos", "n:Viajes")
+        assertFalse(copias.conoce("n:Fotos") || copias.conoce("n:Fotos/a"))
+        assertTrue("La que empieza igual no se toca", copias.mantiene("n:Fotos 2"))
+        assertEquals(EstadoNube.AQUI, estado("Viajes"))
+        assertEquals("a", copias.listar("n:Viajes").single().nombre)
+        assertEquals("hola", copias.paraUsar(copias.elemento("n:Viajes/a")!!)?.readText())
+    }
+
     @Test fun unaCarpetaSeVeYSeAbreSinConexion() {
         copias.mantener(elemento("viaje"))
         assertEquals(EstadoNube.PENDIENTE, estado("viaje"))

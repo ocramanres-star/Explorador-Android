@@ -33,6 +33,12 @@ interface Servicio {
     val nombre: String
     val prefijo: String
 
+    /** Si lo eliminado se puede sacar de su papelera desde aquí. */
+    val conPapelera: Boolean get() = true
+
+    /** Si el servicio no puede tener los dos en la misma carpeta. */
+    fun mismoNombre(uno: String, otro: String): Boolean = uno == otro
+
     /** El identificador de la carpeta principal. */
     @Throws(IOException::class)
     fun raiz(): String
@@ -57,11 +63,12 @@ interface Servicio {
     @Throws(IOException::class)
     fun copiar(ficha: Ficha, padre: String, nombre: String): Ficha
 
+    /** Devuelve cómo queda, para poder recuperarlo. */
     @Throws(IOException::class)
-    fun aPapelera(ficha: Ficha)
+    fun aPapelera(ficha: Ficha): Ficha
 
     @Throws(IOException::class)
-    fun restaurar(ficha: Ficha)
+    fun restaurar(ficha: Ficha, padre: String, nombre: String): Ficha
 
     /** Para siempre. */
     @Throws(IOException::class)

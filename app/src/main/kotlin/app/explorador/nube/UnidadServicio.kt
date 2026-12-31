@@ -22,6 +22,7 @@ class UnidadServicio(
     override val nombre get() = servicio.nombre
     override val raiz = Elemento(servicio.prefijo, servicio.nombre, esCarpeta = true)
     override val extraible = false
+    override val conPapelera get() = servicio.conPapelera
 
     /** Lo último que se sabe de cada uno, para no volver a preguntarlo al abrirlo. */
     private val fichas = ConcurrentHashMap<String, Ficha>()
@@ -55,6 +56,10 @@ class UnidadServicio(
         // Estos servicios admiten varios con el mismo nombre. Se ven todos.
         return todos.map(::elementoDe)
     }
+
+    override fun mismoNombre(uno: String, otro: String) = servicio.mismoNombre(uno, otro)
+
+    override fun hijo(carpeta: Elemento, nombre: String) = elQueSeLlama(listar(carpeta), nombre)
 
     override fun padre(elemento: Elemento): Elemento? {
         if (elemento.id == raiz.id) return null
@@ -155,6 +160,11 @@ class UnidadServicio(
             val carpeta = apuntar(servicio.crearCarpeta(padre, suyo))
             if (primera == null) primera = carpeta
             val dentro = archivo.listFiles() ?: throw IOException("no se puede leer «${archivo.name}»")
+            val nombres = dentro.map { it.name }.sorted()
+            // En la tablet no puede pasar, pero en otras unidades sí.
+            nombres.groupBy { it.lowercase() }.values.filter { it.size > 1 }.forEach { (uno, otro) ->
+                if (servicio.mismoNombre(uno, otro)) throw IOException("«$uno» y «$otro» serían el mismo archivo en ${servicio.nombre}")
+            }
             dentro.forEach { llevar(it, carpeta.id, it.name) }
         }
         val padre = ficha(destino).real
@@ -237,16 +247,14 @@ class UnidadServicio(
 
     override fun aPapelera(elemento: Elemento): Borrado {
         val carpeta = padre(elemento) ?: throw IOException("no se puede eliminar")
-        servicio.aPapelera(ficha(elemento))
-        return Borrado(elemento, carpeta, elemento.nombre)
+        val guardado = apuntar(servicio.aPapelera(ficha(elemento)))
+        return Borrado(elementoDe(guardado), carpeta, elemento.nombre)
     }
 
     override fun restaurar(borrado: Borrado): Elemento {
-        val ficha = fichas[clave(borrado.guardado)] ?: throw IOException("ya no se puede recuperar desde aquí; mira en la papelera de ${servicio.nombre}")
+        val ficha = fichas[clave(borrado.guardado)] ?: (if (conPapelera) null else servicio.ficha(clave(borrado.guardado))) ?: throw IOException("ya no se puede recuperar desde aquí; mira en la papelera de ${servicio.nombre}")
         val nombre = nombreLibre(borrado.nombre, ficha.esCarpeta) { hijo(borrado.carpeta, it) != null }
-        servicio.restaurar(ficha)
-        if (nombre == ficha.nombre) return elementoDe(ficha)
-        return mover(borrado.guardado, borrado.carpeta, nombre)
+        return elementoDe(apuntar(servicio.restaurar(ficha, ficha(borrado.carpeta).real, nombre)))
     }
 
     override fun borrar(elemento: Elemento) {

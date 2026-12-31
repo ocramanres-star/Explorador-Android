@@ -5,6 +5,7 @@ import android.content.Context
 import android.text.format.Formatter
 import app.explorador.mega.Mega
 import app.explorador.nube.Cuentas
+import app.explorador.nube.Nubes
 import app.explorador.nube.SinConexion
 import app.explorador.red.Redes
 
@@ -27,10 +28,10 @@ enum class Guardado(val titulo: String, val alBorrar: String, val cache: Boolean
     PENDIENTES("Copias sin terminar", "Ya no se podrán reintentar. Los archivos originales no se tocan.", cache = false),
     PAPELERA(
         "Papelera", "Los archivos que hay en la papelera de este dispositivo, y en la de las tarjetas que estén puestas, se borran para siempre. " +
-            "No se podrán recuperar. La papelera de MEGA y la de Google Drive no se tocan.", cache = false,
+            "No se podrán recuperar. Las papeleras de las nubes no se tocan.", cache = false,
     ),
     CUENTAS(
-        "Cuentas y servidores", "Se cierra la sesión de MEGA y de Google Drive y se olvidan los servidores de la red, con sus contraseñas. " +
+        "Cuentas y servidores", "Se cierra la sesión de MEGA, de Google Drive y de las demás nubes y se olvidan los servidores de la red, con sus contraseñas. " +
             "Tus archivos siguen en su sitio, pero dejan de estar disponibles sin conexión. Las copias en marcha con ellos se interrumpen.", cache = false,
     ),
     OPCIONES(
@@ -59,7 +60,7 @@ enum class Guardado(val titulo: String, val alBorrar: String, val cache: Boolean
             }
             CUENTAS -> listOfNotNull(
                 "MEGA".takeIf { Mega.estado !is Mega.Estado.Desconectada }, "Google Drive".takeIf { Cuentas.correoDrive != null },
-            ).plus(Redes.unidades.map { it.nombre }).joinToString().ifEmpty { NADA }
+            ).plus(Nubes.todas.map { it.nombre }).plus(Redes.unidades.map { it.nombre }).joinToString().ifEmpty { NADA }
             OPCIONES -> "La interfaz, los controles, los temas y los favoritos"
         }
     }
@@ -126,6 +127,7 @@ enum class Guardado(val titulo: String, val alBorrar: String, val cache: Boolean
         private fun salirDeTodas() {
             if (Mega.estado !is Mega.Estado.Desconectada) Mega.salir()
             if (Cuentas.correoDrive != null) Cuentas.quitarDrive()
+            Nubes.todas.toList().forEach(Nubes::quitar)
             Redes.unidades.toList().forEach(Redes::quitar)
         }
 

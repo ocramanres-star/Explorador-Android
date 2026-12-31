@@ -11,8 +11,8 @@ android {
         applicationId = "app.explorador.prototipo"
         minSdk = 34
         targetSdk = 36
-        versionCode = 36
-        versionName = "0.28.1-previa"
+        versionCode = 37
+        versionName = "0.29.0-previa"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -47,6 +47,9 @@ android {
 
 dependencies {
     implementation(project(":mega"))
+
+    // OneDrive, Dropbox y otras nubes: rclone.
+    implementation(project(":motor"))
 
     // Los vídeos del visor.
     implementation("androidx.media3:media3-exoplayer:1.11.2")

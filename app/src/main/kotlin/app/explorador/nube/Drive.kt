@@ -90,12 +90,11 @@ class Drive(llave: Web.Llave, private val base: String = "https://www.googleapis
     override fun copiar(ficha: Ficha, padre: String, nombre: String) =
         enviar("POST", "$archivos/${ficha.real}/copy", JSONObject().put("name", nombre).put("parents", JSONArray().put(padre)))
 
-    override fun aPapelera(ficha: Ficha) {
-        enviar("PATCH", "$archivos/${ficha.id}", JSONObject().put("trashed", true))
-    }
+    override fun aPapelera(ficha: Ficha) = enviar("PATCH", "$archivos/${ficha.id}", JSONObject().put("trashed", true))
 
-    override fun restaurar(ficha: Ficha) {
-        enviar("PATCH", "$archivos/${ficha.id}", JSONObject().put("trashed", false))
+    override fun restaurar(ficha: Ficha, padre: String, nombre: String): Ficha {
+        val vuelta = enviar("PATCH", "$archivos/${ficha.id}", JSONObject().put("trashed", false))
+        return if (nombre == vuelta.nombre) vuelta else cambiar(vuelta, vuelta.conversion?.let { nombre.removeSuffix(".${it.extension}") } ?: nombre, padre)
     }
 
     override fun borrar(ficha: Ficha) {

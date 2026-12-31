@@ -132,10 +132,10 @@ class Dialogos(private val actividad: Activity, private val piezas: Piezas) {
         val valor get() = if (marca.isChecked) campo.text.toString().trim().trimStart('.') else null
     }
 
-    fun confirmarBorrado(que: String, alAceptar: () -> Unit) {
+    fun confirmarBorrado(que: String, nube: String? = null, alAceptar: () -> Unit) {
         AlertDialog.Builder(actividad)
             .setTitle("¿Borrar para siempre?")
-            .setMessage("$que no se podrá recuperar.")
+            .setMessage(if (nube == null) "$que no se podrá recuperar." else "$que no se podrá recuperar desde PiExplorer. Si $nube tiene papelera, lo encontrarás en su web.")
             .setPositiveButton("Borrar") { _, _ -> alAceptar() }
             .setNegativeButton("Cancelar", null)
             .show()

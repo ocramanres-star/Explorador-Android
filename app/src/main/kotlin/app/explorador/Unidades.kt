@@ -113,6 +113,11 @@ interface UnidadNube : UnidadDescargable {
     @Throws(IOException::class)
     fun copiar(origen: Elemento, destino: Elemento, nombre: String): Elemento
 
+    /** Si el servicio no puede tener los dos en la misma carpeta. Algunos no distinguen las mayúsculas. */
+    fun mismoNombre(uno: String, otro: String): Boolean = uno == otro
+
+    fun elQueSeLlama(hijos: List<Elemento>, nombre: String) = hijos.firstOrNull { it.nombre == nombre } ?: hijos.firstOrNull { mismoNombre(it.nombre, nombre) }
+
     /** Detiene o reanuda las transferencias en curso. */
     fun pausar(pausa: Boolean)
 

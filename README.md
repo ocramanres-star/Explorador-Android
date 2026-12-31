@@ -13,14 +13,16 @@ También la letra de cada elemento, el menú contextual, los favoritos, lo que s
 inicio propia), el panel de vista previa, el historial de archivos abiertos y los controles: atajos de teclado y gestos del ratón, de los dedos y del lápiz.
 
 Además permite añadir una cuenta de **MEGA** como almacenamiento externo y usarla como una unidad más: navegar, y copiar o mover
-archivos arrastrándolos en los dos sentidos. También **Google Drive**, y los **servidores de la red local** que hablan SMB 2 o 3, como las
+archivos arrastrándolos en los dos sentidos. También **Google Drive**, **OneDrive, Dropbox, Box, pCloud, Koofr, Nextcloud**
+y las nubes que admiten WebDAV, y los **servidores de la red local** que hablan SMB 2 o 3, como las
 carpetas compartidas de Windows, Samba y los discos de red.
 
 ## Compilar
 
 1. `mega/compilar-sdk.sh arm64-v8a` compila el SDK oficial de MEGA (una sola vez; tarda bastante).
    Necesita el NDK 27, cmake y swig.
-2. `./gradlew assembleRelease` (JDK 17 o posterior y SDK de Android 36).
+2. `motor/compilar.sh arm64-v8a` compila el motor de las demás nubes, rclone (un par de minutos). Necesita Go y el NDK 27.
+3. `./gradlew assembleRelease` (JDK 17 o posterior y SDK de Android 36).
 
 GitHub Actions compila cada
 cambio, lo prueba en una tablet simulada y guarda el APK como artefacto.
@@ -90,6 +92,9 @@ para publicar la aplicación.
   paquete y su firma, que hay que registrar en su consola; no hay ninguna clave en el código.
 - `nube/Copias.kt`: los archivos de una nube que se mantienen en el dispositivo y cómo se ponen al día en los dos sentidos.
   `UnidadConCopias.kt` los enseña y los abre sin conexión, y `SinConexion.kt` decide cuándo mirar, descargar y subir
+- `motor/`: rclone, con solo las nubes que ofrece la app. `nube/Motor.kt` le da las órdenes, `Rclone.kt` lo convierte en un servicio más,
+  `TipoNube.kt` dice qué pide cada nube, y `Nubes.kt` y `DialogoNube.kt` las añaden. OneDrive, Dropbox, Box y pCloud piden registrar la app;
+  sus identificadores se escriben en la propia app y no están en el código. Los permisos se guardan cifrados.
 - `red/`: los servidores de la red local (`Redes.kt`, `UnidadRed.kt`), cómo se encuentran (`Buscador.kt`) y el diálogo
   para añadirlos. La contraseña se guarda cifrada.
 - `Pruebas.kt`: informe de resultados en la tablet.
@@ -101,4 +106,5 @@ Todos con licencia permisiva y con su aviso dentro del APK: el SDK de MEGA (BSD 
 dependencias (OpenSSL, curl, Crypto++, libsodium, SQLite, ICU, libuv…), la biblioteca estándar de Kotlin,
 AndroidX ExifInterface, AndroidX Media3 (los vídeos del visor y la música) y Guava (Apache 2.0), smbj, asn-one, Commons IO y Commons Lang (Apache 2.0),
 smbj-rpc (BSD de 3 cláusulas), Bouncy Castle, SLF4J y MBassador (MIT) para la red local,
+rclone (MIT) y sus dependencias (MIT, BSD, Apache 2.0 y CC0) para las demás nubes,
 play-services-auth para elegir la cuenta de Google (de Google: gratuita, pero no de código abierto), y los iconos de Lucide (ISC y MIT). El SDK se compila sin FreeImage, FFmpeg ni PDFium.
